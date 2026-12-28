@@ -162,6 +162,21 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
+    public async Task A_refund_dated_long_ago_still_counts()
+    {
+        var (till, sales) = await OpenAsync("T28");
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        var sale = Assert.Single(sales.Recent(Today));
+        // Made while the till's clock was wrong.
+        sales.Save(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.Now.AddYears(-1)));
+
+        till.Refunds.LoadCommand.Execute(null);
+
+        Assert.Empty(till.Refunds.Sales);
+    }
+
+    [Fact]
     public async Task A_short_till_points_to_the_card_sale_entered_as_cash()
     {
         var (till, _) = await OpenAsync("T7");

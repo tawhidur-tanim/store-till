@@ -60,14 +60,14 @@ public class LocalSales
         Query("select json from sales where state = 'Waiting' order by number limit $most", ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
 
     /// <summary>
-    /// Sales and refunds since that day, newest first. A refund is always newer than its sale, so none is cut off from it.
+    /// Sales since that day and every refund, newest first. A wrong clock can date a refund long before its sale.
     /// Refused refunds stay in, because the customer already has the money.
     /// </summary>
     public List<Sale> Recent(DateOnly since) =>
         Query("""
             select json from sales
-            where json_extract(json, '$.TradingDay') >= $since
-              and (state <> 'Refused' or json_extract(json, '$.RefundOf') is not null)
+            where json_extract(json, '$.RefundOf') is not null
+              or (state <> 'Refused' and json_extract(json, '$.TradingDay') >= $since)
             order by number desc
             """, ("$since", since.ToString("yyyy-MM-dd"))).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
 

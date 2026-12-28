@@ -43,9 +43,10 @@ public partial class RefundViewModel(int till, LocalSales sales, SignInViewModel
             Message = "This till can't read its sales. Call support.";
             return;
         }
+        var refunds = recent.Where(s => s.RefundOf is not null).ToLookup(s => s.RefundOf!.Value);
         foreach (var sale in recent.Where(s => s.RefundOf is null))
         {
-            var left = sale.LeftToRefund(recent);
+            var left = sale.LeftToRefund(refunds[sale.Id]);
             if (left.Count > 0)
                 Sales.Add(new RefundableSale(sale, TimeZoneInfo.ConvertTime(sale.SoldAt, clock.LocalTimeZone).ToString("dd MMM HH:mm"),
                     sale.Payment.ToString(), sale.Total, left));
