@@ -18,7 +18,7 @@ public class HeadOffice(HttpClient http, LocalSales sales)
     private const int BatchSize = 200;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
-    private static readonly string Version = typeof(HeadOffice).Assembly.GetName().Version!.ToString(3);
+    public static readonly string Version = typeof(HeadOffice).Assembly.GetName().Version!.ToString(3);
 
     public static HttpClient Connect(Uri address, HttpMessageHandler network) =>
         new(network, false) { BaseAddress = address, Timeout = TimeSpan.FromSeconds(10) };

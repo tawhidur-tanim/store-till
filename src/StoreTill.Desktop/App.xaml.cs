@@ -25,6 +25,8 @@ public partial class App : Application
         var folder = Environment.GetEnvironmentVariable("STORE_TILL_FOLDER")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StoreTill");
         Directory.CreateDirectory(folder);
+        var log = new TillLog(Path.Combine(folder, "till.log"));
+        DispatcherUnhandledException += (_, problem) => log.Write($"Crashed: {problem.Exception}");
         _keyFile = new KeyFile(Path.Combine(folder, "till.key"));
         _http = HeadOffice.Connect(new Uri(Environment.GetEnvironmentVariable("STORE_TILL_API") ?? "http://localhost:5230/"),
             new SocketsHttpHandler { AllowAutoRedirect = false });
@@ -35,6 +37,7 @@ public partial class App : Application
         }
         catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or JsonException)
         {
+            log.Write($"Could not read the key file: {problem.Message}");
             MessageBox.Show("This till can't read its key file. Call support.", "Store till");
             Shutdown();
             return;
@@ -50,8 +53,9 @@ public partial class App : Application
         {
             sales = new LocalSales(Path.Combine(folder, $"{_key!.Store}-{_key.Till}.db"));
         }
-        catch (SqliteException)
+        catch (SqliteException problem)
         {
+            log.Write($"Could not open the sales file: {problem.Message}");
             MessageBox.Show("This till can't open its sales file. Call support.", $"Store {_key!.Store}, till {_key.Till}");
             Shutdown();
             return;
@@ -59,6 +63,12 @@ public partial class App : Application
         _headOffice = new HeadOffice(_http, sales);
         _headOffice.Use(_key);
         var till = new TillViewModel(_key.Store, _key.Till, sales, _headOffice, new ReceiptPrinter(Path.Combine(folder, "receipts")), TimeProvider.System);
+        log.Write($"Started, version {HeadOffice.Version}, {till.Title}");
+        till.Sync.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(Sync.Status))
+                log.Write(till.Sync.Status);
+        };
         MainWindow = new MainWindow { DataContext = till };
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         MainWindow.Show();
