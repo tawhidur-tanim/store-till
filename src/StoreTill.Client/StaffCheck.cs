@@ -21,14 +21,16 @@ public class StaffCheck(LocalSales sales, TimeProvider clock)
 
             // Kept on disk, so restarting the till doesn't give more tries.
             var wrong = sales.WrongPins(n);
-            if (wrong is not null && wrong.Last + LockedFor < clock.GetUtcNow())
+            // One dated far ahead was made while the clock was fast, and would last until then.
+            var now = clock.GetUtcNow();
+            if (wrong is not null && (wrong.Last + LockedFor < now || wrong.Last > now + LockedFor))
                 wrong = null;
             if (wrong?.Count >= Tries)
                 return (null, "Too many wrong PINs. Wait five minutes.");
 
             if (!Pin.Matches(pin, person.PinHash))
             {
-                sales.SaveWrongPins(n, new WrongPins((wrong?.Count ?? 0) + 1, clock.GetUtcNow()));
+                sales.SaveWrongPins(n, new WrongPins((wrong?.Count ?? 0) + 1, now));
                 return (null, "That number and PIN don't match.");
             }
             sales.SaveWrongPins(n, null);

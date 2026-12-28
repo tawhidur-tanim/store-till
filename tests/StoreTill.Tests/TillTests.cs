@@ -521,6 +521,38 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
+    public void A_pin_lock_made_while_the_clock_was_fast_is_cleared()
+    {
+        var sales = new LocalSales(_file);
+        sales.ReplaceStaff([Sam]);
+        var clock = new Clock();
+        var check = new StaffCheck(sales, clock);
+        var right = clock.Now;
+        clock.Now = right.AddDays(1);
+        for (var i = 0; i < 5; i++)
+            check.Check("101", "000000");
+
+        clock.Now = right;
+
+        Assert.Equal(Sam, check.Check("101", "111111").Person);
+    }
+
+    [Fact]
+    public void Putting_the_clock_back_a_little_does_not_give_more_pin_tries()
+    {
+        var sales = new LocalSales(_file);
+        sales.ReplaceStaff([Sam]);
+        var clock = new Clock();
+        var check = new StaffCheck(sales, clock);
+        for (var i = 0; i < 5; i++)
+            check.Check("101", "000000");
+
+        clock.Now -= TimeSpan.FromMinutes(2);
+
+        Assert.Null(check.Check("101", "111111").Person);
+    }
+
+    [Fact]
     public void Someone_taken_off_the_list_cannot_sign_in()
     {
         var sales = new LocalSales(_file);
