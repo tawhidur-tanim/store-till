@@ -20,7 +20,20 @@ A made-up retailer with 500 shops and 2,500 tills. The tills must keep selling w
 4. Head office never accepts a refund for more than was sold, even if two arrive together. If a till already paid one out offline, it is kept as an exception, counted in that till's cash and shown to support with the reason and amount.
 5. One bad sale doesn't hold up the good ones around it. If a whole batch is rejected as invalid (400), the till sends its sales one at a time and sets the bad one aside.
 6. When head office is busy, the till says so, keeps selling, and waits as long as it is told plus a random few seconds.
-7. Each request carries the till's version. The API supports the current version and the one before.
+7. Every five minutes a till reports its version and how many sales are waiting or were refused.
+8. A till can only send its own sales, and only sees its own store's cash. Head office takes the store and till from the key, not from what the till says.
+
+## Signing in
+
+**Tills.** An admin makes a code that works once, for a day. A new till's first code comes from the command line. Making another code cancels the one before. The till swaps it for its own key and keeps the key encrypted with Windows. SQL Server only holds a hash of it. An admin can block one till without touching the others.
+
+**Head office staff.** ASP.NET Core Identity, with a name, a password and a cookie. Five wrong passwords lock the account for 15 minutes. Support can look. Admin can also make codes, block tills and change a shop's staff, and each time is recorded with the person's name. There is no sign-up page and no default password.
+
+**Shop staff.** A staff number and a six-digit PIN. The till keeps its own store's list, so this works offline. Five wrong PINs lock that number for five minutes, even if the till is restarted. Every refund needs a manager's PIN, even when a manager is signed in, and the sale keeps who sold it and who approved it.
+
+A PIN records whose number was used, and no more than that. Someone who controls the till's PC could copy the staff list and guess six digits, or change the file. Head office trusts what the till says about its staff, so it is the till's key, and blocking it, that protects head office.
+
+**Why there is no separate sign-in server.** One API and one support page don't need one. If more systems shared the same staff accounts, Microsoft Entra ID would be the next step.
 
 ## When things fail
 
@@ -33,7 +46,7 @@ A made-up retailer with 500 shops and 2,500 tills. The tills must keep selling w
 | Wrong clock | Head office flags sales dated more than 5 minutes ahead |
 | Receipt printer | The sale is safe and the receipt can be printed again |
 
-Database changes are numbered scripts that add new things before old ones are removed, so old tills keep working.
+Database changes are numbered scripts that add new things before old ones are removed, so old tills keep working. The API supports the current version of the till and the one before.
 
 ## Targets to measure
 
@@ -55,7 +68,7 @@ The load tool uses the till's own code for sending, waiting and trying again.
 1. The till: sell offline, refund, check cash
 2. Batches of sales in one request
 3. Rules 4 to 7, and what happens when things fail
-4. Azure DevOps pipeline: every push builds and runs all tests against SQL Server
+4. Azure DevOps pipeline: every push to main builds and runs all tests against SQL Server
 5. Load tool: history, then the outage test
 6. Receipts: ESC/POS printer commands, written to a file in tests
 7. Support desk in Blazor, with one page that ranks faults by tills affected and money involved
@@ -66,6 +79,6 @@ The load tool uses the till's own code for sending, waiting and trying again.
 ## What it leaves out
 
 - Refunds only work on the till that made the sale. Real shops take returns at any branch.
+- A till that has never had a staff list has to reach head office once before anyone can sign in. Someone taken off the list can still use a till that is offline, or one they are already signed in on.
 - Card payments happen on a separate terminal. The till only records them.
-- All tills share one key.
 - The sales and faults are made up.
