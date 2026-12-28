@@ -6,7 +6,7 @@ using StoreTill.Core;
 
 namespace StoreTill.Client;
 
-public partial class TillViewModel(string store, int till, LocalSales sales, HeadOffice headOffice, TimeProvider clock) : ObservableObject
+public partial class TillViewModel(string store, int till, LocalSales sales, HeadOffice headOffice, ReceiptPrinter printer, TimeProvider clock) : ObservableObject
 {
     private readonly Basket _basket = new();
 
@@ -22,7 +22,7 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
     public ObservableCollection<SaleLine> Lines { get; } = [];
     public Sync Sync { get; } = new(sales, headOffice, clock);
     public SignInViewModel SignIn { get; } = new(new StaffCheck(sales, clock));
-    public RefundViewModel Refunds => _refunds ??= new(till, sales, SignIn, new StaffCheck(sales, clock), Sync, clock);
+    public RefundViewModel Refunds => _refunds ??= new(till, sales, SignIn, new StaffCheck(sales, clock), printer, Sync, clock);
     public CashViewModel Cash => _cash ??= new(till, sales, headOffice, SignIn, Sync, clock);
     private RefundViewModel? _refunds;
     private CashViewModel? _cash;
@@ -71,7 +71,7 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
         var sale = _basket.ToSale(store, till, payment, clock.GetLocalNow()) with { SoldBy = SignIn.User!.Number };
         try
         {
-            sales.Save(sale);
+            sale = sales.Save(sale);
         }
         catch (SqliteException)
         {
@@ -79,11 +79,32 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
             return;
         }
         _basket.Clear();
-        ShowBasket($"Paid {sale.Total.Pounds()} by {payment.ToString().ToLowerInvariant()}.");
+        var printed = printer.Print(sale, SignIn.User!.Name, clock.LocalTimeZone);
+        ShowBasket($"Paid {sale.Total.Pounds()} by {payment.ToString().ToLowerInvariant()}." + (printed ? "" : " The receipt did not print."));
         await Sync.RunAsync();
     }
 
     private bool CanPay(PaymentMethod payment) => _basket.Lines.Count > 0;
+
+    /// <summary>The newest sale or refund, even if the till was restarted since.</summary>
+    [RelayCommand]
+    private void PrintAgain()
+    {
+        try
+        {
+            if (sales.Last() is not { } last)
+            {
+                Message = "Nothing to print yet.";
+                return;
+            }
+            var servedBy = last.SoldBy is { } number ? sales.FindStaff(number)?.Name ?? $"{number}" : null;
+            Message = printer.Print(last, servedBy, clock.LocalTimeZone) ? $"Printed receipt {last.Receipt} again." : "The receipt did not print.";
+        }
+        catch (SqliteException)
+        {
+            Message = "This till can't read its sales. Call support.";
+        }
+    }
 
     // A sale has one seller, so it has to be finished first.
     [RelayCommand(CanExecute = nameof(CanSignOut))]

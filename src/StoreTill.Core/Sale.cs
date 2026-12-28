@@ -13,12 +13,12 @@ public record SaleLine(string Barcode, string Name, int Quantity, decimal UnitPr
 /// A finished sale, or a refund when RefundOf is set. A refund has negative quantities.
 /// The till creates the Id, so sending the same sale twice can be recognised.
 /// TradingDay is the store's own date, so a sale uploaded the next morning still counts for the right day.
-/// SoldBy and ApprovedBy are staff numbers.
+/// SoldBy and ApprovedBy are staff numbers. The till fills in Receipt when it saves the sale.
 /// </summary>
 public record Sale(
     Guid Id, string Store, int Till, DateOnly TradingDay, DateTimeOffset SoldAt,
     PaymentMethod Payment, decimal Total, IReadOnlyList<SaleLine> Lines, Guid? RefundOf = null,
-    int? SoldBy = null, int? ApprovedBy = null)
+    int? SoldBy = null, int? ApprovedBy = null, int? Receipt = null)
 {
     public Sale Refund(SaleLine line, int till, PaymentMethod payment, DateTimeOffset localTime) =>
         new(Guid.CreateVersion7(), Store, till, DateOnly.FromDateTime(localTime.DateTime), localTime.ToUniversalTime(),

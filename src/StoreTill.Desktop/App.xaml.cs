@@ -58,7 +58,7 @@ public partial class App : Application
         }
         _headOffice = new HeadOffice(_http, sales);
         _headOffice.Use(_key);
-        var till = new TillViewModel(_key.Store, _key.Till, sales, _headOffice, TimeProvider.System);
+        var till = new TillViewModel(_key.Store, _key.Till, sales, _headOffice, new ReceiptPrinter(Path.Combine(folder, "receipts")), TimeProvider.System);
         MainWindow = new MainWindow { DataContext = till };
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         MainWindow.Show();

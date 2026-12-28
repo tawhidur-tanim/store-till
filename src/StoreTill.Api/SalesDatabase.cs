@@ -75,9 +75,9 @@ public class SalesDatabase(string connectionString)
 
                     begin transaction;
 
-                    insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, sold_by)
+                    insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, sold_by, receipt)
                     output inserted.id into @new
-                    select id, store, till, trading_day, sold_at, payment, total, sold_by
+                    select id, store, till, trading_day, sold_at, payment, total, sold_by, receipt
                     from @sales as sent
                     where not exists (select 1 from dbo.sales as s where s.id = sent.id);
 
@@ -100,7 +100,7 @@ public class SalesDatabase(string connectionString)
                     left join @new as n on n.id = sent.id;
                     """, new
                     {
-                        sales = SaleRows(sales).AsTableValuedParameter("dbo.sale_rows_2"),
+                        sales = SaleRows(sales).AsTableValuedParameter("dbo.sale_rows_3"),
                         lines = LineRows(sales).AsTableValuedParameter("dbo.sale_line_rows")
                     })).Select(r => new SaleReply(r.Id, Enum.Parse<SaleResult>(r.Result))).ToList();
             }
@@ -128,8 +128,8 @@ public class SalesDatabase(string connectionString)
             return new SaleReply(refund.Id, SaleResult.DifferentSale, problem);
 
         await db.ExecuteAsync("""
-            insert into dbo.refund_exceptions (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, reason)
-            select @Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @problem
+            insert into dbo.refund_exceptions (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, reason)
+            select @Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @problem
             where not exists (select 1 from dbo.refund_exceptions with (updlock, serializable) where id = @Id)
               and not exists (select 1 from dbo.sales where id = @Id)
             """, Row(refund, problem));
@@ -156,8 +156,8 @@ public class SalesDatabase(string connectionString)
         try
         {
             await db.ExecuteAsync("""
-                insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by)
-                values (@Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy)
+                insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt)
+                values (@Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt)
                 """, Row(refund), transaction);
         }
         catch (SqlException e) when (e.Number == DuplicateKey)
@@ -316,11 +316,11 @@ public class SalesDatabase(string connectionString)
             Columns =
             {
                 { "id", typeof(Guid) }, { "store", typeof(string) }, { "till", typeof(int) }, { "trading_day", typeof(DateTime) },
-                { "sold_at", typeof(DateTime) }, { "payment", typeof(string) }, { "total", typeof(decimal) }, { "sold_by", typeof(int) }
+                { "sold_at", typeof(DateTime) }, { "payment", typeof(string) }, { "total", typeof(decimal) }, { "sold_by", typeof(int) }, { "receipt", typeof(int) }
             }
         };
         foreach (var s in sales)
-            table.Rows.Add(s.Id, s.Store, s.Till, s.TradingDay.ToDateTime(default), s.SoldAt.UtcDateTime, s.Payment.ToString(), s.Total, s.SoldBy);
+            table.Rows.Add(s.Id, s.Store, s.Till, s.TradingDay.ToDateTime(default), s.SoldAt.UtcDateTime, s.Payment.ToString(), s.Total, s.SoldBy, s.Receipt);
         return table;
     }
 
@@ -343,7 +343,7 @@ public class SalesDatabase(string connectionString)
     private static object Row(Sale sale, string? problem = null) => new
     {
         sale.Id, Store = Ansi(sale.Store), sale.Till, TradingDay = sale.TradingDay.ToDateTime(default),
-        SoldAt = sale.SoldAt.UtcDateTime, Payment = sale.Payment.ToString(), sale.Total, sale.RefundOf, sale.SoldBy, sale.ApprovedBy, problem
+        SoldAt = sale.SoldAt.UtcDateTime, Payment = sale.Payment.ToString(), sale.Total, sale.RefundOf, sale.SoldBy, sale.ApprovedBy, sale.Receipt, problem
     };
 
     // store is varchar. Sending it as nvarchar would stop SQL Server using the index properly.

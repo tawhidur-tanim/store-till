@@ -35,8 +35,7 @@ public class Outage(string connectionString, Uri api)
             var expected = new ConcurrentDictionary<Guid, int>();
             Parallel.For(0, tills, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i =>
             {
-                var sales = new Shop(i).Day(stores[i].Store, stores[i].Till, Day, salesPerTill);
-                new LocalSales(stores[i].File).SaveAll(sales);
+                var sales = new LocalSales(stores[i].File).SaveAll(new Shop(i).Day(stores[i].Store, stores[i].Till, Day, salesPerTill));
                 foreach (var sale in sales)
                     expected[sale.Id] = Describe(sale).GetHashCode();
             });
@@ -124,7 +123,7 @@ public class Outage(string connectionString, Uri api)
     // Everything about a sale in one line, written the same way by CheckAsync, so any change shows up.
     // SQL Server rounds the time to a millisecond, and the 5,000 ticks do the same here.
     private static string Describe(Sale s) =>
-        $"{s.Store} {s.Till} {s.TradingDay:yyyy-MM-dd} {s.SoldAt.UtcDateTime.AddTicks(5_000):HH:mm:ss.fff} {s.Payment} {s.Total:0.00} {s.RefundOf} "
+        $"{s.Store} {s.Till} {s.Receipt} {s.TradingDay:yyyy-MM-dd} {s.SoldAt.UtcDateTime.AddTicks(5_000):HH:mm:ss.fff} {s.Payment} {s.Total:0.00} {s.RefundOf} "
         + string.Join(",", s.Lines.Select(l => $"{l.Barcode} {l.Name} {l.Quantity} {l.UnitPrice:0.00}"));
 
     private async Task<bool> CheckAsync(ConcurrentDictionary<Guid, int> expected)
@@ -132,7 +131,7 @@ public class Outage(string connectionString, Uri api)
         await using var db = new SqlConnection(connectionString);
         var run = new { day = Day.ToDateTime(default), run = new DbString { Value = _run + "-%", IsAnsi = true, Length = 10 } };
         var stored = db.QueryUnbufferedAsync<(Guid Id, string Text)>("""
-            select s.id, concat(s.store, ' ', s.till, ' ', convert(char(10), s.trading_day, 23), ' ', convert(char(12), cast(s.sold_at as time(3)), 114), ' ',
+            select s.id, concat(s.store, ' ', s.till, ' ', s.receipt, ' ', convert(char(10), s.trading_day, 23), ' ', convert(char(12), cast(s.sold_at as time(3)), 114), ' ',
                                 s.payment, ' ', s.total, ' ', lower(s.refund_of), ' ',
                                 (select string_agg(concat(l.barcode, ' ', l.name, ' ', l.quantity, ' ', l.unit_price), ',') within group (order by l.line_number)
                                  from dbo.sale_lines as l

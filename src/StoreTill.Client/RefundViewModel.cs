@@ -10,7 +10,7 @@ namespace StoreTill.Client;
 public record RefundableSale(Sale Sale, string Time, string Paid, decimal Total, List<SaleLine> Left);
 
 /// <summary>Refunds one item at a time from a sale made on this till.</summary>
-public partial class RefundViewModel(int till, LocalSales sales, SignInViewModel signIn, StaffCheck check, Sync sync, TimeProvider clock) : ObservableObject
+public partial class RefundViewModel(int till, LocalSales sales, SignInViewModel signIn, StaffCheck check, ReceiptPrinter printer, Sync sync, TimeProvider clock) : ObservableObject
 {
     private const int DaysToReturn = 28;
 
@@ -69,9 +69,10 @@ public partial class RefundViewModel(int till, LocalSales sales, SignInViewModel
             Message = manager is null ? problem : $"{manager.Name} is not a manager.";
             return;
         }
+        Sale refund;
         try
         {
-            sales.Save(SelectedSale!.Sale.Refund(item, till, payment, clock.GetLocalNow())
+            refund = sales.Save(SelectedSale!.Sale.Refund(item, till, payment, clock.GetLocalNow())
                 with { SoldBy = signIn.User!.Number, ApprovedBy = manager.Number });
         }
         catch (SqliteException)
@@ -80,7 +81,8 @@ public partial class RefundViewModel(int till, LocalSales sales, SignInViewModel
             return;
         }
         Load();
-        Message = $"Refunded {item.Name}, {item.UnitPrice.Pounds()} by {payment.ToString().ToLowerInvariant()}.";
+        Message = $"Refunded {item.Name}, {item.UnitPrice.Pounds()} by {payment.ToString().ToLowerInvariant()}."
+            + (printer.Print(refund, signIn.User!.Name, clock.LocalTimeZone) ? "" : " The receipt did not print.");
         await sync.RunAsync();
     }
 

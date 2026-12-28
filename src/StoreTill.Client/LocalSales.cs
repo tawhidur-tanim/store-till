@@ -29,15 +29,30 @@ public class LocalSales
             """);
     }
 
-    public void Save(Sale sale) => SaveAll([sale]);
+    /// <summary>Returns the sale with its receipt number.</summary>
+    public Sale Save(Sale sale) => SaveAll([sale])[0];
 
-    public void SaveAll(IEnumerable<Sale> sales)
+    public List<Sale> SaveAll(IEnumerable<Sale> sales)
     {
         using var db = Open();
         using var transaction = db.BeginTransaction();
-        foreach (var sale in sales)
-            Run(db, "insert into sales (id, json) values ($id, $json)", ("$id", sale.Id.ToString()), ("$json", JsonSerializer.Serialize(sale)));
+        using var last = Command(db, "select coalesce(max(number), 0) from sales", []);
+        var number = Convert.ToInt32(last.ExecuteScalar());
+        var saved = sales.Select(s => s with { Receipt = ++number }).ToList();
+        foreach (var sale in saved)
+            Run(db, "insert into sales (number, id, json) values ($number, $id, $json)",
+                ("$number", sale.Receipt!), ("$id", sale.Id.ToString()), ("$json", JsonSerializer.Serialize(sale)));
         transaction.Commit();
+        return saved;
+    }
+
+    /// <summary>The newest sale or refund. Ones saved before receipts had numbers get theirs here.</summary>
+    public Sale? Last()
+    {
+        using var db = Open();
+        using var command = Command(db, "select number, json from sales order by number desc limit 1", []);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? JsonSerializer.Deserialize<Sale>(reader.GetString(1))! with { Receipt = reader.GetInt32(0) } : null;
     }
 
     /// <summary>Oldest first.</summary>

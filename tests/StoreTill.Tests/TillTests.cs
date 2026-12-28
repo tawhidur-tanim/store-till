@@ -15,13 +15,14 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     private const string TShirt = "5000000000017";
     private readonly string _file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.db");
     private NetworkState _network = NetworkState.Up;
+    private string Receipts => _file + ".receipts";
 
     private async Task<(TillViewModel Till, LocalSales Sales)> OpenAsync(string store)
     {
         var sales = new LocalSales(_file);
         var headOffice = new HeadOffice(sql.Client(new Network(() => _network)), sales);
         headOffice.Use(await sql.KeyAsync(store, 1));
-        return (SignedIn(new TillViewModel(store, 1, sales, headOffice, TimeProvider.System), sales), sales);
+        return (SignedIn(new TillViewModel(store, 1, sales, headOffice, new ReceiptPrinter(Receipts), TimeProvider.System), sales), sales);
     }
 
     private static readonly StaffMember Sam = new(101, "Sam", false, Pin.Hash("111111")), Alex = new(102, "Alex", true, Pin.Hash("222222"));
@@ -269,7 +270,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var sales = new LocalSales(_file);
         var headOffice = new HeadOffice(sql.Client(), sales);
         headOffice.Use((await sql.Tills.EnrolAsync(await sql.Tills.NewCodeAsync("T14", 1, "test")))!);
-        var till = SignedIn(new TillViewModel("T14", 1, sales, headOffice, TimeProvider.System), sales);
+        var till = SignedIn(new TillViewModel("T14", 1, sales, headOffice, new ReceiptPrinter(Receipts), TimeProvider.System), sales);
         await till.Sync.RunAsync();
 
         await sql.Tills.BlockAsync("T14", 1, "test");
@@ -419,6 +420,66 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.True(till.SignOutCommand.CanExecute(null));
     }
 
+    [Fact]
+    public async Task A_receipt_that_did_not_print_can_be_printed_again()
+    {
+        var (till, _) = await OpenAsync("T23");
+        await till.Sync.RunAsync();
+        // A file where the folder should be, so nothing can be printed.
+        File.WriteAllText(Receipts, "");
+        await SellAsync(till);
+        Assert.Equal("Paid £8.00 by cash. The receipt did not print.", till.Message);
+        File.Delete(Receipts);
+
+        till.PrintAgainCommand.Execute(null);
+
+        Assert.Equal("Printed receipt 1 again.", till.Message);
+        var bytes = File.ReadAllBytes(Directory.GetFiles(Receipts).Single());
+        Assert.Equal([0x1B, (byte)'@'], bytes[..2]);
+        Assert.Contains((byte)0x9C, bytes);
+        var text = System.Text.Encoding.ASCII.GetString(bytes);
+        // Head office has no staff for this store, so the name is gone and the number is printed.
+        Assert.Contains("Receipt T23-1-1\nServed by 102", text);
+        Assert.Contains("1 x White T-shirt", text);
+        Assert.Matches(@"\d\d/\d\d/\d{4} \d\d:\d\d", text);
+    }
+
+    [Fact]
+    public void A_name_cannot_send_the_printer_a_command()
+    {
+        var sale = new Sale(Guid.NewGuid(), "T25", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "a\u001Bp\u2190p\nb", 1, 8m)], Receipt: 1);
+        Assert.True(new ReceiptPrinter(Receipts).Print(sale, "Sam\u001Bp\nx", TimeZoneInfo.Utc));
+        var bytes = File.ReadAllBytes(Directory.GetFiles(Receipts).Single());
+        Assert.DoesNotContain((byte)0x1B, bytes[1..]);
+        Assert.Contains("Served by Sam?p x\n", System.Text.Encoding.ASCII.GetString(bytes));
+    }
+
+    [Fact]
+    public async Task Printing_again_after_a_refund_prints_the_refund()
+    {
+        var (till, sales) = await OpenAsync("T27");
+        till.PrintAgainCommand.Execute(null);
+        Assert.Equal("Nothing to print yet.", till.Message);
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        var sale = sales.Last()!;
+        // Saved but not printed, as when the printer fails or the till is restarted.
+        sales.Save(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.Now) with { SoldBy = sale.SoldBy });
+
+        till.PrintAgainCommand.Execute(null);
+
+        Assert.Equal("Printed receipt 2 again.", till.Message);
+        Assert.Contains("Served by 102\n\nREFUND", File.ReadAllText(Directory.GetFiles(Receipts, "*-2.prn").Single()));
+    }
+
+    [Fact]
+    public void Receipt_numbers_carry_on_after_a_restart()
+    {
+        Sale Sale() => new(Guid.NewGuid(), "T24", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]);
+        Assert.Equal([1, 2], new LocalSales(_file).SaveAll([Sale(), Sale()]).Select(s => s.Receipt!.Value));
+        Assert.Equal(3, new LocalSales(_file).Save(Sale()).Receipt);
+    }
+
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now = DateTimeOffset.UtcNow;
@@ -448,6 +509,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Single(till.Lines);
         Assert.Equal("This till can't use its disk. Call support.", till.Sync.Status);
         Assert.Equal("This till can't read its sales. Call support.", till.Refunds.Message);
+        till.PrintAgainCommand.Execute(null);
+        Assert.Equal("This till can't read its sales. Call support.", till.Message);
     }
 
     [Fact]
@@ -487,6 +550,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         SqliteConnection.ClearAllPools();
         File.Delete(_file);
+        if (Directory.Exists(Receipts))
+            Directory.Delete(Receipts, true);
     }
 
     public enum NetworkState { Up, Down, LosesReplies, LoginPage, Busy, Slow, Proxy, Broken, Unreadable, NoProducts, SalesFail }

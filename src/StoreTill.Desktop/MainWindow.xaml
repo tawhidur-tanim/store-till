@@ -61,7 +61,8 @@
                                     Click="BackToBarcode" Command="{Binding PayCommand}" CommandParameter="{x:Static core:PaymentMethod.Card}" />
                             <Button Content="Pay by _cash" Padding="0,14" Margin="0,0,0,8" HorizontalAlignment="Stretch"
                                     Click="BackToBarcode" Command="{Binding PayCommand}" CommandParameter="{x:Static core:PaymentMethod.Cash}" />
-                            <Button Content="_Remove one" Padding="0,8" HorizontalAlignment="Stretch" Click="BackToBarcode" Command="{Binding RemoveCommand}" />
+                            <Button Content="_Remove one" Padding="0,8" HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="BackToBarcode" Command="{Binding RemoveCommand}" />
+                            <Button Content="Print _last receipt again" Padding="0,8" HorizontalAlignment="Stretch" Click="BackToBarcode" Command="{Binding PrintAgainCommand}" />
                         </StackPanel>
                     </Grid>
                 </TabItem>

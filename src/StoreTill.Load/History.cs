@@ -10,7 +10,7 @@ namespace StoreTill.Load;
 /// <summary>Fills the database with past sales, and plants cash mistakes whose cause is known.</summary>
 public class History(string connectionString)
 {
-    private static readonly string[] SaleColumns = ["id", "store", "till", "trading_day", "sold_at", "payment", "total", "refund_of"];
+    private static readonly string[] SaleColumns = ["id", "store", "till", "trading_day", "sold_at", "payment", "total", "refund_of", "receipt"];
     private static readonly string[] LineColumns = ["trading_day", "sale_id", "line_number", "barcode", "name", "quantity", "unit_price"];
     private static readonly string[] CountColumns = ["store", "trading_day", "till", "counted", "counted_by"];
     private static readonly string[] MistakeColumns = ["store", "trading_day", "till", "kind", "sale_id"];
@@ -97,7 +97,7 @@ public class History(string connectionString)
         var date = day.ToDateTime(default);
         var shop = new Shop(day.DayNumber);
         var random = new Random(day.DayNumber);
-        var sales = Table(SaleColumns, typeof(Guid), typeof(string), typeof(int), typeof(DateTime), typeof(DateTime), typeof(string), typeof(decimal), typeof(Guid));
+        var sales = Table(SaleColumns, typeof(Guid), typeof(string), typeof(int), typeof(DateTime), typeof(DateTime), typeof(string), typeof(decimal), typeof(Guid), typeof(int));
         var lines = Table(LineColumns, typeof(DateTime), typeof(Guid), typeof(int), typeof(string), typeof(string), typeof(int), typeof(decimal));
         var counts = Table(CountColumns, typeof(string), typeof(DateTime), typeof(int), typeof(decimal), typeof(string));
         var mistakes = Table(MistakeColumns, typeof(string), typeof(DateTime), typeof(int), typeof(string), typeof(Guid));
@@ -124,9 +124,9 @@ public class History(string connectionString)
                 if (cash >= 0)
                     counts.Rows.Add(store, date, till, cash, "Load tool");
 
-                foreach (var sale in made)
+                foreach (var (receipt, sale) in made.Index())
                 {
-                    sales.Rows.Add(sale.Id, store, till, date, sale.SoldAt.UtcDateTime, sale.Payment, sale.Total, (object?)sale.RefundOf ?? DBNull.Value);
+                    sales.Rows.Add(sale.Id, store, till, date, sale.SoldAt.UtcDateTime, sale.Payment, sale.Total, (object?)sale.RefundOf ?? DBNull.Value, receipt + 1);
                     for (var i = 0; i < sale.Lines.Count; i++)
                         lines.Rows.Add(date, sale.Id, i + 1, sale.Lines[i].Barcode, sale.Lines[i].Name, sale.Lines[i].Quantity, sale.Lines[i].UnitPrice);
                 }
