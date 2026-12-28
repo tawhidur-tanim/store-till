@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StoreTill.Api\StoreTill.Api.csproj" />
+    <ProjectReference Include="..\StoreTill.Client\StoreTill.Client.csproj" />
+  </ItemGroup>
+</Project>

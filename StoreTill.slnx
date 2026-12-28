@@ -1,7 +1,10 @@
 <Solution>
+<Solution>
   <Project Path="src/StoreTill.Core/StoreTill.Core.csproj" />
   <Project Path="src/StoreTill.Client/StoreTill.Client.csproj" />
   <Project Path="src/StoreTill.Desktop/StoreTill.Desktop.csproj" />
   <Project Path="src/StoreTill.Api/StoreTill.Api.csproj" />
+  <Project Path="src/StoreTill.Load/StoreTill.Load.csproj" />
   <Project Path="tests/StoreTill.Tests/StoreTill.Tests.csproj" />
+</Solution>
 </Solution>
