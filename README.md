@@ -14,7 +14,8 @@ C#, WPF, ASP.NET Core, Blazor, SQL Server and SQLite. The shops, sales and mista
 - When too many tills send at once, the API tells some of them to wait instead of slowing down for everyone.
 - Each till has its own key, so one stolen till can be blocked without touching the others.
 - Shop staff sign in with a number and PIN, even offline. A refund needs a manager.
-- Support staff sign in to a web page that shows which tills need help, and why a till's cash is wrong.
+- Support staff sign in to a web page that shows which tills need help and why a till's cash is wrong, and finds a sale by its receipt number.
+- Receipts are written as ESC/POS, the commands most receipt printers use. There is no real printer here, so each one goes to a file.
 - Two refunds of the same item can't both be accepted, even if they arrive together.
 
 ![Support page: the same till, with who did each refund and who approved it](docs/support.png)
@@ -28,8 +29,9 @@ The full plan is in [docs/spec.md](docs/spec.md).
 | Test | Result |
 |---|---|
 | Load 100 days of history, 20 million sales | 8 minutes |
-| 2,500 tills come back online together with 600,000 waiting sales | All in after 73 seconds |
+| 2,500 tills come back online together with 600,000 waiting sales | All in after 63 seconds |
 | Lost, stored twice or changed on the way | None |
+| Find a receipt among 20 million sales, 1,000 random searches | 95% under 2 ms |
 | Add up one day's cash for all 2,500 tills | About 0.12 seconds |
 
 In the second test, 1 reply in 20 was lost on purpose and 250 tills were restarted. Afterwards every sale on the tills was compared with SQL Server.
@@ -49,6 +51,10 @@ You need Windows, .NET 9 and SQL Server on localhost.
 ```
 
 This builds everything, creates the `store_till` database, adds a made-up day and opens the till. The first time, type in the set-up code it prints, then sign in with one of the two staff numbers and PINs. Barcodes to try: 5000000000017 and 5000000000024. On the cash check, enter 28 pounds less than the expected cash it prints.
+
+While the till is open, press O in the PowerShell window to take head office offline. The till keeps selling. Press O again and the waiting sales go up.
+
+If a till has a problem, `support\collect-till.ps1` puts its log, version and disk space in a zip on the desktop.
 
 To open the support page, make an account while the API is running. It prints the password once. Then sign in at http://localhost:5230/support.
 

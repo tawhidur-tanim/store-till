@@ -8,7 +8,10 @@ if (Get-NetTCPConnection -LocalPort 5230 -State Listen -ErrorAction SilentlyCont
 dotnet build -v q
 if ($LASTEXITCODE) { exit 1 }
 
-$api = Start-Process dotnet 'run --no-build --project src/StoreTill.Api' -PassThru -WindowStyle Hidden
+function Start-Api { Start-Process dotnet 'run --no-build --project src/StoreTill.Api' -PassThru -WindowStyle Hidden }
+function Stop-Api { if (-not $api.HasExited) { taskkill /PID $api.Id /T /F | Out-Null; $api.WaitForExit() } }
+
+$api = Start-Api
 try {
     foreach ($i in 1..30) {
         try { Invoke-RestMethod http://localhost:5230/health | Out-Null; break } catch { Start-Sleep 1 }
@@ -30,8 +33,21 @@ try {
         sqlcmd -S localhost -d store_till -E -C -I -b -f 65001 -i db/demo.sql
         if ($LASTEXITCODE) { throw 'The demo day did not load.' }
     }
-    Start-Process "src/StoreTill.Desktop/bin/Debug/net9.0-windows/StoreTill.Desktop.exe" -Wait
+    $till = Start-Process "src/StoreTill.Desktop/bin/Debug/net9.0-windows/StoreTill.Desktop.exe" -PassThru
+    Write-Host 'Press O to take head office offline, and O again to bring it back.'
+    while (-not $till.HasExited) {
+        Start-Sleep -Milliseconds 300
+        if ([Console]::IsInputRedirected -or -not [Console]::KeyAvailable -or [Console]::ReadKey($true).Key -ne 'O') { continue }
+        if ($api.HasExited) {
+            $api = Start-Api
+            Write-Host 'Head office is coming back.'
+        }
+        else {
+            Stop-Api
+            Write-Host 'Head office is offline.'
+        }
+    }
 }
 finally {
-    taskkill /PID $api.Id /T /F | Out-Null
+    Stop-Api
 }

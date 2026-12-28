@@ -35,6 +35,10 @@ A PIN records whose number was used, and no more than that. Someone who controls
 
 **Why there is no separate sign-in server.** One API and one support page don't need one. If more systems shared the same staff accounts, Microsoft Entra ID would be the next step.
 
+## Receipts
+
+The till numbers its sales 1, 2, 3 and prints the store, till and number on each receipt. The number goes to head office with the sale, so support can find it from the receipt and the day. The id is still what stops a sale being stored twice, because the numbers start again if a till's file is lost.
+
 ## When things fail
 
 | What fails | What happens |
@@ -70,9 +74,9 @@ The load tool uses the till's own code for sending, waiting and trying again.
 3. Rules 4 to 7, and what happens when things fail
 4. Azure DevOps pipeline: every push to main builds and runs all tests against SQL Server
 5. Load tool: history, then the outage test
-6. Receipts: ESC/POS printer commands, written to a file in tests
+6. Receipts: ESC/POS printer commands, written to a file
 7. Support desk in Blazor, with one page that ranks faults by tills affected and money involved
-8. PowerShell script that collects a till's log, version and waiting sales
+8. PowerShell script that collects a till's log, version and how many sales are waiting
 9. Azure: the pipeline deploys the API to App Service and Azure SQL, then checks /health. Secrets stay out of the code.
 10. If there is time, a one-screen Android app: scan or type a receipt number and see the sale
 
