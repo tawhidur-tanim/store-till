@@ -1,0 +1,328 @@
+using System.Data;
+using System.Data.Common;
+using Dapper;
+using Microsoft.Data.SqlClient;
+using StoreTill.Core;
+
+namespace StoreTill.Api;
+
+public class SalesDatabase(string connectionString)
+{
+    private const int DuplicateKey = 2627;
+    private const int Deadlock = 1205;
+
+    // Dapper sends times as the old datetime type, which can be 2 ms out.
+    static SalesDatabase() => SqlMapper.AddTypeMap(typeof(DateTime), DbType.DateTime2);
+
+    /// <summary>For local use: creates the database and tables if they are missing.</summary>
+    public async Task CreateAsync()
+    {
+        var database = new SqlConnectionStringBuilder(connectionString);
+        var name = database.InitialCatalog;
+        database.InitialCatalog = "master";
+        await using (var master = new SqlConnection(database.ConnectionString))
+            await master.ExecuteAsync("""
+                if db_id(@name) is null
+                begin
+                    -- Readers don't wait for writers. Without this, two refunds could deadlock. It is the default in Azure SQL.
+                    declare @sql nvarchar(700) = N'create database ' + quotename(@name)
+                        + N'; alter database ' + quotename(@name) + N' set read_committed_snapshot on;';
+                    exec (@sql);
+                end
+                """, new { name });
+
+        using var reader = new StreamReader(typeof(SalesDatabase).Assembly.GetManifestResourceStream("schema.sql")!);
+        await using var db = new SqlConnection(connectionString);
+        await db.ExecuteAsync(await reader.ReadToEndAsync());
+    }
+
+    public async Task<IEnumerable<Product>> ProductsAsync()
+    {
+        await using var db = new SqlConnection(connectionString);
+        return await db.QueryAsync<Product>("select barcode, name, price from dbo.products order by name");
+    }
+
+    /// <summary>
+    /// Stores new sales with their items in one transaction, and says what happened to each.
+    /// A till that never got our reply sends the batch again, and the sales already here are left alone.
+    /// </summary>
+    public async Task<List<SaleReply>> SaveSalesAsync(IReadOnlyCollection<Sale> sales)
+    {
+        if (sales.Count == 0)
+            return [];
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await using var db = new SqlConnection(connectionString);
+                return (await db.QueryAsync<(Guid Id, string Result)>("""
+                    set xact_abort on;
+                    declare @new table (id uniqueidentifier not null primary key);
+
+                    begin transaction;
+
+                    insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total)
+                    output inserted.id into @new
+                    select id, store, till, trading_day, sold_at, payment, total
+                    from @sales as sent
+                    where not exists (select 1 from dbo.sales as s where s.id = sent.id);
+
+                    insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
+                    select s.trading_day, l.sale_id, l.line_number, l.barcode, l.name, l.quantity, l.unit_price
+                    from @lines as l
+                    join @new as n on n.id = l.sale_id
+                    join @sales as s on s.id = l.sale_id;
+
+                    commit;
+
+                    select sent.id,
+                           case when n.id is not null then 'Stored'
+                                when s.refund_of is null and s.store = sent.store and s.till = sent.till and s.trading_day = sent.trading_day
+                                     and s.payment = sent.payment and s.total = sent.total then 'AlreadyStored'
+                                else 'DifferentSale'
+                           end
+                    from @sales as sent
+                    join dbo.sales as s on s.id = sent.id
+                    left join @new as n on n.id = sent.id;
+                    """, new
+                    {
+                        sales = SaleRows(sales).AsTableValuedParameter("dbo.sale_rows"),
+                        lines = LineRows(sales).AsTableValuedParameter("dbo.sale_line_rows")
+                    })).Select(r => new SaleReply(r.Id, Enum.Parse<SaleResult>(r.Result))).ToList();
+            }
+            // Another copy of the batch got in first. On the next try its sales are already there.
+            catch (SqlException e) when (e.Number is DuplicateKey or Deadlock && attempt < 5)
+            {
+                await Task.Delay(Random.Shared.Next(20, 100) * attempt);
+            }
+        }
+    }
+
+    /// <summary>Refunds are saved one at a time, because each has to be checked against its sale.</summary>
+    public async Task<SaleReply> SaveRefundAsync(Sale refund)
+    {
+        await using var db = new SqlConnection(connectionString);
+        if (await IsSameRefundAsync(db, "dbo.refund_exceptions", refund) == false)
+            return new SaleReply(refund.Id, SaleResult.DifferentSale, UsedId);
+
+        var problem = await TrySaveRefundAsync(refund);
+        if (problem is null)
+            return new SaleReply(refund.Id, SaleResult.Stored);
+        if (problem == Repeat)
+            return new SaleReply(refund.Id, SaleResult.AlreadyStored);
+        if (problem == UsedId)
+            return new SaleReply(refund.Id, SaleResult.DifferentSale, problem);
+
+        await db.ExecuteAsync("""
+            insert into dbo.refund_exceptions (id, store, till, trading_day, sold_at, payment, total, refund_of, reason)
+            select @Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @problem
+            where not exists (select 1 from dbo.refund_exceptions with (updlock, serializable) where id = @Id)
+              and not exists (select 1 from dbo.sales where id = @Id)
+            """, Row(refund, problem));
+        return new SaleReply(refund.Id, SaleResult.KeptAsException, problem);
+    }
+
+    private const string Repeat = "Already stored.";
+    private const string UsedId = "A different sale already has this id.";
+
+    /// <summary>Returns why the refund can't be saved, or null if it was.</summary>
+    private async Task<string?> TrySaveRefundAsync(Sale refund)
+    {
+        await using var db = new SqlConnection(connectionString);
+        await db.OpenAsync();
+        await using var transaction = await db.BeginTransactionAsync();
+
+        // The lock makes two refunds of the same sale wait for each other.
+        if (await db.ExecuteScalarAsync<int>("""
+                select count(*) from dbo.sales with (updlock)
+                where id = @RefundOf and store = @Store and refund_of is null
+                """, Row(refund), transaction) == 0)
+            return "Its sale is not here.";
+
+        try
+        {
+            await db.ExecuteAsync("""
+                insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of)
+                values (@Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf)
+                """, Row(refund), transaction);
+        }
+        catch (SqlException e) when (e.Number == DuplicateKey)
+        {
+            await transaction.RollbackAsync();
+            return await IsSameRefundAsync(db, "dbo.sales", refund) == true ? Repeat : UsedId;
+        }
+
+        await db.ExecuteAsync("""
+            insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
+            values (@TradingDay, @SaleId, @LineNumber, @Barcode, @Name, @Quantity, @UnitPrice)
+            """,
+            refund.Lines.Select((line, i) => new
+            {
+                TradingDay = refund.TradingDay.ToDateTime(default), SaleId = refund.Id, LineNumber = i + 1, line.Barcode, line.Name, line.Quantity, line.UnitPrice
+            }), transaction);
+
+        if (await RefundsTooMuchAsync(db, refund, transaction))
+            return "It is for more than was sold.";
+
+        // It may have been kept as an exception before its sale arrived. Left there, it would count twice.
+        await db.ExecuteAsync("delete from dbo.refund_exceptions where id = @Id", Row(refund), transaction);
+        await transaction.CommitAsync();
+        return null;
+    }
+
+    /// <summary>Adds up the sale and all its refunds, including this one. No item may end up below zero.</summary>
+    private static async Task<bool> RefundsTooMuchAsync(SqlConnection db, Sale refund, DbTransaction transaction) =>
+        await db.ExecuteScalarAsync<int>("""
+            select count(*)
+            from (select l.barcode, l.unit_price
+                  from (select id, trading_day from dbo.sales where id = @RefundOf
+                        union all
+                        select id, trading_day from dbo.sales where refund_of = @RefundOf) as s
+                  join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
+                  group by l.barcode, l.unit_price
+                  having sum(l.quantity) < 0) as below_zero
+            """, Row(refund), transaction) > 0;
+
+    public async Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day)
+    {
+        await using var db = new SqlConnection(connectionString);
+        // The full join keeps a till that was counted but sold nothing, and one that sold but was not counted.
+        return await db.QueryAsync<TillTotals>("""
+            select coalesce(s.till, c.till) as Till,
+                   coalesce(s.sales, 0)     as Sales,
+                   coalesce(s.cash, 0)      as Cash,
+                   coalesce(s.card, 0)      as Card,
+                   c.counted                as Counted,
+                   c.counted_by             as CountedBy
+            from (select till,
+                         sum(case when refund_of is null then 1 else 0 end)    as sales,
+                         sum(case when payment = 'Cash' then total else 0 end) as cash,
+                         sum(case when payment = 'Card' then total else 0 end) as card
+                  from (select till, payment, total, refund_of
+                        from dbo.sales
+                        where store = @store and trading_day = cast(@day as date)
+                        union all
+                        select till, payment, total, refund_of
+                        from dbo.refund_exceptions
+                        where store = @store and trading_day = cast(@day as date)) as entries
+                  group by till) as s
+            full join (select till, counted, counted_by
+                       from dbo.cash_counts
+                       where store = @store and trading_day = cast(@day as date)) as c on c.till = s.till
+            order by Till
+            """, new { store = Ansi(store), day = day.ToString("yyyy-MM-dd") });
+    }
+
+    /// <summary>
+    /// Finds sales and refunds that would explain the difference on their own.
+    /// Something entered as cash that wasn't cash makes the till short by its total.
+    /// Something entered as card that was cash makes it over by its total. Refunds have negative totals, so they work the other way round.
+    /// </summary>
+    public async Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference)
+    {
+        await using var db = new SqlConnection(connectionString);
+        var rows = await db.QueryAsync<ClueSale>("""
+            with day_sales as
+            (
+                select s.id, s.sold_at, s.payment, s.total, i.items
+                from dbo.sales as s
+                cross apply (select string_agg(cast(concat(abs(l.quantity), ' x ', l.name) as nvarchar(max)), ', ')
+                                    within group (order by l.barcode, l.unit_price) as items
+                             from dbo.sale_lines as l
+                             where l.trading_day = s.trading_day and l.sale_id = s.id) as i
+                where s.store = @store and s.trading_day = cast(@day as date) and s.till = @till
+                union all
+                select id, sold_at, payment, total, null
+                from dbo.refund_exceptions
+                where store = @store and trading_day = cast(@day as date) and till = @till
+            )
+            select d.payment as Payment, d.total as Total, d.sold_at as SoldAt, d.items as Items,
+                   cast(case when exists (select 1
+                                          from day_sales as earlier
+                                          where earlier.id <> d.id
+                                            and earlier.payment = d.payment
+                                            and earlier.total = d.total
+                                            and earlier.items = d.items
+                                            and earlier.sold_at between dateadd(minute, -2, d.sold_at) and d.sold_at)
+                             then 1 else 0 end as bit) as Repeated
+            from day_sales as d
+            where (d.payment = 'Cash' and d.total = -@difference)
+               or (d.payment = 'Card' and d.total = @difference)
+            order by Repeated desc, d.sold_at
+            """, new { store = Ansi(store), day = day.ToString("yyyy-MM-dd"), till, difference });
+
+        return rows.Select(r => new CashClue(
+            r.Payment == "Card" ? ClueKind.CardShouldBeCash
+                : r.Repeated && r.Total > 0 ? ClueKind.EnteredTwice
+                : ClueKind.CashShouldBeCard,
+            r.Total, new DateTimeOffset(r.SoldAt, TimeSpan.Zero), r.Items));
+    }
+
+    private record ClueSale(string Payment, decimal Total, DateTime SoldAt, string? Items, bool Repeated);
+
+    /// <summary>Counting the same till again replaces the first count.</summary>
+    public async Task CountAsync(string store, DateOnly day, int till, CashCount count)
+    {
+        await using var db = new SqlConnection(connectionString);
+        await db.ExecuteAsync("""
+            set xact_abort on;
+            begin transaction;
+            update dbo.cash_counts with (updlock, serializable)
+            set counted = @Counted, counted_by = @CountedBy, counted_at = sysutcdatetime()
+            where store = @store and trading_day = cast(@day as date) and till = @till;
+            if @@rowcount = 0
+                insert into dbo.cash_counts (store, trading_day, till, counted, counted_by)
+                values (@store, @day, @till, @Counted, @CountedBy);
+            commit;
+            """, new { store = Ansi(store), day = day.ToString("yyyy-MM-dd"), till, count.Counted, count.CountedBy });
+    }
+
+    /// <summary>Compares the refund with the row that has its id. Null means there is no such row.</summary>
+    private static Task<bool?> IsSameRefundAsync(SqlConnection db, string table, Sale refund) =>
+        db.ExecuteScalarAsync<bool?>($"""
+            select cast(case when store = @Store and till = @Till and trading_day = cast(@TradingDay as date)
+                                  and payment = @Payment and total = @Total and refund_of = @RefundOf then 1 else 0 end as bit)
+            from {table}
+            where id = @Id
+            """, Row(refund));
+
+    private static DataTable SaleRows(IEnumerable<Sale> sales)
+    {
+        var table = new DataTable
+        {
+            Columns =
+            {
+                { "id", typeof(Guid) }, { "store", typeof(string) }, { "till", typeof(int) }, { "trading_day", typeof(DateTime) },
+                { "sold_at", typeof(DateTime) }, { "payment", typeof(string) }, { "total", typeof(decimal) }
+            }
+        };
+        foreach (var s in sales)
+            table.Rows.Add(s.Id, s.Store, s.Till, s.TradingDay.ToDateTime(default), s.SoldAt.UtcDateTime, s.Payment.ToString(), s.Total);
+        return table;
+    }
+
+    private static DataTable LineRows(IEnumerable<Sale> sales)
+    {
+        var table = new DataTable
+        {
+            Columns =
+            {
+                { "sale_id", typeof(Guid) }, { "line_number", typeof(int) }, { "barcode", typeof(string) },
+                { "name", typeof(string) }, { "quantity", typeof(int) }, { "unit_price", typeof(decimal) }
+            }
+        };
+        foreach (var sale in sales)
+            for (var i = 0; i < sale.Lines.Count; i++)
+                table.Rows.Add(sale.Id, i + 1, sale.Lines[i].Barcode, sale.Lines[i].Name, sale.Lines[i].Quantity, sale.Lines[i].UnitPrice);
+        return table;
+    }
+
+    private static object Row(Sale sale, string? problem = null) => new
+    {
+        sale.Id, Store = Ansi(sale.Store), sale.Till, TradingDay = sale.TradingDay.ToDateTime(default),
+        SoldAt = sale.SoldAt.UtcDateTime, Payment = sale.Payment.ToString(), sale.Total, sale.RefundOf, problem
+    };
+
+    // store is varchar. Sending it as nvarchar would stop SQL Server using the index properly.
+    private static DbString Ansi(string value) => new() { Value = value, IsAnsi = true, Length = 10 };
+}
