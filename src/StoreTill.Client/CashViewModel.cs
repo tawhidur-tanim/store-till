@@ -10,10 +10,9 @@ namespace StoreTill.Client;
 public record ClueRow(string Time, string Amount, string Items, string Explanation);
 
 /// <summary>Compares the cash counted with the sales. If they differ, lists what would explain it.</summary>
-public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOffice, Sync sync, TimeProvider clock) : ObservableObject
+public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOffice, SignInViewModel signIn, Sync sync, TimeProvider clock) : ObservableObject
 {
     [ObservableProperty] private string _countedCash = "";
-    [ObservableProperty] private string _countedBy = "";
     // Cash is sometimes counted after midnight, so the day can be changed.
     [ObservableProperty] private DateTime? _day = clock.GetLocalNow().Date;
     [ObservableProperty] private string _message = "Count the cash, without the float.";
@@ -33,11 +32,13 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
             Message = "Choose the day.";
             return;
         }
-        if (!Money.TryRead(CountedCash, out var counted) || string.IsNullOrWhiteSpace(CountedBy))
+        if (!Money.TryRead(CountedCash, out var counted))
         {
-            Message = "Enter the cash counted and your name.";
+            Message = "Enter the cash counted.";
             return;
         }
+        // Taken now, because they could sign out while this waits for the network.
+        var countedBy = signIn.User!.Name;
         try
         {
             await sync.RunAsync();
@@ -50,7 +51,7 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
                 return;
             }
             var day = DateOnly.FromDateTime(chosen);
-            var totals = await headOffice.CountCashAsync(day, till, new CashCount(counted, CountedBy.Trim()));
+            var totals = await headOffice.CountCashAsync(day, till, new CashCount(counted, countedBy));
             var difference = totals.Difference!.Value;
             var refused = sales.AnyRefused(day) ? " Head office refused some sales, so this may be wrong." : "";
             if (difference == 0)

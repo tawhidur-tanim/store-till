@@ -25,6 +25,8 @@ var connectionString = builder.Configuration.GetConnectionString("StoreTill")
 var tills = new Tills(connectionString);
 builder.Services.AddSingleton(new SalesDatabase(connectionString));
 builder.Services.AddSingleton(tills);
+var shopStaff = new ShopStaff(connectionString);
+builder.Services.AddSingleton(shopStaff);
 
 // Everything needs a till's key unless it says otherwise.
 builder.Services.AddAuthentication(TillSignIn.Name).AddScheme<AuthenticationSchemeOptions, TillSignIn>(TillSignIn.Name, null);
@@ -78,6 +80,13 @@ if (args is ["code", { Length: > 0 and <= 10 } codeStore, var codeTill] && int.T
     Console.WriteLine(await tills.NewCodeAsync(codeStore, tillNumber, "Command line"));
     return;
 }
+// StoreTill.Api person 0116 Sam Cashier    adds someone to a store's tills and prints their number and PIN
+if (args is ["person", { Length: > 0 and <= 10 } personStore, { Length: > 0 and <= 100 } personName, "Cashier" or "Manager"])
+{
+    var added = await shopStaff.AddAsync(personStore, personName, args[3] == "Manager", "Command line", await shopStaff.LastNumberAsync(personStore));
+    Answer(added is not null, added is null ? "Someone else was added at the same time. Try again." : $"{personName}, {args[3].ToLowerInvariant()}: number {added?.Number}, PIN {added?.Pin}");
+    return;
+}
 // StoreTill.Api staff sam Admin    adds a head office account and prints its password once
 if (args is ["staff", var name, var role])
 {
@@ -92,7 +101,7 @@ if (args is ["remove-staff", var leaver])
     Answer(worked, text);
     return;
 }
-if (args is ["code" or "staff" or "remove-staff" or "update-database", ..])
+if (args is ["code" or "person" or "staff" or "remove-staff" or "update-database", ..])
 {
     Answer(false, "The command is wrong. See the README.");
     return;
@@ -115,6 +124,8 @@ app.MapPut("/tills/status", async (TillStatus status, ClaimsPrincipal user) =>
 });
 
 app.MapGet("/products", (SalesDatabase db) => db.ProductsAsync());
+
+app.MapGet("/staff", (ShopStaff staff, ClaimsPrincipal user) => staff.ListAsync(user.Store()));
 
 // Up to 500 sales at a time. Each one gets its own answer, so a bad sale doesn't hold up the rest.
 app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db, ClaimsPrincipal user) =>

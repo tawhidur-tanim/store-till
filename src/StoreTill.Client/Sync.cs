@@ -65,6 +65,7 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
             if (clock.GetUtcNow() >= _checkInDue)
             {
                 await headOffice.RefreshProductsAsync();
+                await headOffice.RefreshStaffAsync();
                 await headOffice.SendStatusAsync();
                 _checkInDue = clock.GetUtcNow() + CheckInEvery;
             }

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using Dapper;
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using StoreTill.Api.Support;
 using StoreTill.Client;
@@ -19,7 +21,17 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var sales = new LocalSales(_file);
         var headOffice = new HeadOffice(sql.Client(new Network(() => _network)), sales);
         headOffice.Use(await sql.KeyAsync(store, 1));
-        return (new TillViewModel(store, 1, sales, headOffice, TimeProvider.System), sales);
+        return (SignedIn(new TillViewModel(store, 1, sales, headOffice, TimeProvider.System), sales), sales);
+    }
+
+    private static readonly StaffMember Sam = new(101, "Sam", false, Pin.Hash("111111")), Alex = new(102, "Alex", true, Pin.Hash("222222"));
+
+    private static TillViewModel SignedIn(TillViewModel till, LocalSales sales)
+    {
+        sales.ReplaceStaff([Sam, Alex]);
+        till.SignIn.Number = "102";
+        till.SignIn.SignInCommand.Execute("222222");
+        return till;
     }
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
@@ -86,7 +98,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
         Assert.Equal("Online, 1 refused by head office", till.Sync.Status);
         till.Cash.CountedCash = "8";
-        till.Cash.CountedBy = "Sam";
         await till.Cash.CheckCommand.ExecuteAsync(null);
         Assert.Equal("The cash matches the sales. Head office refused some sales, so this may be wrong.", till.Cash.Message);
         Assert.Equal(1, (await HeadOfficeTotalsAsync("T3")).Sales);
@@ -101,7 +112,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await SellAsync(till);
 
         till.Cash.CountedCash = "£7.50";
-        till.Cash.CountedBy = "Sam";
         await till.Cash.CheckCommand.ExecuteAsync(null);
         Assert.StartsWith("Some sales have not reached head office", till.Cash.Message);
 
@@ -127,7 +137,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task An_item_can_be_refunded_offline_but_only_as_often_as_it_was_sold()
     {
-        var (till, _) = await OpenAsync("T6");
+        var (till, sales) = await OpenAsync("T6");
         await till.Sync.RunAsync();
         await SellAsync(till);
         _network = NetworkState.Down;
@@ -135,6 +145,9 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         till.Refunds.LoadCommand.Execute(null);
         till.Refunds.SelectedSale = Assert.Single(till.Refunds.Sales);
         till.Refunds.SelectedItem = Assert.Single(till.Refunds.SelectedSale.Left);
+        // The list from head office is empty for this store.
+        sales.ReplaceStaff([Alex]);
+        (till.Refunds.ManagerNumber, till.Refunds.ManagerPin) = ("102", "222222");
         await till.Refunds.RefundCommand.ExecuteAsync(PaymentMethod.Cash);
 
         Assert.Equal("Refunded White T-shirt, £8.00 by cash.", till.Refunds.Message);
@@ -155,7 +168,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await SellAsync(till);
 
         till.Cash.CountedCash = "0";
-        till.Cash.CountedBy = "Sam";
         await till.Cash.CheckCommand.ExecuteAsync(null);
 
         Assert.Equal("The till is £8.00 short. Any one of these would explain it.", till.Cash.Message);
@@ -257,7 +269,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var sales = new LocalSales(_file);
         var headOffice = new HeadOffice(sql.Client(), sales);
         headOffice.Use((await sql.Tills.EnrolAsync(await sql.Tills.NewCodeAsync("T14", 1, "test")))!);
-        var till = new TillViewModel("T14", 1, sales, headOffice, TimeProvider.System);
+        var till = SignedIn(new TillViewModel("T14", 1, sales, headOffice, TimeProvider.System), sales);
         await till.Sync.RunAsync();
 
         await sql.Tills.BlockAsync("T14", 1, "test");
@@ -313,6 +325,107 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
+    public async Task A_cashier_needs_a_managers_pin_for_a_refund()
+    {
+        var (till, sales) = await OpenAsync("T20");
+        await till.Sync.RunAsync();
+        // The list from head office is empty for this store.
+        sales.ReplaceStaff([Sam, Alex]);
+        till.SignOutCommand.Execute(null);
+        till.SignIn.Number = "101";
+        till.SignIn.SignInCommand.Execute("111111");
+        await SellAsync(till);
+
+        async Task RefundAsync(string number, string pin)
+        {
+            till.Refunds.LoadCommand.Execute(null);
+            till.Refunds.SelectedSale = till.Refunds.Sales[0];
+            till.Refunds.SelectedItem = till.Refunds.SelectedSale.Left[0];
+            (till.Refunds.ManagerNumber, till.Refunds.ManagerPin) = (number, pin);
+            await till.Refunds.RefundCommand.ExecuteAsync(PaymentMethod.Cash);
+        }
+
+        await RefundAsync("", "");
+        Assert.Equal("A manager has to approve this refund.", till.Refunds.Message);
+        await RefundAsync("102", "999999");
+        Assert.Equal("That number and PIN don't match.", till.Refunds.Message);
+        await RefundAsync("101", "111111");
+        Assert.Equal("Sam is not a manager.", till.Refunds.Message);
+        Assert.DoesNotContain(sales.Recent(Today), s => s.RefundOf is not null);
+
+        await RefundAsync("102", "222222");
+        Assert.StartsWith("Refunded", till.Refunds.Message);
+        Assert.Equal("", till.Refunds.ManagerPin);
+        var refund = Assert.Single(sales.Recent(Today), s => s.RefundOf is not null);
+        Assert.Equal((101, 102), (refund.SoldBy, refund.ApprovedBy));
+
+        await using var db = new SqlConnection(sql.ConnectionString);
+        Assert.Equal((101, 102), await db.QuerySingleAsync<(int, int)>("select sold_by, approved_by from dbo.sales where id = @Id", new { refund.Id }));
+        Assert.Equal(101, await db.QuerySingleAsync<int>("select sold_by from dbo.sales where id = @RefundOf", new { refund.RefundOf }));
+    }
+
+    [Fact]
+    public void Five_wrong_pins_lock_the_number_even_after_a_restart_but_nobody_else()
+    {
+        new LocalSales(_file).ReplaceStaff([Sam, Alex]);
+        var clock = new Clock();
+        // A new one each time is what a restart looks like.
+        StaffMember? Try(string number, string pin) => new StaffCheck(new LocalSales(_file), clock).Check(number, pin).Person;
+
+        for (var i = 0; i < 5; i++)
+            Assert.Null(Try("101", "000000"));
+        Assert.Null(Try("101", "111111"));
+        Assert.Equal(Alex, Try("102", "222222"));
+
+        clock.Now += TimeSpan.FromMinutes(6);
+        Assert.Equal(Sam, Try("101", "111111"));
+    }
+
+    [Fact]
+    public void Someone_taken_off_the_list_cannot_sign_in()
+    {
+        var sales = new LocalSales(_file);
+        var check = new StaffCheck(sales, TimeProvider.System);
+        Assert.StartsWith("This till has no staff list.", check.Check("101", "111111").Problem);
+        sales.ReplaceStaff([Sam, Alex]);
+        sales.ReplaceStaff([Alex]);
+        Assert.Null(check.Check("101", "111111").Person);
+    }
+
+    [Fact]
+    public async Task Signing_out_during_a_cash_check_keeps_the_right_name()
+    {
+        var (till, _) = await OpenAsync("T21");
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        _network = NetworkState.Slow;
+        till.Cash.CountedCash = "8";
+        var check = till.Cash.CheckCommand.ExecuteAsync(null);
+        till.SignOutCommand.Execute(null);
+        await check;
+        Assert.Equal("The cash matches the sales.", till.Cash.Message);
+        Assert.Equal("Alex", (await HeadOfficeTotalsAsync("T21")).CountedBy);
+    }
+
+    [Fact]
+    public async Task Nobody_signs_out_in_the_middle_of_a_sale()
+    {
+        var (till, _) = await OpenAsync("T22");
+        await till.Sync.RunAsync();
+        till.Barcode = TShirt;
+        till.ScanCommand.Execute(null);
+        Assert.False(till.SignOutCommand.CanExecute(null));
+        await till.PayCommand.ExecuteAsync(PaymentMethod.Card);
+        Assert.True(till.SignOutCommand.CanExecute(null));
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
     public async Task A_broken_disk_is_reported_and_the_basket_is_kept()
     {
         var (till, _) = await OpenAsync("T15");
@@ -347,7 +460,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
         till.Cash.Day = yesterday.ToDateTime(default);
         till.Cash.CountedCash = "8";
-        till.Cash.CountedBy = "Sam";
         await till.Cash.CheckCommand.ExecuteAsync(null);
         Assert.Equal("The cash matches the sales.", till.Cash.Message);
 

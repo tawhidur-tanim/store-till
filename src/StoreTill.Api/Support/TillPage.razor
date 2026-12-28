@@ -71,13 +71,13 @@ else
 }
 @if (_refunds.Count > 0)
 {
-    <h2>Refunds paid out but not accepted</h2>
+    <h2>Refunds</h2>
     <table>
-        <thead><tr><th>Time</th><th>Amount</th><th>Paid by</th><th>Why</th></tr></thead>
+        <thead><tr><th>Time</th><th>Amount</th><th>Paid by</th><th>Done by</th><th>Approved by</th><th>Problem</th></tr></thead>
         <tbody>
             @foreach (var r in _refunds)
             {
-                <tr><td>@r.SoldAt.ToUk().ToString("HH:mm")</td><td>@r.Total.ToString("C")</td><td>@r.Payment</td><td>@r.Reason</td></tr>
+                <tr><td>@r.SoldAt.ToUk().ToString("HH:mm")</td><td>@r.Total.ToString("C")</td><td>@r.Payment</td><td>@r.SoldBy</td><td>@r.ApprovedBy</td><td>@r.Problem</td></tr>
             }
         </tbody>
     </table>
@@ -98,7 +98,7 @@ else
     private TillRow? _till;
     private TillTotals? _totals;
     private List<CashClue> _clues = [];
-    private List<PaidOutRefund> _refunds = [];
+    private List<RefundRow> _refunds = [];
     private List<TillEvent> _events = [];
     private DateOnly _day;
     private string? _code;
@@ -120,7 +120,7 @@ else
             return;
         _totals = (await Sales.DayAsync(Store, _day)).SingleOrDefault(t => t.Till == Till);
         _clues = await Sales.ExplainAsync(Store, _day, _totals);
-        _refunds = (await Report.PaidOutRefundsAsync(Store, Till, _day)).ToList();
+        _refunds = (await Report.RefundsAsync(Store, Till, _day)).ToList();
         _events = (await Report.EventsAsync(Store, Till)).ToList();
     }
 

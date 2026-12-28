@@ -18,7 +18,10 @@ try {
     if ($NewCode -and (Test-Path $key)) { Move-Item $key "$key.old" -Force }
     $commands = @()
     if (-not (Test-Path $key)) { $commands += 'code 0116 1' }
-    if ($commands) { Write-Host 'To set up store 0116, till 1:' }
+    if ((sqlcmd -S localhost -d store_till -E -C -h -1 -Q "set nocount on; select count(*) from dbo.shop_staff where store = '0116' and left_at is null").Trim() -eq '0') {
+        $commands += 'person 0116 Sam Cashier', 'person 0116 Alex Manager'
+    }
+    if ($commands) { Write-Host 'To set up and sign in to store 0116, till 1:' }
     foreach ($command in $commands) {
         dotnet run --project src/StoreTill.Api --no-build -- $command.Split(' ') | Select-Object -Last 1
         if ($LASTEXITCODE) { throw "This did not work: $command" }

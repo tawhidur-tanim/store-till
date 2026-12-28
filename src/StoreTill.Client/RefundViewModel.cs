@@ -10,12 +10,14 @@ namespace StoreTill.Client;
 public record RefundableSale(Sale Sale, string Time, string Paid, decimal Total, List<SaleLine> Left);
 
 /// <summary>Refunds one item at a time from a sale made on this till.</summary>
-public partial class RefundViewModel(int till, LocalSales sales, Sync sync, TimeProvider clock) : ObservableObject
+public partial class RefundViewModel(int till, LocalSales sales, SignInViewModel signIn, StaffCheck check, Sync sync, TimeProvider clock) : ObservableObject
 {
     private const int DaysToReturn = 28;
 
     [ObservableProperty] private string _message = "Choose the sale, then the item.";
     [ObservableProperty] private RefundableSale? _selectedSale;
+    [ObservableProperty] private string _managerNumber = "";
+    [ObservableProperty] private string _managerPin = "";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RefundCommand))]
@@ -26,6 +28,8 @@ public partial class RefundViewModel(int till, LocalSales sales, Sync sync, Time
     [RelayCommand]
     private void Load()
     {
+        ManagerNumber = "";
+        ManagerPin = "";
         SelectedSale = null;
         SelectedItem = null;
         Sales.Clear();
@@ -52,9 +56,23 @@ public partial class RefundViewModel(int till, LocalSales sales, Sync sync, Time
     private async Task RefundAsync(PaymentMethod payment)
     {
         var item = SelectedItem!;
+        if (ManagerNumber.Trim() == "")
+        {
+            Message = "A manager has to approve this refund.";
+            return;
+        }
+        // Asked for even when a manager is signed in, in case they have walked away from the till.
+        var (manager, problem) = check.Check(ManagerNumber, ManagerPin);
+        ManagerPin = "";
+        if (manager is not { Manager: true })
+        {
+            Message = manager is null ? problem : $"{manager.Name} is not a manager.";
+            return;
+        }
         try
         {
-            sales.Save(SelectedSale!.Sale.Refund(item, till, payment, clock.GetLocalNow()));
+            sales.Save(SelectedSale!.Sale.Refund(item, till, payment, clock.GetLocalNow())
+                with { SoldBy = signIn.User!.Number, ApprovedBy = manager.Number });
         }
         catch (SqliteException)
         {

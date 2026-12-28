@@ -84,6 +84,9 @@ public class HeadOffice(HttpClient http, LocalSales sales)
             sales.ReplaceProducts(products);
     }
 
+    public async Task RefreshStaffAsync() =>
+        sales.ReplaceStaff((await http.GetFromJsonAsync<List<StaffMember>>("staff", Json))!);
+
     public async Task<TillTotals> CountCashAsync(DateOnly day, int till, CashCount count)
     {
         using var response = await http.PutAsJsonAsync(Banking(day), count, Json);

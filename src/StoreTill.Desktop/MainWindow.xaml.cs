@@ -12,10 +12,40 @@ public partial class MainWindow : Window
     // A scanner types into whatever has the focus, so it has to go back to the barcode box after each click.
     private void BackToBarcode(object sender, RoutedEventArgs e) => BarcodeBox.Focus();
 
+    private TillViewModel Till => (TillViewModel)DataContext;
+
+    private void SignIn(object sender, RoutedEventArgs e)
+    {
+        Till.SignIn.SignInCommand.Execute(PinBox.Password);
+        PinBox.Clear();
+        if (!Till.SignIn.SignedIn)
+        {
+            NumberBox.Focus();
+            return;
+        }
+        Tabs.SelectedItem = SellTab;
+        FocusLater(BarcodeBox);
+    }
+
+    private void SignOut(object sender, RoutedEventArgs e)
+    {
+        ManagerPinBox.Clear();
+        FocusLater(NumberBox);
+    }
+
+    // A password box can't be bound to the view model.
+    private void ManagerPinChanged(object sender, RoutedEventArgs e) => Till.Refunds.ManagerPin = ManagerPinBox.Password;
+
+    // The click comes before the refund runs, so this waits until it has used the PIN.
+    private void ClearManagerPin(object sender, RoutedEventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Input, ManagerPinBox.Clear);
+
+    // The box can't take the focus until it is on the screen.
+    private void FocusLater(Control box) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () => box.Focus());
+
     private async void EnterCode(object sender, RoutedEventArgs e)
     {
         if (((App)Application.Current).Enrol())
-            await ((TillViewModel)DataContext).Sync.RunAsync();
+            await Till.Sync.RunAsync();
     }
 
     private void TabChanged(object sender, SelectionChangedEventArgs e)
@@ -23,11 +53,12 @@ public partial class MainWindow : Window
         // Lists inside the tabs raise this event too.
         if (e.OriginalSource != Tabs || DataContext is not TillViewModel till)
             return;
+        ManagerPinBox.Clear();
         if (RefundTab.IsSelected)
             till.Refunds.LoadCommand.Execute(null);
         else if (CashTab.IsSelected)
             till.Cash.OpenCommand.Execute(null);
         else
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => BarcodeBox.Focus());
+            FocusLater(BarcodeBox);
     }
 }

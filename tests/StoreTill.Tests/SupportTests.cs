@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using StoreTill.Api;
 using StoreTill.Api.Support;
 using StoreTill.Core;
 
@@ -140,6 +141,41 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public void Summer_times_are_an_hour_ahead() =>
         Assert.Equal(new DateTime(2026, 7, 1, 14, 12, 0), new DateTime(2026, 7, 1, 13, 12, 0).ToUk());
+
+    [Fact]
+    public async Task An_admin_adds_and_removes_shop_staff_and_the_till_gets_the_list()
+    {
+        using var till = await sql.TillClientAsync("S8");
+        var admin = await SignInAsync("Admin");
+
+        var page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"), ("Form.Manager", "true"))).Content.ReadAsStringAsync(Cancel);
+
+        var alex = Assert.Single((await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!);
+        Assert.Equal((101, "Alex", true), (alex.Number, alex.Name, alex.Manager));
+        Assert.True(Pin.Matches(PinShown().Match(page).Groups[1].Value, alex.PinHash));
+
+        // Refreshing the page sends the same form again.
+        page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"))).Content.ReadAsStringAsync(Cancel);
+        Assert.Contains("nobody was added", page);
+
+        await SendFormAsync(await SignInAsync("Support"), "/support/stores/S8/staff", "remove-101");
+        Assert.Single((await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!);
+        await SendFormAsync(admin, "/support/stores/S8/staff", "remove-101");
+        Assert.Empty((await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!);
+    }
+
+    [Fact]
+    public async Task Shop_staff_added_at_once_get_different_numbers_and_a_leavers_number_is_not_used_again()
+    {
+        var staff = new ShopStaff(sql.ConnectionString);
+        var both = await Task.WhenAll(staff.AddAsync("S9", "Ann", false, "test", 100), staff.AddAsync("S9", "Bea", false, "test", 100));
+        Assert.Equal(101, Assert.Single(both, b => b is not null)!.Value.Number);
+        await staff.RemoveAsync("S9", 101, "test");
+        Assert.Equal(102, (await staff.AddAsync("S9", "Cat", false, "test", await staff.LastNumberAsync("S9")))!.Value.Number);
+    }
+
+    [GeneratedRegex("PIN <strong>([0-9]{6})</strong>")]
+    private static partial Regex PinShown();
 
     [GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
     private static partial Regex Token();

@@ -4,7 +4,7 @@ using Microsoft.Data.SqlClient;
 namespace StoreTill.Api.Support;
 
 public record TillRow(string Store, int Till, string? Problem, DateTime? LastSeen, string? Version, int Waiting, int Refused);
-public record PaidOutRefund(DateTime SoldAt, string Payment, decimal Total, string Reason);
+public record RefundRow(DateTime SoldAt, string Payment, decimal Total, string? SoldBy, string? ApprovedBy, string? Problem);
 public record TillEvent(DateTime At, string What, string Who);
 
 /// <summary>What support needs to know about the tills.</summary>
@@ -52,15 +52,22 @@ public class TillReport(string connectionString)
             """, new { store = Store(store), till });
     }
 
-    /// <summary>Refunds the till paid out that head office could not accept.</summary>
-    public async Task<IEnumerable<PaidOutRefund>> PaidOutRefundsAsync(string store, int till, DateOnly day)
+    /// <summary>The day's refunds, with who approved them. A problem means the till paid one out that head office could not accept.</summary>
+    public async Task<IEnumerable<RefundRow>> RefundsAsync(string store, int till, DateOnly day)
     {
         await using var db = new SqlConnection(connectionString);
-        return await db.QueryAsync<PaidOutRefund>("""
-            select sold_at as SoldAt, payment as Payment, total as Total, reason as Reason
-            from dbo.refund_exceptions
-            where trading_day = cast(@day as date) and store = @store and till = @till
-            order by sold_at
+        return await db.QueryAsync<RefundRow>("""
+            select r.sold_at as SoldAt, r.payment as Payment, r.total as Total, seller.name as SoldBy, approver.name as ApprovedBy, r.problem as Problem
+            from (select store, till, trading_day, sold_at, payment, total, sold_by, approved_by, null as problem
+                  from dbo.sales
+                  where refund_of is not null
+                  union all
+                  select store, till, trading_day, sold_at, payment, total, sold_by, approved_by, reason
+                  from dbo.refund_exceptions) as r
+            left join dbo.shop_staff as seller on seller.store = r.store and seller.number = r.sold_by
+            left join dbo.shop_staff as approver on approver.store = r.store and approver.number = r.approved_by
+            where r.trading_day = cast(@day as date) and r.store = @store and r.till = @till
+            order by r.sold_at
             """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd") });
     }
 

@@ -1,0 +1,83 @@
+@page "/support/stores/{Store}/staff"
+@inject ShopStaff Staff
+@inject NavigationManager Navigation
+
+<PageTitle>Store @Store staff</PageTitle>
+<h1>Store @Store staff</h1>
+@if (_new is { } added)
+{
+    <p role="status">Number @added.Number, PIN <strong>@added.Pin</strong>. Write the PIN down now, it can't be shown again. Tills get it within five minutes.</p>
+}
+@if (_changed)
+{
+    <p role="alert">The list has changed since you opened this page, so nobody was added. Check it and try again.</p>
+}
+<table>
+    <thead><tr><th>Number</th><th>Name</th><th>Manager</th><th></th></tr></thead>
+    <tbody>
+        @foreach (var s in _staff)
+        {
+            <tr>
+                <td>@s.Number</td>
+                <td>@s.Name</td>
+                <td>@(s.Manager ? "Yes" : "")</td>
+                <td>
+                    <AuthorizeView Roles="Admin">
+                        <form method="post" @formname="@($"remove-{s.Number}")" @onsubmit="() => RemoveAsync(s.Number, context.User.Identity!.Name!)">
+                            <AntiforgeryToken />
+                            <button>Remove</button>
+                        </form>
+                    </AuthorizeView>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+<AuthorizeView Roles="Admin">
+    <h2>Add someone</h2>
+    <form method="post" @formname="add" @onsubmit="() => AddAsync(context.User.Identity!.Name!)" class="stack">
+        <AntiforgeryToken />
+        <input type="hidden" name="Form.After" value="@_last" />
+        <label>Name <input name="Form.Name" maxlength="100" required /></label>
+        <label class="tick"><input name="Form.Manager" type="checkbox" value="true" /> Manager, can approve refunds</label>
+        <button>Add</button>
+    </form>
+</AuthorizeView>
+
+@code {
+    private List<StaffMember> _staff = [];
+    private (int Number, string Pin)? _new;
+    private int _last;
+    private bool _changed;
+
+    [Parameter] public string Store { get; set; } = "";
+    [SupplyParameterFromForm(FormName = "add")] private AddForm? Form { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _staff = (await Staff.ListAsync(Store)).ToList();
+        _last = await Staff.LastNumberAsync(Store);
+    }
+
+    private async Task AddAsync(string who)
+    {
+        if (string.IsNullOrWhiteSpace(Form?.Name) || Form.Name.Length > 100 || Store.Length > 10)
+            return;
+        _new = await Staff.AddAsync(Store, Form.Name.Trim(), Form.Manager, who, Form.After);
+        _changed = _new is null;
+        await OnInitializedAsync();
+    }
+
+    private async Task RemoveAsync(int number, string who)
+    {
+        await Staff.RemoveAsync(Store, number, who);
+        Navigation.NavigateTo($"/support/stores/{Uri.EscapeDataString(Store)}/staff");
+    }
+
+    private class AddForm
+    {
+        public string? Name { get; set; }
+        public bool Manager { get; set; }
+        public int After { get; set; }
+    }
+}

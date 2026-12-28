@@ -17,6 +17,8 @@ public class LocalSales
         _connection = new SqliteConnectionStringBuilder { DataSource = path, DefaultTimeout = 5 }.ConnectionString;
         Execute("""
             create table if not exists products (barcode text primary key, json text not null);
+            create table if not exists staff (number integer primary key, json text not null);
+            create table if not exists wrong_pins (number integer primary key, json text not null);
             create table if not exists sales (
                 number   integer primary key autoincrement,
                 id       text not null unique,
@@ -83,6 +85,35 @@ public class LocalSales
         foreach (var product in products)
             Run(db, "insert into products values ($barcode, $json)", ("$barcode", product.Barcode), ("$json", JsonSerializer.Serialize(product)));
         transaction.Commit();
+    }
+
+    public bool HasStaff() => Query("select json from staff limit 1").Count > 0;
+
+    public StaffMember? FindStaff(int number) =>
+        Query("select json from staff where number = $number", ("$number", number))
+            .Select(j => JsonSerializer.Deserialize<StaffMember>(j)).FirstOrDefault();
+
+    /// <summary>Anyone who isn't on the new list can't sign in any more.</summary>
+    public void ReplaceStaff(IEnumerable<StaffMember> staff)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        Run(db, "delete from staff");
+        foreach (var person in staff)
+            Run(db, "insert into staff values ($number, $json)", ("$number", person.Number), ("$json", JsonSerializer.Serialize(person)));
+        transaction.Commit();
+    }
+
+    public WrongPins? WrongPins(int number) =>
+        Query("select json from wrong_pins where number = $number", ("$number", number))
+            .Select(j => JsonSerializer.Deserialize<WrongPins>(j)).FirstOrDefault();
+
+    public void SaveWrongPins(int number, WrongPins? wrong)
+    {
+        if (wrong is null)
+            Execute("delete from wrong_pins where number = $number", ("$number", number));
+        else
+            Execute("insert or replace into wrong_pins values ($number, $json)", ("$number", number), ("$json", JsonSerializer.Serialize(wrong)));
     }
 
     private SqliteConnection Open()

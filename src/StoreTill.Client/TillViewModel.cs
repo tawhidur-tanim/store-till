@@ -21,8 +21,9 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
     public string Title => $"Store {store}, till {till}";
     public ObservableCollection<SaleLine> Lines { get; } = [];
     public Sync Sync { get; } = new(sales, headOffice, clock);
-    public RefundViewModel Refunds => _refunds ??= new(till, sales, Sync, clock);
-    public CashViewModel Cash => _cash ??= new(till, sales, headOffice, Sync, clock);
+    public SignInViewModel SignIn { get; } = new(new StaffCheck(sales, clock));
+    public RefundViewModel Refunds => _refunds ??= new(till, sales, SignIn, new StaffCheck(sales, clock), Sync, clock);
+    public CashViewModel Cash => _cash ??= new(till, sales, headOffice, SignIn, Sync, clock);
     private RefundViewModel? _refunds;
     private CashViewModel? _cash;
 
@@ -67,7 +68,7 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
     private async Task PayAsync(PaymentMethod payment)
     {
         // Saved on this till before anything is sent, so the customer never waits for the network.
-        var sale = _basket.ToSale(store, till, payment, clock.GetLocalNow());
+        var sale = _basket.ToSale(store, till, payment, clock.GetLocalNow()) with { SoldBy = SignIn.User!.Number };
         try
         {
             sales.Save(sale);
@@ -84,6 +85,12 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
 
     private bool CanPay(PaymentMethod payment) => _basket.Lines.Count > 0;
 
+    // A sale has one seller, so it has to be finished first.
+    [RelayCommand(CanExecute = nameof(CanSignOut))]
+    private void SignOut() => SignIn.User = null;
+
+    private bool CanSignOut() => _basket.Lines.Count == 0;
+
     private void ShowBasket(string message)
     {
         Lines.Clear();
@@ -91,6 +98,7 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
             Lines.Add(line);
         Total = _basket.Total;
         PayCommand.NotifyCanExecuteChanged();
+        SignOutCommand.NotifyCanExecuteChanged();
         Message = message;
     }
 }
