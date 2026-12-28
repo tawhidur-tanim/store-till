@@ -757,6 +757,98 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
+    public async Task Yesterdays_cash_check_is_cleared_on_a_new_day()
+    {
+        var clock = new Clock();
+        var (till, _) = await OpenAsync("T35", clock);
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        till.Cash.CountedCash = "0";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+
+        till.Cash.OpenCommand.Execute(null);
+        Assert.Equal("0", till.Cash.CountedCash);
+        Assert.NotEmpty(till.Cash.Clues);
+
+        clock.Pass(TimeSpan.FromDays(1));
+        till.Cash.OpenCommand.Execute(null);
+        AssertCleared(till.Cash);
+
+        // Yesterday counted after midnight, then opened again.
+        till.Cash.Day = till.Cash.Day!.Value.AddDays(-1);
+        till.Cash.CountedCash = "8";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        till.Cash.OpenCommand.Execute(null);
+        AssertCleared(till.Cash);
+
+        // Yesterday checked, then the day put back to today by hand.
+        var today = till.Cash.Day;
+        till.Cash.Day = today!.Value.AddDays(-1);
+        till.Cash.CountedCash = "8";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        till.Cash.Day = today;
+        Assert.Equal("Count the cash, without the float.", till.Cash.Message);
+        Assert.Empty(till.Cash.Clues);
+    }
+
+    [Fact]
+    public async Task A_check_given_up_on_leaves_no_message()
+    {
+        var (till, _) = await OpenAsync("T41");
+        await till.Sync.RunAsync();
+        till.Cash.CountedCash = "5";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        _network = NetworkState.Slow;
+        var check = till.Cash.CheckCommand.ExecuteAsync(null);
+
+        till.Cash.Day = till.Cash.Day!.Value.AddDays(-1);
+        await check;
+
+        Assert.Equal("Count the cash, without the float.", till.Cash.Message);
+        Assert.Empty(till.Cash.Clues);
+    }
+
+    [Fact]
+    public async Task A_check_that_fails_after_the_day_was_changed_says_nothing()
+    {
+        var (till, _) = await OpenAsync("T45");
+        await till.Sync.RunAsync();
+        _network = NetworkState.Slow;
+        till.Cash.CountedCash = "5";
+        var check = till.Cash.CheckCommand.ExecuteAsync(null);
+
+        till.Cash.Day = till.Cash.Day!.Value.AddDays(-1);
+        _network = NetworkState.LosesReplies;
+        await check;
+
+        Assert.Equal("Count the cash, without the float.", till.Cash.Message);
+    }
+
+    [Fact]
+    public async Task A_check_still_waiting_does_not_show_on_the_new_day()
+    {
+        var clock = new Clock();
+        var (till, _) = await OpenAsync("T38", clock);
+        await till.Sync.RunAsync();
+        _network = NetworkState.Slow;
+        till.Cash.CountedCash = "5";
+        var check = till.Cash.CheckCommand.ExecuteAsync(null);
+
+        clock.Pass(TimeSpan.FromDays(1));
+        till.Cash.OpenCommand.Execute(null);
+        await check;
+
+        AssertCleared(till.Cash);
+    }
+
+    private static void AssertCleared(CashViewModel cash)
+    {
+        Assert.Equal("", cash.CountedCash);
+        Assert.Equal("Count the cash, without the float.", cash.Message);
+        Assert.Empty(cash.Clues);
+    }
+
+    [Fact]
     public async Task An_empty_product_list_from_head_office_is_ignored()
     {
         var (till, sales) = await OpenAsync("T17");

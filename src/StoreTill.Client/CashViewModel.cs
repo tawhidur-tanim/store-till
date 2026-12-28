@@ -12,16 +12,31 @@ public record ClueRow(string Time, string Amount, string Items, string Explanati
 /// <summary>Compares the cash counted with the sales. If they differ, lists what would explain it.</summary>
 public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOffice, SignInViewModel signIn, Sync sync, TimeProvider clock) : ObservableObject
 {
+    private const string Start = "Count the cash, without the float.";
     [ObservableProperty] private string _countedCash = "";
     // Cash is sometimes counted after midnight, so the day can be changed.
     [ObservableProperty] private DateTime? _day = clock.GetLocalNow().Date;
-    [ObservableProperty] private string _message = "Count the cash, without the float.";
+    [ObservableProperty] private string _message = Start;
 
     public ObservableCollection<ClueRow> Clues { get; } = [];
 
     /// <summary>A till can stay on overnight, so the day is set again each time the cash check is opened.</summary>
     [RelayCommand]
-    private void Open() => Day = clock.GetLocalNow().Date;
+    private void Open()
+    {
+        var today = clock.GetLocalNow().Date;
+        if (Day == today)
+            return;
+        Day = today;
+        CountedCash = "";
+    }
+
+    // What is on screen was about the other day.
+    partial void OnDayChanged(DateTime? value)
+    {
+        Message = Start;
+        Clues.Clear();
+    }
 
     [RelayCommand]
     private async Task CheckAsync()
@@ -53,13 +68,14 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
             var day = DateOnly.FromDateTime(chosen);
             var totals = await headOffice.CountCashAsync(day, till, new CashCount(counted, countedBy));
             var difference = totals.Difference!.Value;
+            var clues = difference == 0 ? [] : await headOffice.CluesAsync(day);
             var refused = sales.AnyRefused(day) ? " Head office refused some sales, so this may be wrong." : "";
             if (difference == 0)
             {
                 Message = "The cash matches the sales." + refused;
                 return;
             }
-            foreach (var clue in await headOffice.CluesAsync(day))
+            foreach (var clue in clues)
                 Clues.Add(Row(clue));
             Message = $"The till is {Math.Abs(difference).Pounds()} {(difference > 0 ? "over" : "short")}. "
                 + (Clues.Count > 0 ? "Any one of these would explain it." : "No single sale or refund explains it. Count again.") + refused;
@@ -75,6 +91,12 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
         catch (SqliteException)
         {
             Message = "This till can't read its sales. Call support.";
+        }
+        finally
+        {
+            // The day was changed while this was waiting, so none of it is about the day on screen.
+            if (Day != chosen)
+                OnDayChanged(Day);
         }
     }
 
