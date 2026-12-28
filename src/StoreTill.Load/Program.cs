@@ -4,6 +4,7 @@ using StoreTill.Api;
 using StoreTill.Load;
 
 // history <days> <sales per till>    fills the database with past sales
+// receipts <searches>                finds random receipts and times it
 // outage <tills> <sales per till>    every till reconnects at once with waiting sales, then checks what arrived
 var connectionString = Environment.GetEnvironmentVariable("STORE_TILL_LOAD_DB")
     ?? "Server=localhost;Database=store_till_load;Integrated Security=True;TrustServerCertificate=True";
@@ -18,11 +19,14 @@ switch (args)
         await CreateDatabaseAsync();
         await new History(connectionString).LoadAsync(new DateOnly(2026, 12, 24), int.Parse(days), int.Parse(salesPerTill));
         break;
+    case ["receipts", var searches]:
+        await new Receipts(connectionString).RunAsync(int.Parse(searches));
+        break;
     case ["outage", var tills, var salesPerTill]:
         var api = new Uri(Environment.GetEnvironmentVariable("STORE_TILL_API") ?? "http://localhost:5230/");
         return await new Outage(connectionString, api).RunAsync(int.Parse(tills), int.Parse(salesPerTill)) ? 0 : 2;
     default:
-        Console.WriteLine("Use: history <days> <sales per till>, or outage <tills> <sales per till>");
+        Console.WriteLine("Use: history <days> <sales per till>, receipts <searches>, or outage <tills> <sales per till>");
         return 1;
 }
 return 0;

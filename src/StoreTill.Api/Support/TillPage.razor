@@ -33,11 +33,42 @@
     <p role="status">Code: <strong>@_code</strong>. It works once, for a day. The till's old key stops working when it is used.</p>
 }
 
-<h2>Cash</h2>
-<form method="get">
+<form method="get" class="day">
     <label>Day <input type="date" name="day" value="@_day.ToString("yyyy-MM-dd")" /></label>
+    <label>Receipt number <input name="receipt" inputmode="numeric" size="8" value="@Receipt" /></label>
     <button>Show</button>
 </form>
+@if (_receipt is var (sale, lines))
+{
+    <h2>Receipt @Store-@Till-@_number</h2>
+    <p>@(sale.IsRefund ? "Refund" : "Sale") at @sale.SoldAt.ToUk().ToString("HH:mm"), @sale.Total.ToString("C") by @sale.Payment.ToLowerInvariant()@(sale.SoldBy is null ? "" : $", served by {sale.SoldBy}").</p>
+    @if (sale.Found > 1)
+    {
+        <p>The till used this number @sale.Found times that day. This is the latest.</p>
+    }
+    @if (sale.Problem is not null)
+    {
+        <p>Paid out, but not accepted: @sale.Problem</p>
+    }
+    else
+    {
+        <table>
+            <thead><tr><th>Item</th><th>Quantity</th><th>Price</th><th>Returned</th></tr></thead>
+            <tbody>
+                @foreach (var l in lines)
+                {
+                    <tr><td>@l.Name</td><td>@l.Quantity</td><td>@l.UnitPrice.ToString("C")</td><td>@l.Returned</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+else if (!string.IsNullOrWhiteSpace(Receipt))
+{
+    <p>There is no receipt @Receipt on that day.</p>
+}
+
+<h2>Cash</h2>
 @if (_totals is null)
 {
     <p>No sales or count that day.</p>
@@ -100,12 +131,15 @@ else
     private List<CashClue> _clues = [];
     private List<RefundRow> _refunds = [];
     private List<TillEvent> _events = [];
+    private (ReceiptRow Sale, List<ReceiptLine> Lines)? _receipt;
     private DateOnly _day;
+    private int _number;
     private string? _code;
 
     [Parameter] public string Store { get; set; } = "";
     [Parameter] public int Till { get; set; }
     [SupplyParameterFromQuery] private string? Day { get; set; }
+    [SupplyParameterFromQuery] private string? Receipt { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -121,6 +155,11 @@ else
         _totals = (await Sales.DayAsync(Store, _day)).SingleOrDefault(t => t.Till == Till);
         _clues = await Sales.ExplainAsync(Store, _day, _totals);
         _refunds = (await Report.RefundsAsync(Store, Till, _day)).ToList();
+        // The printed number starts with the store and till. Either form will do.
+        var typed = Receipt?.Trim() ?? "";
+        var start = $"{Store}-{Till}-";
+        if (int.TryParse(typed.StartsWith(start) ? typed[start.Length..] : typed, out _number))
+            _receipt = await Report.ReceiptAsync(Store, Till, _day, _number);
         _events = (await Report.EventsAsync(Store, Till)).ToList();
     }
 

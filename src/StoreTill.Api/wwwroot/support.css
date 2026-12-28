@@ -11,3 +11,4 @@ input, button { font: inherit; padding: 5px 10px; }
 .stack { display: grid; gap: 12px; max-width: 320px; }
 .stack input { display: block; width: 100%; box-sizing: border-box; }
 .stack .tick input { display: inline; width: auto; }
+.day { margin-top: 24px; }

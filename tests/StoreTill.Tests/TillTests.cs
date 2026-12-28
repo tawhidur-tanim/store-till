@@ -421,9 +421,9 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_receipt_that_did_not_print_can_be_printed_again()
+    public async Task A_receipt_can_be_printed_again_and_found_by_its_number()
     {
-        var (till, _) = await OpenAsync("T23");
+        var (till, sales) = await OpenAsync("T23");
         await till.Sync.RunAsync();
         // A file where the folder should be, so nothing can be printed.
         File.WriteAllText(Receipts, "");
@@ -442,6 +442,14 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Contains("Receipt T23-1-1\nServed by 102", text);
         Assert.Contains("1 x White T-shirt", text);
         Assert.Matches(@"\d\d/\d\d/\d{4} \d\d:\d\d", text);
+
+        var sale = Assert.Single(sales.Recent(Today));
+        await (await sql.TillClientAsync("T23")).PostAsJsonAsync("sales", new[] { sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.Now) }, TestContext.Current.CancellationToken);
+        var report = new TillReport(sql.ConnectionString);
+        var found = await report.ReceiptAsync("T23", 1, Today, 1);
+        Assert.Equal((sale.Id, 8m), (found!.Value.Sale.Id, found.Value.Sale.Total));
+        Assert.Equal(1, Assert.Single(found.Value.Lines).Returned);
+        Assert.Null(await report.ReceiptAsync("T23", 1, Today, 2));
     }
 
     [Fact]
@@ -452,6 +460,23 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var bytes = File.ReadAllBytes(Directory.GetFiles(Receipts).Single());
         Assert.DoesNotContain((byte)0x1B, bytes[1..]);
         Assert.Contains("Served by Sam?p x\n", System.Text.Encoding.ASCII.GetString(bytes));
+    }
+
+    [Fact]
+    public async Task Support_can_find_the_receipt_of_a_refused_refund()
+    {
+        var api = await sql.TillClientAsync("T26");
+        var sale = new Sale(Guid.NewGuid(), "T26", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)], Receipt: 1);
+        var first = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { Receipt = 2 };
+        var second = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { Receipt = 3 };
+        foreach (var sent in new[] { sale, first, second })
+            (await api.PostAsJsonAsync("sales", new[] { sent }, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+
+        var report = new TillReport(sql.ConnectionString);
+        Assert.Null((await report.ReceiptAsync("T26", 1, Today, 2))!.Value.Sale.Problem);
+        var refused = (await report.ReceiptAsync("T26", 1, Today, 3))!.Value.Sale;
+        Assert.Equal((second.Id, -8m, 1), (refused.Id, refused.Total, refused.Found));
+        Assert.NotNull(refused.Problem);
     }
 
     [Fact]

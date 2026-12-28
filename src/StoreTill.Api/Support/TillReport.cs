@@ -5,6 +5,8 @@ namespace StoreTill.Api.Support;
 
 public record TillRow(string Store, int Till, string? Problem, DateTime? LastSeen, string? Version, int Waiting, int Refused);
 public record RefundRow(DateTime SoldAt, string Payment, decimal Total, string? SoldBy, string? ApprovedBy, string? Problem);
+public record ReceiptRow(Guid Id, DateTime SoldAt, string Payment, decimal Total, string? SoldBy, bool IsRefund, string? Problem, int Found);
+public record ReceiptLine(string Name, int Quantity, decimal UnitPrice, int Returned);
 public record TillEvent(DateTime At, string What, string Who);
 
 /// <summary>What support needs to know about the tills.</summary>
@@ -69,6 +71,39 @@ public class TillReport(string connectionString)
             where r.trading_day = cast(@day as date) and r.store = @store and r.till = @till
             order by r.sold_at
             """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd") });
+    }
+
+    /// <summary>The sale on a receipt, and how many of each item have come back since.</summary>
+    public async Task<(ReceiptRow Sale, List<ReceiptLine> Lines)?> ReceiptAsync(string store, int till, DateOnly day, int receipt)
+    {
+        await using var db = new SqlConnection(connectionString);
+        // A till whose file was replaced starts its numbers again, so there can be more than one. The newest wins.
+        var sale = await db.QueryFirstOrDefaultAsync<ReceiptRow>("""
+            select s.id as Id, s.sold_at as SoldAt, s.payment as Payment, s.total as Total, seller.name as SoldBy,
+                   cast(case when s.refund_of is null then 0 else 1 end as bit) as IsRefund, s.reason as Problem, count(*) over () as Found
+            from
+            (
+                select id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, receipt, null as reason from dbo.sales
+                union all
+                select id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, receipt, reason from dbo.refund_exceptions
+            ) as s
+            left join dbo.shop_staff as seller on seller.store = s.store and seller.number = s.sold_by
+            where s.trading_day = cast(@day as date) and s.store = @store and s.till = @till and s.receipt = @receipt
+            order by s.sold_at desc
+            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd"), receipt });
+        if (sale is null)
+            return null;
+        var lines = await db.QueryAsync<ReceiptLine>("""
+            select l.name as Name, l.quantity as Quantity, l.unit_price as UnitPrice,
+                   (select coalesce(-sum(back.quantity), 0)
+                    from dbo.sales as r
+                    join dbo.sale_lines as back on back.trading_day = r.trading_day and back.sale_id = r.id
+                    where r.refund_of = l.sale_id and back.barcode = l.barcode and back.unit_price = l.unit_price) as Returned
+            from dbo.sale_lines as l
+            where l.trading_day = cast(@day as date) and l.sale_id = @Id
+            order by l.line_number
+            """, new { sale.Id, day = day.ToString("yyyy-MM-dd") });
+        return (sale, lines.ToList());
     }
 
     private static DbString Store(string? store) => new() { Value = store, IsAnsi = true, Length = 10 };
