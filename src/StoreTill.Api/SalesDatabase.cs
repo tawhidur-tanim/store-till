@@ -13,6 +13,7 @@ public class SalesDatabase(string connectionString)
 {
     private const int DuplicateKey = 2627;
     private const int Deadlock = 1205;
+    private const int TimedOut = -2;
 
     // Dapper sends times as the old datetime type, which can be 2 ms out.
     static SalesDatabase() => SqlMapper.AddTypeMap(typeof(DateTime), DbType.DateTime2);
@@ -24,15 +25,31 @@ public class SalesDatabase(string connectionString)
         var name = database.InitialCatalog;
         database.InitialCatalog = "master";
         await using (var master = new SqlConnection(database.ConnectionString))
+        {
             await master.ExecuteAsync("""
                 if db_id(@name) is null
                 begin
-                    -- Readers don't wait for writers. Without this, two refunds could deadlock. It is the default in Azure SQL.
-                    declare @sql nvarchar(700) = N'create database ' + quotename(@name)
-                        + N'; alter database ' + quotename(@name) + N' set read_committed_snapshot on;';
+                    declare @sql nvarchar(300) = N'create database ' + quotename(@name);
                     exec (@sql);
                 end
                 """, new { name });
+            try
+            {
+                // Readers don't wait for writers. Without this, reading refunds could deadlock. It is the default in Azure SQL.
+                // It can't be changed while the database is in use, so it gives up soon instead of cutting anyone off.
+                await master.ExecuteAsync("""
+                    if exists (select 1 from sys.databases where name = @name and is_read_committed_snapshot_on = 0)
+                    begin
+                        declare @sql nvarchar(300) = N'alter database ' + quotename(@name) + N' set read_committed_snapshot on';
+                        exec (@sql);
+                    end
+                    """, new { name }, commandTimeout: 5);
+            }
+            catch (SqlException e) when (e.Number == TimedOut)
+            {
+                throw new InvalidOperationException($"Could not turn on read_committed_snapshot for {name}. Stop everything using it and try again.", e);
+            }
+        }
 
         await using var db = new SqlConnection(connectionString);
         await db.ExecuteAsync("""
@@ -118,13 +135,23 @@ public class SalesDatabase(string connectionString)
     /// <summary>Refunds are saved one at a time for each store, because each has to be checked against the ones before it.</summary>
     public async Task<SaleReply> SaveRefundAsync(Sale refund)
     {
-        await using var db = new SqlConnection(connectionString);
-        await db.OpenAsync();
-        await using var transaction = (SqlTransaction)await db.BeginTransactionAsync();
-        await LockStoreAsync(db, refund.Store, transaction);
-        var reply = await SaveOrKeepRefundAsync(db, refund, transaction);
-        await transaction.CommitAsync();
-        return reply;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await using var db = new SqlConnection(connectionString);
+                await db.OpenAsync();
+                await using var transaction = (SqlTransaction)await db.BeginTransactionAsync();
+                await LockStoreAsync(db, refund.Store, transaction);
+                var reply = await SaveOrKeepRefundAsync(db, refund, transaction);
+                await transaction.CommitAsync();
+                return reply;
+            }
+            catch (SqlException e) when (e.Number == Deadlock && attempt < 5)
+            {
+                await Task.Delay(Random.Shared.Next(20, 100) * attempt);
+            }
+        }
     }
 
     /// <summary>Held until the transaction ends.</summary>

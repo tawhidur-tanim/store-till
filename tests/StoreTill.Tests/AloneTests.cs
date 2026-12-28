@@ -64,4 +64,48 @@ public class AloneTests(SqlServer sql)
             select (select count(*) from dbo.sales where id = @Id) + (select count(*) from dbo.refund_exceptions where id = @Id)
             """, new { refund.Id }));
     }
+
+    [Fact]
+    public async Task A_refund_picked_to_end_a_deadlock_is_tried_again()
+    {
+        var sale = new Sale(Guid.NewGuid(), "W2", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        var database = new SalesDatabase(sql.ConnectionString);
+        await database.SaveSalesAsync([sale]);
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.OpenAsync(Cancel);
+        await db.ExecuteAsync("set deadlock_priority high");
+        Task<SaleReply> saving;
+        await using (var other = await db.BeginTransactionAsync(Cancel))
+        {
+            // The refund takes the store's lock, then waits for this table. Asking for that lock now is a deadlock.
+            await db.ExecuteAsync("select count(*) from dbo.refund_exceptions with (tablockx, holdlock)", transaction: other);
+            saving = database.SaveRefundAsync(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow));
+            await Task.Delay(1000, Cancel);
+            await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-W2', @LockMode = 'Exclusive'", transaction: other);
+        }
+
+        Assert.Equal(SaleResult.Stored, (await saving).Result);
+    }
+
+    [Fact]
+    public async Task A_database_made_by_hand_gets_the_setting_without_cutting_anyone_off()
+    {
+        await using var master = new SqlConnection(new SqlConnectionStringBuilder(sql.ConnectionString) { InitialCatalog = "master" }.ConnectionString);
+        await master.OpenAsync(Cancel);
+        await master.ExecuteAsync("alter database store_till_test set read_committed_snapshot off with rollback immediate");
+        SqlConnection.ClearAllPools();
+        var database = new SalesDatabase(sql.ConnectionString);
+
+        await using (var someone = new SqlConnection(sql.ConnectionString))
+        {
+            await someone.OpenAsync(Cancel);
+            var problem = await Assert.ThrowsAsync<InvalidOperationException>(() => database.CreateAsync().WaitAsync(TimeSpan.FromSeconds(20), Cancel));
+            Assert.Contains("read_committed_snapshot", problem.Message);
+            Assert.Equal(1, await someone.ExecuteScalarAsync<int>("select 1"));
+        }
+
+        SqlConnection.ClearAllPools();
+        await database.CreateAsync();
+        Assert.True(await master.ExecuteScalarAsync<bool>("select is_read_committed_snapshot_on from sys.databases where name = 'store_till_test'"));
+    }
 }
