@@ -35,19 +35,22 @@ builder.AddSupportDesk(connectionString);
 
 // After an outage every till uploads at once. Only so many batches are saved at a time, a few more can queue,
 // and the rest are told to come back later instead of piling up.
+// A batch takes its place only once it has all arrived, so slow connections don't hold up the others.
+var saving = new ConcurrencyLimiter(new ConcurrencyLimiterOptions
+{
+    PermitLimit = builder.Configuration.GetValue("UploadsAtOnce", 16),
+    QueueLimit = 200
+});
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status503ServiceUnavailable;
     o.OnRejected = (context, _) =>
     {
-        context.HttpContext.Response.Headers.RetryAfter = "2";
+        TryLater(context.HttpContext);
         return ValueTask.CompletedTask;
     };
-    o.AddConcurrencyLimiter("uploads", limit =>
-    {
-        limit.PermitLimit = builder.Configuration.GetValue("UploadsAtOnce", 16);
-        limit.QueueLimit = 200;
-    });
+    // Batches still arriving or waiting are held in memory, so there is a limit on those too.
+    o.AddConcurrencyLimiter("arriving", limit => limit.PermitLimit = 500);
     // Slows down anyone guessing codes or passwords, without holding up anyone else.
     o.AddPolicy("enrol", context => PerAddress(context, 20));
     o.AddPolicy("sign-in", context => PerAddress(context, 60));
@@ -143,7 +146,15 @@ app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db, ClaimsPrincipal
     foreach (var refund in good.Where(s => s.RefundOf is not null))
         replies.Add(await db.SaveRefundAsync(refund));
     return Results.Ok(replies);
-}).RequireRateLimiting("uploads");
+}).RequireRateLimiting("arriving").AddEndpointFilter(async (context, next) =>
+{
+    // The body has been read by now.
+    using var place = await saving.AcquireAsync(1, context.HttpContext.RequestAborted);
+    if (place.IsAcquired)
+        return await next(context);
+    TryLater(context.HttpContext);
+    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+});
 
 // A till sees the cash of its own store, and counts only its own.
 app.MapGet("/banking/{day}", (DateOnly day, SalesDatabase db, ClaimsPrincipal user) => db.DayAsync(user.Store(), day));
@@ -163,6 +174,8 @@ app.MapGet("/banking/{day}/clues", async (DateOnly day, SalesDatabase db, Claims
 app.MapSupportDesk();
 
 app.Run();
+
+static void TryLater(HttpContext context) => context.Response.Headers.RetryAfter = "2";
 
 static void Answer(bool worked, string text)
 {

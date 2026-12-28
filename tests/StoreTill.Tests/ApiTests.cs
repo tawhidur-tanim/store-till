@@ -56,6 +56,25 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task Batches_still_arriving_do_not_hold_up_the_rest()
+    {
+        var slow = Enumerable.Range(0, 16).Select(_ => new SlowBatch()).ToList();
+        using var other = await sql.TillClientAsync("A20");
+        var held = slow.Select(batch => other.PostAsync("sales", batch, Cancel)).ToList();
+        await Task.WhenAll(slow.Select(b => b.Started.Task));
+        await Task.Delay(500, Cancel);
+        try
+        {
+            Assert.Equal(SaleResult.Stored, await SendAsync(NewSale("A21")).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        }
+        finally
+        {
+            slow.ForEach(b => b.Finish.SetResult());
+            await Task.WhenAll(held);
+        }
+    }
+
+    [Fact]
     public async Task One_bad_sale_does_not_hold_up_the_rest_of_the_batch()
     {
         var good = NewSale("A11");
@@ -228,5 +247,29 @@ public class ApiTests(SqlServer sql)
         var sale = NewSale("A10");
         Assert.Equal(SaleResult.Invalid,
             await SendAsync(sale with { Total = -8m, Lines = [sale.Lines[0] with { Quantity = -1 }] }));
+    }
+}
+
+// A batch that starts to arrive and then stops, as on a very slow line.
+internal sealed class SlowBatch : HttpContent
+{
+    public TaskCompletionSource Started { get; } = new();
+    public TaskCompletionSource Finish { get; } = new();
+
+    public SlowBatch() => Headers.ContentType = new("application/json");
+
+    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+    {
+        await stream.WriteAsync("["u8.ToArray());
+        await stream.FlushAsync();
+        Started.SetResult();
+        await Finish.Task;
+        await stream.WriteAsync("]"u8.ToArray());
+    }
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = 0;
+        return false;
     }
 }
