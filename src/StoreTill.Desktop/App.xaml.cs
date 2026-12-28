@@ -15,6 +15,7 @@ public partial class App : Application
     private KeyFile _keyFile = null!;
     private TillKey? _key;
     private HeadOffice _headOffice = null!;
+    private FileStream? _onlyTill;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -25,6 +26,13 @@ public partial class App : Application
         var folder = Environment.GetEnvironmentVariable("STORE_TILL_FOLDER")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StoreTill");
         Directory.CreateDirectory(folder);
+        _onlyTill = OneTill.Claim(folder);
+        if (_onlyTill is null)
+        {
+            MessageBox.Show("The till is already open.", "Store till");
+            Shutdown();
+            return;
+        }
         var log = new TillLog(Path.Combine(folder, "till.log"));
         DispatcherUnhandledException += (_, problem) => log.Write($"Crashed: {problem.Exception}");
         _keyFile = new KeyFile(Path.Combine(folder, "till.key"));

@@ -284,6 +284,26 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
+    public void Only_one_till_can_be_open_on_a_folder()
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        var other = Directory.CreateTempSubdirectory().FullName;
+
+        using (var open = OneTill.Claim(folder))
+        {
+            Assert.NotNull(open);
+            Assert.Null(OneTill.Claim(folder));
+            using var another = OneTill.Claim(other);
+            Assert.NotNull(another);
+        }
+
+        using (var again = OneTill.Claim(folder))
+            Assert.NotNull(again);
+        Directory.Delete(folder, true);
+        Directory.Delete(other, true);
+    }
+
+    [Fact]
     public async Task A_full_sale_says_so()
     {
         var (till, sales) = await OpenAsync("T37");
