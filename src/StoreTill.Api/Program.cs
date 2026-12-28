@@ -151,7 +151,7 @@ app.MapGet("/banking/{day}", (DateOnly day, SalesDatabase db, ClaimsPrincipal us
 app.MapPut("/banking/{day}", async (DateOnly day, CashCount count, SalesDatabase db, ClaimsPrincipal user) =>
 {
     if (count.Counted < 0 || !SaleRules.IsMoney(count.Counted) || string.IsNullOrWhiteSpace(count.CountedBy)
-        || count.CountedBy.Length > 100 || !SaleRules.IsSensible(day))
+        || count.CountedBy.Length > 100 || !Sale.IsSensible(day))
         return Results.Problem("Give the day, cash counted and who counted it.", statusCode: StatusCodes.Status400BadRequest);
     await db.CountAsync(user.Store(), day, user.Till(), count);
     return Results.NoContent();

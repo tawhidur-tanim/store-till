@@ -50,7 +50,11 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
             Message = $"{barcode} is not in the product list.";
             return;
         }
-        _basket.Add(product);
+        if (!_basket.Add(product))
+        {
+            Message = "This sale is full. Take payment, then start a new one.";
+            return;
+        }
         ShowBasket($"{product.Name} {product.Price.Pounds()}");
     }
 
@@ -67,8 +71,14 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
     [RelayCommand(CanExecute = nameof(CanPay), AllowConcurrentExecutions = true)]
     private async Task PayAsync(PaymentMethod payment)
     {
+        var now = clock.GetLocalNow();
+        if (!Sale.IsSensible(DateOnly.FromDateTime(now.DateTime)))
+        {
+            Message = "The clock is wrong. Set the date and time before selling.";
+            return;
+        }
         // Saved on this till before anything is sent, so the customer never waits for the network.
-        var sale = _basket.ToSale(store, till, payment, clock.GetLocalNow()) with { SoldBy = SignIn.User!.Number };
+        var sale = _basket.ToSale(store, till, payment, now) with { SoldBy = SignIn.User!.Number };
         try
         {
             sale = sales.Save(sale);

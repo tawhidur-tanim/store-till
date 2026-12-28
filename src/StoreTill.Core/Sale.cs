@@ -20,6 +20,10 @@ public record Sale(
     PaymentMethod Payment, decimal Total, IReadOnlyList<SaleLine> Lines, Guid? RefundOf = null,
     int? SoldBy = null, int? ApprovedBy = null, int? Receipt = null)
 {
+    // Head office refuses anything outside these for good, so the till checks them first.
+    public const int MostLines = 200;
+    public static bool IsSensible(DateOnly day) => day.Year is >= 2020 and < 2100;
+
     public Sale Refund(SaleLine line, int till, PaymentMethod payment, DateTimeOffset localTime) =>
         new(Guid.CreateVersion7(), Store, till, DateOnly.FromDateTime(localTime.DateTime), localTime.ToUniversalTime(),
             payment, -line.UnitPrice, [line with { Quantity = -1 }], Id);

@@ -47,7 +47,7 @@ The till numbers its sales 1, 2, 3 and prints the store, till and number on each
 | Reply lost | The till sends the batch again, and nothing is stored twice |
 | Disk full | The sale is not shown as paid |
 | Till's disk dies | Unsent sales are lost. Support can see when the till last made contact and how many sales were waiting. |
-| Wrong clock | Head office flags sales dated more than 5 minutes ahead |
+| Wrong clock | The till won't sell or refund while its year is before 2020. Head office flags sales dated more than 5 minutes ahead |
 | Receipt printer | The sale is safe and the receipt can be printed again |
 
 Database changes are numbered scripts that add new things before old ones are removed, so old tills keep working. The API supports the current version of the till and the one before.

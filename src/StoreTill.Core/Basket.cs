@@ -7,14 +7,18 @@ public class Basket
     public IReadOnlyList<SaleLine> Lines => _lines;
     public decimal Total => _lines.Sum(l => l.LineTotal);
 
-    public void Add(Product product)
+    /// <summary>False if the sale already has as many lines as head office takes.</summary>
+    public bool Add(Product product)
     {
         // The price is part of the match, so a price change in the middle of a sale starts a new line.
         var index = _lines.FindIndex(l => l.Barcode == product.Barcode && l.UnitPrice == product.Price);
-        if (index < 0)
+        if (index >= 0)
+            _lines[index] = _lines[index] with { Quantity = _lines[index].Quantity + 1 };
+        else if (_lines.Count < Sale.MostLines)
             _lines.Add(new SaleLine(product.Barcode, product.Name, 1, product.Price));
         else
-            _lines[index] = _lines[index] with { Quantity = _lines[index].Quantity + 1 };
+            return false;
+        return true;
     }
 
     public void RemoveOne(SaleLine line)

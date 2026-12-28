@@ -57,6 +57,12 @@ public partial class RefundViewModel(int till, LocalSales sales, SignInViewModel
     private async Task RefundAsync(PaymentMethod payment)
     {
         var item = SelectedItem!;
+        var now = clock.GetLocalNow();
+        if (!Sale.IsSensible(DateOnly.FromDateTime(now.DateTime)))
+        {
+            Message = "The clock is wrong. Set the date and time before refunding.";
+            return;
+        }
         if (ManagerNumber.Trim() == "")
         {
             Message = "A manager has to approve this refund.";
@@ -73,7 +79,7 @@ public partial class RefundViewModel(int till, LocalSales sales, SignInViewModel
         Sale refund;
         try
         {
-            refund = sales.Save(SelectedSale!.Sale.Refund(item, till, payment, clock.GetLocalNow())
+            refund = sales.Save(SelectedSale!.Sale.Refund(item, till, payment, now)
                 with { SoldBy = signIn.User!.Number, ApprovedBy = manager.Number });
         }
         catch (SqliteException)

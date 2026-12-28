@@ -43,6 +43,18 @@ public class BasketTests
     }
 
     [Fact]
+    public void A_sale_has_no_more_lines_than_head_office_takes()
+    {
+        var basket = new Basket();
+        for (var i = 1; i <= 201; i++)
+            basket.Add(Socks with { Barcode = $"{i}" });
+        Assert.Equal(200, basket.Lines.Count);
+
+        basket.Add(Socks);
+        Assert.Equal(2, basket.Lines[0].Quantity);
+    }
+
+    [Fact]
     public void The_trading_day_is_the_date_in_the_store_not_in_UTC()
     {
         var basket = new Basket();

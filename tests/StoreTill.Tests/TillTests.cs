@@ -17,12 +17,12 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     private NetworkState _network = NetworkState.Up;
     private string Receipts => _file + ".receipts";
 
-    private async Task<(TillViewModel Till, LocalSales Sales)> OpenAsync(string store)
+    private async Task<(TillViewModel Till, LocalSales Sales)> OpenAsync(string store, TimeProvider? clock = null)
     {
         var sales = new LocalSales(_file);
         var headOffice = new HeadOffice(sql.Client(new Network(() => _network)), sales);
         headOffice.Use(await sql.KeyAsync(store, 1));
-        return (SignedIn(new TillViewModel(store, 1, sales, headOffice, new ReceiptPrinter(Receipts), TimeProvider.System), sales), sales);
+        return (SignedIn(new TillViewModel(store, 1, sales, headOffice, new ReceiptPrinter(Receipts), clock ?? TimeProvider.System), sales), sales);
     }
 
     private static readonly StaffMember Sam = new(101, "Sam", false, Pin.Hash("111111")), Alex = new(102, "Alex", true, Pin.Hash("222222"));
@@ -174,6 +174,44 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         till.Refunds.LoadCommand.Execute(null);
 
         Assert.Empty(till.Refunds.Sales);
+    }
+
+    [Fact]
+    public async Task Nothing_is_sold_or_refunded_while_the_clock_is_wrong()
+    {
+        var clock = new Clock();
+        var (till, sales) = await OpenAsync("T29", clock);
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        clock.Now = new DateTimeOffset(2019, 12, 31, 12, 0, 0, TimeSpan.Zero);
+
+        await SellAsync(till);
+        Assert.Equal("The clock is wrong. Set the date and time before selling.", till.Message);
+        Assert.Single(till.Lines);
+
+        till.Refunds.LoadCommand.Execute(null);
+        till.Refunds.SelectedSale = Assert.Single(till.Refunds.Sales);
+        till.Refunds.SelectedItem = till.Refunds.SelectedSale.Left[0];
+        (till.Refunds.ManagerNumber, till.Refunds.ManagerPin) = ("102", "222222");
+        await till.Refunds.RefundCommand.ExecuteAsync(PaymentMethod.Cash);
+        Assert.Equal("The clock is wrong. Set the date and time before refunding.", till.Refunds.Message);
+        Assert.Equal(1, sales.Last()!.Receipt);
+    }
+
+    [Fact]
+    public async Task A_full_sale_says_so()
+    {
+        var (till, sales) = await OpenAsync("T37");
+        sales.ReplaceProducts(Enumerable.Range(1, 201).Select(i => new Product($"{i}", "Socks", 1m)));
+
+        for (var i = 1; i <= 201; i++)
+        {
+            till.Barcode = $"{i}";
+            till.ScanCommand.Execute(null);
+        }
+
+        Assert.Equal("This sale is full. Take payment, then start a new one.", till.Message);
+        Assert.Equal(200, till.Lines.Count);
     }
 
     [Fact]
