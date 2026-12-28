@@ -1,0 +1,46 @@
+@page "/support"
+@inject TillReport Report
+
+<PageTitle>Tills</PageTitle>
+<h1>@(Store is null ? "Tills that need help" : $"Store {Store}")</h1>
+<form method="get" action="/support">
+    <label>Store <input name="store" value="@Store" maxlength="10" /></label>
+    <button>Show</button>
+</form>
+@if (_tills.Count == 0)
+{
+    <p>@(Store is null ? "No problems." : "No tills found.")</p>
+}
+else
+{
+    <table>
+        <thead><tr><th>Store</th><th>Till</th><th>Problem</th><th>Last heard from</th><th>Waiting</th><th>Refused</th><th>Version</th></tr></thead>
+        <tbody>
+            @foreach (var t in _tills)
+            {
+                <tr>
+                    <td>@t.Store</td>
+                    <td><a href="/support/tills/@t.Store/@t.Till">@t.Till</a></td>
+                    <td>@t.Problem</td>
+                    <td>@t.LastSeen?.ToUk().ToString("dd MMM HH:mm")</td>
+                    <td>@t.Waiting</td>
+                    <td>@t.Refused</td>
+                    <td>@t.Version</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<TillRow> _tills = [];
+
+    [SupplyParameterFromQuery] private string? Store { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Store))
+            Store = null;
+        _tills = (await Report.TillsAsync(Store)).ToList();
+    }
+}

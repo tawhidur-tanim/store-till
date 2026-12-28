@@ -13,7 +13,7 @@ public class Tills(string connectionString)
     private const string CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     /// <summary>Makes a code that enrols this till once, within a day.</summary>
-    public async Task<string> NewCodeAsync(string store, int till)
+    public async Task<string> NewCodeAsync(string store, int till, string who)
     {
         var code = RandomNumberGenerator.GetString(CodeLetters, 10);
         await using var db = new SqlConnection(connectionString);
@@ -28,8 +28,13 @@ public class Tills(string connectionString)
             update dbo.tills
             set code_hash = @hash, code_expires_at = dateadd(day, 1, sysutcdatetime())
             where store = @store and till = @till;
+
+            insert into dbo.till_events (till_id, what, who)
+            select id, 'Code made', @who
+            from dbo.tills
+            where store = @store and till = @till;
             commit;
-            """, new { store = Ansi(store), till, hash = Hash(code) });
+            """, new { store = Ansi(store), till, hash = Hash(code), who });
         return code;
     }
 
@@ -50,6 +55,10 @@ public class Tills(string connectionString)
             output inserted.id into @used
             where id = @id and code_hash = @code and code_expires_at > sysutcdatetime()
               and (@store is null or (store = @store and till = @till));
+
+            insert into dbo.till_events (till_id, what, who)
+            select till_id, 'Set up', N'The till'
+            from @used;
             commit;
 
             select id as Id, store as Store, till as Till, @key as [Key]
@@ -68,7 +77,7 @@ public class Tills(string connectionString)
     }
 
     /// <summary>For a lost or stolen till. A code not used yet stops working too.</summary>
-    public async Task BlockAsync(string store, int till)
+    public async Task BlockAsync(string store, int till, string who)
     {
         await using var db = new SqlConnection(connectionString);
         await db.ExecuteAsync("""
@@ -77,8 +86,13 @@ public class Tills(string connectionString)
             update dbo.tills
             set blocked_at = sysutcdatetime(), code_hash = null, code_expires_at = null
             where store = @store and till = @till;
+
+            insert into dbo.till_events (till_id, what, who)
+            select id, 'Blocked', @who
+            from dbo.tills
+            where store = @store and till = @till;
             commit;
-            """, new { store = Ansi(store), till });
+            """, new { store = Ansi(store), till, who });
     }
 
     public async Task SeenAsync(string store, int till, TillStatus status)

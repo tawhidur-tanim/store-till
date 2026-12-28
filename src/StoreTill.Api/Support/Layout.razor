@@ -1,0 +1,23 @@
+@inherits LayoutComponentBase
+@inject SignInManager<IdentityUser> SignIn
+@inject NavigationManager Navigation
+
+<header>
+    <a href="/support">Store support</a>
+    <AuthorizeView>
+        <form method="post" @formname="sign-out" @onsubmit="SignOutAsync">
+            <AntiforgeryToken />
+            @context.User.Identity!.Name
+            <button>Sign out</button>
+        </form>
+    </AuthorizeView>
+</header>
+<main>@Body</main>
+
+@code {
+    private async Task SignOutAsync()
+    {
+        await SignIn.SignOutAsync();
+        Navigation.NavigateTo("/support/login");
+    }
+}

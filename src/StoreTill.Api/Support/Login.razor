@@ -1,0 +1,38 @@
+@page "/support/login"
+@attribute [AllowAnonymous]
+@attribute [EnableRateLimiting("sign-in")]
+@inject SignInManager<IdentityUser> SignIn
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in</PageTitle>
+<h1>Sign in</h1>
+<form method="post" @formname="sign-in" @onsubmit="SignInAsync" class="stack">
+    <AntiforgeryToken />
+    <label>Name <input name="Form.Name" autocomplete="username" required autofocus /></label>
+    <label>Password <input name="Form.Password" type="password" autocomplete="current-password" required /></label>
+    <button>Sign in</button>
+    @if (_failed)
+    {
+        <p role="alert">That name and password don't match, or the account is locked for a while.</p>
+    }
+</form>
+
+@code {
+    private bool _failed;
+
+    [SupplyParameterFromForm(FormName = "sign-in")] private LoginForm? Form { get; set; }
+
+    private async Task SignInAsync()
+    {
+        var result = await SignIn.PasswordSignInAsync(Form?.Name ?? "", Form?.Password ?? "", isPersistent: false, lockoutOnFailure: true);
+        if (result.Succeeded)
+            Navigation.NavigateTo("/support");
+        _failed = true;
+    }
+
+    private class LoginForm
+    {
+        public string? Name { get; set; }
+        public string? Password { get; set; }
+    }
+}

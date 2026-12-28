@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="stylesheet" href="/support.css" />
+    <HeadOutlet />
+</head>
+<body>
+    <Router AppAssembly="typeof(Page).Assembly">
+        <Found Context="page">
+            <RouteView RouteData="page" DefaultLayout="typeof(Layout)" />
+        </Found>
+    </Router>
+</body>
+</html>

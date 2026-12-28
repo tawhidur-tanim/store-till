@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -5,8 +6,10 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using StoreTill.Api;
+using StoreTill.Api.Support;
 using StoreTill.Core;
 
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("en-GB");
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 5_000_000);
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -26,6 +29,7 @@ builder.Services.AddSingleton(tills);
 // Everything needs a till's key unless it says otherwise.
 builder.Services.AddAuthentication(TillSignIn.Name).AddScheme<AuthenticationSchemeOptions, TillSignIn>(TillSignIn.Name, null);
 builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder(TillSignIn.Name).RequireAuthenticatedUser().Build());
+builder.AddSupportDesk(connectionString);
 
 // After an outage every till uploads at once. Only so many batches are saved at a time, a few more can queue,
 // and the rest are told to come back later instead of piling up.
@@ -42,8 +46,9 @@ builder.Services.AddRateLimiter(o =>
         limit.PermitLimit = builder.Configuration.GetValue("UploadsAtOnce", 16);
         limit.QueueLimit = 200;
     });
-    // Slows down anyone guessing codes, without holding up anyone else.
+    // Slows down anyone guessing codes or passwords, without holding up anyone else.
     o.AddPolicy("enrol", context => PerAddress(context, 20));
+    o.AddPolicy("sign-in", context => PerAddress(context, 60));
 });
 
 var app = builder.Build();
@@ -56,6 +61,7 @@ app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.UseAntiforgery();
 
 if (app.Environment.IsDevelopment())
     await app.Services.GetRequiredService<SalesDatabase>().CreateAsync();
@@ -69,10 +75,24 @@ if (args is ["update-database"])
 // StoreTill.Api code 0116 1    prints a code that enrols till 1 in store 0116
 if (args is ["code", { Length: > 0 and <= 10 } codeStore, var codeTill] && int.TryParse(codeTill, out var tillNumber) && tillNumber > 0)
 {
-    Console.WriteLine(await tills.NewCodeAsync(codeStore, tillNumber));
+    Console.WriteLine(await tills.NewCodeAsync(codeStore, tillNumber, "Command line"));
     return;
 }
-if (args is ["code" or "update-database", ..])
+// StoreTill.Api staff sam Admin    adds a head office account and prints its password once
+if (args is ["staff", var name, var role])
+{
+    var (worked, text) = await SupportSetup.AddStaffAsync(app.Services, name, role);
+    Answer(worked, text);
+    return;
+}
+
+if (args is ["remove-staff", var leaver])
+{
+    var (worked, text) = await SupportSetup.RemoveStaffAsync(app.Services, leaver);
+    Answer(worked, text);
+    return;
+}
+if (args is ["code" or "staff" or "remove-staff" or "update-database", ..])
 {
     Answer(false, "The command is wrong. See the README.");
     return;
@@ -128,6 +148,8 @@ app.MapPut("/banking/{day}", async (DateOnly day, CashCount count, SalesDatabase
 
 app.MapGet("/banking/{day}/clues", async (DateOnly day, SalesDatabase db, ClaimsPrincipal user) =>
     await db.ExplainAsync(user.Store(), day, (await db.DayAsync(user.Store(), day)).SingleOrDefault(t => t.Till == user.Till())));
+
+app.MapSupportDesk();
 
 app.Run();
 

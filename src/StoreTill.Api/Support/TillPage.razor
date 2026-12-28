@@ -1,0 +1,139 @@
+@page "/support/tills/{Store}/{Till:int}"
+@inject TillReport Report
+@inject Tills Tills
+@inject SalesDatabase Sales
+@inject NavigationManager Navigation
+
+<PageTitle>Store @Store, till @Till</PageTitle>
+<h1>Store @Store, till @Till</h1>
+@if (_till is null)
+{
+    <p>There is no such till.</p>
+    return;
+}
+<p>@(_till.Problem ?? "No problems"). Last heard from: @(_till.LastSeen?.ToUk().ToString("dd MMM HH:mm") ?? "never"). Waiting: @_till.Waiting. Refused: @_till.Refused.</p>
+
+<AuthorizeView Roles="Admin">
+    <div class="row">
+        <form method="post" @formname="code" @onsubmit="() => NewCodeAsync(context.User.Identity!.Name!)">
+            <AntiforgeryToken />
+            <button>Make a set-up code</button>
+        </form>
+        @if (_till.Problem != "Blocked")
+        {
+            <form method="post" @formname="block" @onsubmit="() => BlockAsync(context.User.Identity!.Name!)">
+                <AntiforgeryToken />
+                <button>Block this till</button>
+            </form>
+        }
+    </div>
+</AuthorizeView>
+@if (_code is not null)
+{
+    <p role="status">Code: <strong>@_code</strong>. It works once, for a day. The till's old key stops working when it is used.</p>
+}
+
+<h2>Cash</h2>
+<form method="get">
+    <label>Day <input type="date" name="day" value="@_day.ToString("yyyy-MM-dd")" /></label>
+    <button>Show</button>
+</form>
+@if (_totals is null)
+{
+    <p>No sales or count that day.</p>
+}
+else
+{
+    <p>
+        @_totals.Sales sales. After refunds: cash @_totals.Cash.ToString("C"), card @_totals.Card.ToString("C").
+        @if (_totals.Difference is { } difference)
+        {
+            <text>Counted @_totals.Counted!.Value.ToString("C") by @_totals.CountedBy, @(difference == 0 ? "which matches" : $"{Math.Abs(difference):C} {(difference > 0 ? "over" : "short")}").</text>
+        }
+        else
+        {
+            <text>Not counted yet.</text>
+        }
+    </p>
+}
+@if (_clues.Count > 0)
+{
+    <p>Any one of these would explain it:</p>
+    <table>
+        <thead><tr><th>Time</th><th>Amount</th><th>Items</th><th>What may have happened</th></tr></thead>
+        <tbody>
+            @foreach (var c in _clues)
+            {
+                <tr><td>@c.SoldAt?.UtcDateTime.ToUk().ToString("HH:mm")</td><td>@c.Amount.ToString("C")</td><td>@c.Items</td><td>@c.Kind.Explain(c.Amount)</td></tr>
+            }
+        </tbody>
+    </table>
+}
+@if (_refunds.Count > 0)
+{
+    <h2>Refunds paid out but not accepted</h2>
+    <table>
+        <thead><tr><th>Time</th><th>Amount</th><th>Paid by</th><th>Why</th></tr></thead>
+        <tbody>
+            @foreach (var r in _refunds)
+            {
+                <tr><td>@r.SoldAt.ToUk().ToString("HH:mm")</td><td>@r.Total.ToString("C")</td><td>@r.Payment</td><td>@r.Reason</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h2>History</h2>
+<table>
+    <thead><tr><th>When</th><th>What</th><th>Who</th></tr></thead>
+    <tbody>
+        @foreach (var e in _events)
+        {
+            <tr><td>@e.At.ToUk().ToString("dd MMM HH:mm")</td><td>@e.What</td><td>@e.Who</td></tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private TillRow? _till;
+    private TillTotals? _totals;
+    private List<CashClue> _clues = [];
+    private List<PaidOutRefund> _refunds = [];
+    private List<TillEvent> _events = [];
+    private DateOnly _day;
+    private string? _code;
+
+    [Parameter] public string Store { get; set; } = "";
+    [Parameter] public int Till { get; set; }
+    [SupplyParameterFromQuery] private string? Day { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _day = DateOnly.TryParse(Day, out var day) ? day : UkTime.Today;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _till = await Report.TillAsync(Store, Till);
+        if (_till is null)
+            return;
+        _totals = (await Sales.DayAsync(Store, _day)).SingleOrDefault(t => t.Till == Till);
+        _clues = await Sales.ExplainAsync(Store, _day, _totals);
+        _refunds = (await Report.PaidOutRefundsAsync(Store, Till, _day)).ToList();
+        _events = (await Report.EventsAsync(Store, Till)).ToList();
+    }
+
+    private async Task NewCodeAsync(string who)
+    {
+        _code = await Tills.NewCodeAsync(Store, Till, who);
+        await LoadAsync();
+    }
+
+    private async Task BlockAsync(string who)
+    {
+        await Tills.BlockAsync(Store, Till, who);
+        // Otherwise refreshing the page would send the form again.
+        Navigation.NavigateTo($"/support/tills/{Uri.EscapeDataString(Store)}/{Till}");
+    }
+}

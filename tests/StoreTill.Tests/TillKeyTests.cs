@@ -45,9 +45,9 @@ public class TillKeyTests(SqlServer sql)
     {
         var one = await sql.KeyAsync("K2", 1);
         var two = await sql.KeyAsync("K2", 2);
-        var code = await sql.Tills.NewCodeAsync("K2", 1);
+        var code = await sql.Tills.NewCodeAsync("K2", 1, "test");
 
-        await sql.Tills.BlockAsync("K2", 1);
+        await sql.Tills.BlockAsync("K2", 1, "test");
 
         Assert.Equal(HttpStatusCode.Unauthorized, await TryAsync(one));
         Assert.Equal(HttpStatusCode.OK, await TryAsync(two));
@@ -57,7 +57,7 @@ public class TillKeyTests(SqlServer sql)
     [Fact]
     public async Task A_code_used_ten_times_at_once_gives_one_key()
     {
-        var code = await sql.Tills.NewCodeAsync("K3", 1);
+        var code = await sql.Tills.NewCodeAsync("K3", 1, "test");
         var keys = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => sql.Tills.EnrolAsync(code)));
         Assert.Equal(HttpStatusCode.OK, await TryAsync(Assert.Single(keys, k => k is not null)!));
     }
@@ -65,8 +65,8 @@ public class TillKeyTests(SqlServer sql)
     [Fact]
     public async Task Making_a_new_code_cancels_the_one_before()
     {
-        var first = await sql.Tills.NewCodeAsync("K8", 1);
-        var second = await sql.Tills.NewCodeAsync("K8", 1);
+        var first = await sql.Tills.NewCodeAsync("K8", 1, "test");
+        var second = await sql.Tills.NewCodeAsync("K8", 1, "test");
         Assert.Null(await sql.Tills.EnrolAsync(first));
         Assert.NotNull(await sql.Tills.EnrolAsync(second));
     }
@@ -76,8 +76,8 @@ public class TillKeyTests(SqlServer sql)
     {
         for (var i = 0; i < 30; i++)
         {
-            var code = await sql.Tills.NewCodeAsync("K9", 1);
-            await Task.WhenAll(sql.Tills.EnrolAsync(code), sql.Tills.BlockAsync("K9", 1));
+            var code = await sql.Tills.NewCodeAsync("K9", 1, "test");
+            await Task.WhenAll(sql.Tills.EnrolAsync(code), sql.Tills.BlockAsync("K9", 1, "test"));
         }
     }
 
@@ -92,7 +92,7 @@ public class TillKeyTests(SqlServer sql)
     [Fact]
     public async Task An_old_code_does_not_work()
     {
-        var code = await sql.Tills.NewCodeAsync("K4", 1);
+        var code = await sql.Tills.NewCodeAsync("K4", 1, "test");
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("update dbo.tills set code_expires_at = dateadd(second, -1, sysutcdatetime()) where store = 'K4'");
         Assert.Null(await sql.Tills.EnrolAsync(code));

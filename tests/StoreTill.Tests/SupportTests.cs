@@ -1,0 +1,149 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.RegularExpressions;
+using StoreTill.Api.Support;
+using StoreTill.Core;
+
+namespace StoreTill.Tests;
+
+/// <summary>Uses the support pages the way a browser does: open the page, then send its form with its hidden fields.</summary>
+public partial class SupportTests(SqlServer sql)
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private static async Task<HttpResponseMessage> SendFormAsync(HttpClient browser, string page, string form, params (string Name, string Value)[] fields)
+    {
+        var html = await browser.GetStringAsync(page, Cancel);
+        var token = Token().Match(html).Groups[1].Value;
+        return await browser.PostAsync(page, new FormUrlEncodedContent(
+            fields.Append(("_handler", form)).Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))), Cancel);
+    }
+
+    private async Task<HttpClient> SignInAsync(string role)
+    {
+        var name = $"{role}{Guid.NewGuid():N}";
+        var browser = sql.Browser();
+        var answer = await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", name), ("Form.Password", await sql.AddStaffAsync(name, role)));
+        Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
+        return browser;
+    }
+
+    [Fact]
+    public async Task Without_signing_in_every_page_goes_to_the_sign_in_page()
+    {
+        foreach (var page in new[] { "/support", "/support/tills/S1/1" })
+        {
+            var answer = await sql.Browser().GetAsync(page, Cancel);
+            Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
+            Assert.Equal("/support/login", answer.Headers.Location!.AbsolutePath);
+        }
+    }
+
+    [Fact]
+    public async Task A_till_key_does_not_open_support_and_a_staff_cookie_does_not_open_the_till_addresses()
+    {
+        var till = sql.Browser();
+        SqlServer.Use(till, await sql.KeyAsync("S2", 1));
+        Assert.Equal(HttpStatusCode.Redirect, (await till.GetAsync("/support", Cancel)).StatusCode);
+
+        var admin = await SignInAsync("Admin");
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/support", Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync("/banking/2026-12-24", Cancel)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Five_wrong_passwords_lock_the_account()
+    {
+        var password = await sql.AddStaffAsync("locked", "Support");
+        var browser = sql.Browser();
+        for (var i = 0; i < 5; i++)
+            await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", "locked"), ("Form.Password", "wrong"));
+
+        var answer = await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", "locked"), ("Form.Password", password));
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Contains("locked for a while", await answer.Content.ReadAsStringAsync(Cancel));
+    }
+
+    [Fact]
+    public async Task A_leaver_cannot_sign_in()
+    {
+        var password = await sql.AddStaffAsync("leaver", "Admin");
+        Assert.True((await sql.RemoveStaffAsync("leaver")).Worked);
+        Assert.False((await sql.RemoveStaffAsync("leaver")).Worked);
+        var answer = await SendFormAsync(sql.Browser(), "/support/login", "sign-in", ("Form.Name", "leaver"), ("Form.Password", password));
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_admin_blocks_a_till_and_gives_it_a_new_code()
+    {
+        var key = await sql.KeyAsync("S3", 1);
+        var admin = await SignInAsync("Admin");
+
+        Assert.Equal(HttpStatusCode.Redirect, (await SendFormAsync(admin, "/support/tills/S3/1", "block")).StatusCode);
+        var page = await admin.GetStringAsync("/support/tills/S3/1", Cancel);
+        Assert.Contains("Blocked", page);
+        Assert.Null(await sql.Tills.CheckAsync(key.Id, key.Key));
+
+        page = await (await SendFormAsync(admin, "/support/tills/S3/1", "code")).Content.ReadAsStringAsync(Cancel);
+        var renewed = await sql.Tills.EnrolAsync(Code().Match(page).Groups[1].Value);
+        Assert.NotNull(await sql.Tills.CheckAsync(renewed!.Id, renewed.Key));
+    }
+
+    [Fact]
+    public async Task Support_can_look_but_not_block()
+    {
+        var key = await sql.KeyAsync("S4", 1);
+        var support = await SignInAsync("Support");
+
+        Assert.DoesNotContain("Block this till", await support.GetStringAsync("/support/tills/S4/1", Cancel));
+        await SendFormAsync(support, "/support/tills/S4/1", "block");
+        await SendFormAsync(support, "/support/tills/S4/1", "code");
+
+        Assert.NotNull(await sql.Tills.CheckAsync(key.Id, key.Key));
+    }
+
+    [Fact]
+    public async Task A_form_without_its_hidden_token_is_refused()
+    {
+        var key = await sql.KeyAsync("S5", 1);
+        var admin = await SignInAsync("Admin");
+        var answer = await admin.PostAsync("/support/tills/S5/1", new FormUrlEncodedContent([KeyValuePair.Create("_handler", "block")]), Cancel);
+        Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
+        Assert.NotNull(await sql.Tills.CheckAsync(key.Id, key.Key));
+    }
+
+    [Fact]
+    public async Task The_till_page_explains_a_cash_difference()
+    {
+        using var api = await sql.TillClientAsync("S6");
+        var day = new DateOnly(2026, 12, 24);
+        await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S6", 1, day, DateTimeOffset.UtcNow, PaymentMethod.Cash, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
+        await api.PutAsJsonAsync("banking/2026-12-24", new CashCount(0m, "Sam"), Cancel);
+
+        var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S6/1?day=2026-12-24", Cancel));
+
+        Assert.Contains("£28.00 short", page);
+        Assert.Contains("The customer may have paid by card.", page);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("")]
+    public async Task A_day_that_makes_no_sense_shows_today(string day)
+    {
+        await sql.KeyAsync("S7", 1);
+        Assert.Contains($"value=\"{UkTime.Today:yyyy-MM-dd}\"", await (await SignInAsync("Support")).GetStringAsync($"/support/tills/S7/1?day={day}", Cancel));
+    }
+
+    [Fact]
+    public void Summer_times_are_an_hour_ahead() =>
+        Assert.Equal(new DateTime(2026, 7, 1, 14, 12, 0), new DateTime(2026, 7, 1, 13, 12, 0).ToUk());
+
+    [GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
+    private static partial Regex Token();
+
+    [GeneratedRegex("Code: <strong>([A-Z0-9]{10})</strong>")]
+    private static partial Regex Code();
+}

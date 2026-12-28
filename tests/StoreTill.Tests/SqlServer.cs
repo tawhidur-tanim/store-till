@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api;
+using StoreTill.Api.Support;
 using StoreTill.Core;
 using StoreTill.Tests;
 
@@ -58,9 +59,16 @@ public sealed class SqlServer : IAsyncLifetime
     /// <summary>A client with no key.</summary>
     public HttpClient Client(params DelegatingHandler[] handlers) => _app.CreateDefaultClient(handlers);
 
+    /// <summary>Keeps cookies and doesn't follow redirects, so a test can see them.</summary>
+    public HttpClient Browser() => _app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+
+    public async Task<string> AddStaffAsync(string name, string role) => (await SupportSetup.AddStaffAsync(_app.Services, name, role)).Text;
+
+    public Task<(bool Worked, string Text)> RemoveStaffAsync(string name) => SupportSetup.RemoveStaffAsync(_app.Services, name);
+
     /// <summary>Enrols the till once and uses the same key each time.</summary>
     public Task<TillKey> KeyAsync(string store, int till) => _keys.GetOrAdd((store, till), _ => new Lazy<Task<TillKey>>(async () =>
-        (await Tills.EnrolAsync(await Tills.NewCodeAsync(store, till)))!)).Value;
+        (await Tills.EnrolAsync(await Tills.NewCodeAsync(store, till, "test")))!)).Value;
 
     public async Task<HttpClient> TillClientAsync(string store, int till = 1)
     {

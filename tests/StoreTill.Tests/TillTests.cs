@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Data.Sqlite;
+using StoreTill.Api.Support;
 using StoreTill.Client;
 using StoreTill.Core;
 
@@ -255,16 +256,16 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         var sales = new LocalSales(_file);
         var headOffice = new HeadOffice(sql.Client(), sales);
-        headOffice.Use((await sql.Tills.EnrolAsync(await sql.Tills.NewCodeAsync("T14", 1)))!);
+        headOffice.Use((await sql.Tills.EnrolAsync(await sql.Tills.NewCodeAsync("T14", 1, "test")))!);
         var till = new TillViewModel("T14", 1, sales, headOffice, TimeProvider.System);
         await till.Sync.RunAsync();
 
-        await sql.Tills.BlockAsync("T14", 1);
+        await sql.Tills.BlockAsync("T14", 1, "test");
         await SellAsync(till);
         Assert.Equal("Head office has blocked this till or changed its key, 1 waiting to upload", till.Sync.Status);
         Assert.True(till.Sync.KeyRefused);
 
-        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T14", 1, "")) { Code = (await sql.Tills.NewCodeAsync("T14", 1)).ToLowerInvariant() };
+        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T14", 1, "")) { Code = (await sql.Tills.NewCodeAsync("T14", 1, "test")).ToLowerInvariant() };
         await enrol.EnrolCommand.ExecuteAsync(null);
         headOffice.Use(enrol.Key!);
         await till.Sync.RunAsync();
@@ -280,7 +281,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     public async Task Another_tills_code_changes_nothing()
     {
         var other = await sql.KeyAsync("T18", 2);
-        var code = await sql.Tills.NewCodeAsync("T18", 2);
+        var code = await sql.Tills.NewCodeAsync("T18", 2, "test");
         var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T18", 1, "")) { Code = code };
 
         await enrol.EnrolCommand.ExecuteAsync(null);
@@ -298,6 +299,17 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var enrol = new EnrolViewModel(sql.Client(new Network(() => _network)), null) { Code = "ANYTHING22" };
         await enrol.EnrolCommand.ExecuteAsync(null);
         Assert.Equal("Head office can't be reached. Try again in a moment.", enrol.Message);
+    }
+
+    [Fact]
+    public async Task Support_sees_what_is_waiting_while_uploads_fail()
+    {
+        var (till, sales) = await OpenAsync("T19");
+        sales.ReplaceProducts([new Product(TShirt, "White T-shirt", 8m)]);
+        _network = NetworkState.SalesFail;
+        await SellAsync(till);
+        var row = Assert.Single(await new TillReport(sql.ConnectionString).TillsAsync("T19"));
+        Assert.Equal(1, row.Waiting);
     }
 
     [Fact]
