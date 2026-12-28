@@ -1,0 +1,25 @@
+# Every push to main builds the solution and runs all the tests against a real SQL Server.
+trigger:
+  - main
+
+pool:
+  # Has .NET 9 and SQL Server LocalDB. The till needs Windows to build.
+  vmImage: windows-2022
+
+steps:
+  - pwsh: sqllocaldb start MSSQLLocalDB
+    displayName: Start SQL Server
+
+  - pwsh: dotnet build -c Release
+    displayName: Build
+
+  - pwsh: dotnet list package --vulnerable --include-transitive | Tee-Object packages.txt; if (Select-String 'has the following vulnerable packages' packages.txt) { exit 1 }
+    displayName: Check packages for known security problems
+
+  - task: DotNetCoreCLI@2
+    displayName: Test
+    inputs:
+      command: test
+      arguments: -c Release --no-build
+    env:
+      STORE_TILL_TEST_SERVER: (localdb)\MSSQLLocalDB
