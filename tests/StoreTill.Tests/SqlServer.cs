@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Dapper;
@@ -5,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api;
+using StoreTill.Core;
 using StoreTill.Tests;
 
 [assembly: AssemblyFixture(typeof(SqlServer))]
@@ -18,8 +21,8 @@ namespace StoreTill.Tests;
 public sealed class SqlServer : IAsyncLifetime
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
-    public const string Key = "test-key";
     private const string Database = "store_till_test";
+    private readonly ConcurrentDictionary<(string, int), Lazy<Task<TillKey>>> _keys = new();
     private WebApplicationFactory<SalesDatabase> _app = null!;
 
     public string ConnectionString { get; } = Connection(Database);
@@ -47,16 +50,27 @@ public sealed class SqlServer : IAsyncLifetime
         {
             host.UseEnvironment("Testing");
             host.UseSetting("ConnectionStrings:StoreTill", ConnectionString);
-            host.UseSetting("TillKey", Key);
         });
     }
 
-    public HttpClient Client(string key = Key, params DelegatingHandler[] handlers)
+    public Tills Tills { get; } = new(Connection(Database));
+
+    /// <summary>A client with no key.</summary>
+    public HttpClient Client(params DelegatingHandler[] handlers) => _app.CreateDefaultClient(handlers);
+
+    /// <summary>Enrols the till once and uses the same key each time.</summary>
+    public Task<TillKey> KeyAsync(string store, int till) => _keys.GetOrAdd((store, till), _ => new Lazy<Task<TillKey>>(async () =>
+        (await Tills.EnrolAsync(await Tills.NewCodeAsync(store, till)))!)).Value;
+
+    public async Task<HttpClient> TillClientAsync(string store, int till = 1)
     {
-        var client = _app.CreateDefaultClient(handlers);
-        client.DefaultRequestHeaders.Add("X-Till-Key", key);
+        var client = Client();
+        Use(client, await KeyAsync(store, till));
         return client;
     }
+
+    public static void Use(HttpClient client, TillKey key) =>
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Till", $"{key.Id}.{key.Key}");
 
     public async ValueTask DisposeAsync() => await _app.DisposeAsync();
 }

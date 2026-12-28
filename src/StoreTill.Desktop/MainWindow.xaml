@@ -5,7 +5,11 @@
         Title="{Binding Title}" Width="1080" Height="660" MinWidth="900" MinHeight="540"
         FontSize="16" Language="en-GB" FocusManager.FocusedElement="{Binding ElementName=BarcodeBox}">
     <DockPanel Margin="16">
-        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Sync.Status}" HorizontalAlignment="Right" Margin="0,12,0,0" />
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <TextBlock Text="{Binding Sync.Status}" VerticalAlignment="Center" />
+            <Button Content="Enter a new code" Padding="12,4" Margin="12,0,0,0" Click="EnterCode"
+                    Visibility="{Binding Sync.KeyRefused, Converter={StaticResource ShowIf}}" />
+        </StackPanel>
 
         <TabControl x:Name="Tabs" SelectionChanged="TabChanged">
             <TabItem x:Name="SellTab" Header="Sell">

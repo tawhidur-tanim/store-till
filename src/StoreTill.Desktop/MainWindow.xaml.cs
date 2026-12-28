@@ -12,6 +12,12 @@ public partial class MainWindow : Window
     // A scanner types into whatever has the focus, so it has to go back to the barcode box after each click.
     private void BackToBarcode(object sender, RoutedEventArgs e) => BarcodeBox.Focus();
 
+    private async void EnterCode(object sender, RoutedEventArgs e)
+    {
+        if (((App)Application.Current).Enrol())
+            await ((TillViewModel)DataContext).Sync.RunAsync();
+    }
+
     private void TabChanged(object sender, SelectionChangedEventArgs e)
     {
         // Lists inside the tabs raise this event too.

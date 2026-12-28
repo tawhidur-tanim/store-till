@@ -22,7 +22,7 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
     public ObservableCollection<SaleLine> Lines { get; } = [];
     public Sync Sync { get; } = new(sales, headOffice, clock);
     public RefundViewModel Refunds => _refunds ??= new(till, sales, Sync, clock);
-    public CashViewModel Cash => _cash ??= new(store, till, sales, headOffice, Sync, clock);
+    public CashViewModel Cash => _cash ??= new(till, sales, headOffice, Sync, clock);
     private RefundViewModel? _refunds;
     private CashViewModel? _cash;
 

@@ -2,8 +2,10 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using Dapper;
 using Microsoft.Data.SqlClient;
+using StoreTill.Api;
 using StoreTill.Client;
 using StoreTill.Core;
 
@@ -14,7 +16,7 @@ namespace StoreTill.Load;
 /// 1 reply in 20 is lost on the way back. 1 till in 10 also loses its first reply and is restarted before it can try again.
 /// Afterwards it compares every sale on the tills with what SQL Server has.
 /// </summary>
-public class Outage(string connectionString, Uri api, string key)
+public class Outage(string connectionString, Uri api)
 {
     // The day after the history ends. Each run uses its own store codes, so runs don't mix.
     private static readonly DateOnly Day = new(2026, 12, 25);
@@ -39,10 +41,12 @@ public class Outage(string connectionString, Uri api, string key)
                     expected[sale.Id] = Describe(sale).GetHashCode();
             });
 
+            var keys = await MakeKeysAsync(stores.Select(s => (s.Store, s.Till)));
+
             Console.WriteLine($"The network is back. {expected.Count:N0} sales are waiting.");
             using var connections = new SocketsHttpHandler();
             var watch = Stopwatch.StartNew();
-            await Task.WhenAll(stores.Select((s, i) => EmptyTillAsync(s.File, restart: i % 10 == 0, connections)));
+            await Task.WhenAll(stores.Select((s, i) => EmptyTillAsync(s.File, keys[i], restart: i % 10 == 0, connections)));
             var seconds = watch.Elapsed.TotalSeconds;
 
             var times = _times.Order().ToList();
@@ -58,10 +62,10 @@ public class Outage(string connectionString, Uri api, string key)
         }
     }
 
-    private async Task EmptyTillAsync(string file, bool restart, SocketsHttpHandler connections)
+    private async Task EmptyTillAsync(string file, TillKey key, bool restart, SocketsHttpHandler connections)
     {
         var network = new BadNetwork(this, loseNext: restart) { InnerHandler = connections };
-        using var http = HeadOffice.Connect(api, key, network);
+        using var http = HeadOffice.Connect(api, network);
         var sync = Start();
         while (true)
         {
@@ -82,20 +86,39 @@ public class Outage(string connectionString, Uri api, string key)
         Sync Start()
         {
             var sales = new LocalSales(file);
-            return new Sync(sales, new HeadOffice(http, sales), TimeProvider.System);
+            var headOffice = new HeadOffice(http, sales);
+            headOffice.Use(key);
+            return new Sync(sales, headOffice, TimeProvider.System);
         }
     }
 
-    /// <summary>The API could be using another database. A count written straight to ours has to come back through it.</summary>
+    /// <summary>The key is made in our database, so an API that uses another one doesn't know it.</summary>
     private async Task CheckDatabaseAsync()
     {
-        var store = $"{_run}-000";
-        await using var db = new SqlConnection(connectionString);
-        await db.ExecuteAsync("insert into dbo.cash_counts (store, trading_day, till, counted, counted_by) values (@store, @day, 1, 0, 'Load tool')",
-            new { store, day = Day.ToDateTime(default) });
-        using var http = HeadOffice.Connect(api, key, new SocketsHttpHandler());
-        if ((await http.GetFromJsonAsync<List<TillTotals>>($"banking/{store}/{Day:yyyy-MM-dd}"))!.Count == 0)
+        using var http = HeadOffice.Connect(api, new SocketsHttpHandler());
+        new HeadOffice(http, null!).Use((await MakeKeysAsync([($"{_run}-000", 1)]))[0]);
+        using var response = await http.GetAsync("products");
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new InvalidOperationException("The API is using a different database.");
+        response.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>Gives each till a key without going through 2,500 codes.</summary>
+    private async Task<List<TillKey>> MakeKeysAsync(IEnumerable<(string Store, int Till)> tills)
+    {
+        await using var db = new SqlConnection(connectionString);
+        await db.OpenAsync();
+        await using var transaction = await db.BeginTransactionAsync();
+        var keys = new List<TillKey>();
+        foreach (var (store, till) in tills)
+        {
+            var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            var id = await db.ExecuteScalarAsync<int>("insert into dbo.tills (store, till, key_hash) output inserted.id values (@store, @till, @hash)",
+                new { store, till, hash = Tills.Hash(key) }, transaction);
+            keys.Add(new TillKey(id, store, till, key));
+        }
+        await transaction.CommitAsync();
+        return keys;
     }
 
     // Everything about a sale in one line, written the same way by CheckAsync, so any change shows up.

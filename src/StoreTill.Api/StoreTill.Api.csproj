@@ -3,6 +3,6 @@
     <ProjectReference Include="..\StoreTill.Core\StoreTill.Core.csproj" />
     <PackageReference Include="Dapper" Version="2.1.100" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
-    <EmbeddedResource Include="..\..\db\schema.sql" LogicalName="schema.sql" />
+    <EmbeddedResource Include="..\..\db\changes\*.sql" LogicalName="%(Filename)" />
   </ItemGroup>
 </Project>

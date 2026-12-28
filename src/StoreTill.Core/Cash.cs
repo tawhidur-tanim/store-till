@@ -40,3 +40,17 @@ public static class CountMistakes
         return i + 1 < a.Length && a[i] == b[i + 1] && a[i + 1] == b[i] && a[(i + 2)..] == b[(i + 2)..];
     }
 }
+
+public static class ClueText
+{
+    public static string Explain(this ClueKind kind, decimal amount) => (kind, amount < 0) switch
+    {
+        (ClueKind.EnteredTwice, _) => "The same items were sold for cash moments earlier. It may have been entered twice.",
+        (ClueKind.CashShouldBeCard, false) => "Entered as cash. The customer may have paid by card.",
+        (ClueKind.CashShouldBeCard, true) => "Entered as a cash refund. It may have gone back to a card.",
+        (ClueKind.CardShouldBeCash, false) => "Entered as card. The customer may have paid in cash.",
+        (ClueKind.CardShouldBeCash, true) => "Entered as a card refund. It may have been paid out in cash.",
+        (ClueKind.DigitsSwapped, _) => "Expected cash. It has the same digits as the count, with two swapped. Check what was typed.",
+        _ => "Exactly one note. Look for one missed in the count, or wrong change."
+    };
+}

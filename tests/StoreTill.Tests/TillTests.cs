@@ -13,10 +13,12 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     private readonly string _file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.db");
     private NetworkState _network = NetworkState.Up;
 
-    private (TillViewModel Till, LocalSales Sales) Open(string store, string key = SqlServer.Key)
+    private async Task<(TillViewModel Till, LocalSales Sales)> OpenAsync(string store)
     {
         var sales = new LocalSales(_file);
-        return (new TillViewModel(store, 1, sales, new HeadOffice(sql.Client(key, handlers: new Network(() => _network)), sales), TimeProvider.System), sales);
+        var headOffice = new HeadOffice(sql.Client(new Network(() => _network)), sales);
+        headOffice.Use(await sql.KeyAsync(store, 1));
+        return (new TillViewModel(store, 1, sales, headOffice, TimeProvider.System), sales);
     }
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
@@ -29,13 +31,13 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     private async Task<TillTotals> HeadOfficeTotalsAsync(string store) =>
-        Assert.Single((await sql.Client().GetFromJsonAsync<List<TillTotals>>(
-            $"banking/{store}/{DateTime.Now:yyyy-MM-dd}", TestContext.Current.CancellationToken))!);
+        Assert.Single((await (await sql.TillClientAsync(store)).GetFromJsonAsync<List<TillTotals>>(
+            $"banking/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken))!);
 
     [Fact]
     public async Task Sales_made_offline_go_up_when_the_network_is_back_even_after_a_restart()
     {
-        var (till, _) = Open("T1");
+        var (till, _) = await OpenAsync("T1");
         await till.Sync.RunAsync();
 
         _network = NetworkState.Down;
@@ -44,7 +46,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal("Offline, 2 waiting to upload", till.Sync.Status);
 
         // A new view model on the same file is what a restart looks like.
-        (till, _) = Open("T1");
+        (till, _) = await OpenAsync("T1");
         await SellAsync(till);
         Assert.Equal("Offline, 3 waiting to upload", till.Sync.Status);
 
@@ -57,7 +59,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task A_sale_whose_reply_was_lost_is_counted_once()
     {
-        var (till, _) = Open("T2");
+        var (till, _) = await OpenAsync("T2");
         await till.Sync.RunAsync();
 
         _network = NetworkState.LosesReplies;
@@ -74,7 +76,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task A_refused_sale_does_not_hold_up_the_next_one()
     {
-        var (till, sales) = Open("T3");
+        var (till, sales) = await OpenAsync("T3");
         await till.Sync.RunAsync();
         sales.Save(new Sale(Guid.NewGuid(), "T3", 1, DateOnly.FromDateTime(DateTime.Now), DateTimeOffset.UtcNow,
             PaymentMethod.Cash, 1m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]));
@@ -92,7 +94,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task Cash_is_not_checked_until_every_sale_is_uploaded()
     {
-        var (till, _) = Open("T4");
+        var (till, _) = await OpenAsync("T4");
         await till.Sync.RunAsync();
         _network = NetworkState.Down;
         await SellAsync(till);
@@ -110,7 +112,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task An_unknown_barcode_adds_nothing_and_an_empty_basket_cannot_be_paid()
     {
-        var (till, _) = Open("T5");
+        var (till, _) = await OpenAsync("T5");
         await till.Sync.RunAsync();
 
         till.Barcode = "999";
@@ -124,7 +126,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task An_item_can_be_refunded_offline_but_only_as_often_as_it_was_sold()
     {
-        var (till, _) = Open("T6");
+        var (till, _) = await OpenAsync("T6");
         await till.Sync.RunAsync();
         await SellAsync(till);
         _network = NetworkState.Down;
@@ -147,7 +149,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task A_short_till_points_to_the_card_sale_entered_as_cash()
     {
-        var (till, _) = Open("T7");
+        var (till, _) = await OpenAsync("T7");
         await till.Sync.RunAsync();
         await SellAsync(till);
 
@@ -171,7 +173,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [InlineData(NetworkState.Busy, "Head office busy")]
     public async Task The_till_keeps_selling_whatever_the_network_answers(NetworkState answer, string status)
     {
-        var (till, _) = Open(answer == NetworkState.Busy ? "T8" : "T9");
+        var (till, _) = await OpenAsync(answer == NetworkState.Busy ? "T8" : "T9");
         await till.Sync.RunAsync();
         _network = answer;
         await SellAsync(till);
@@ -183,7 +185,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task The_next_customer_can_pay_while_the_last_sale_is_uploading()
     {
-        var (till, sales) = Open("T10");
+        var (till, sales) = await OpenAsync("T10");
         await till.Sync.RunAsync();
         _network = NetworkState.Slow;
 
@@ -199,12 +201,12 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task A_refund_head_office_cannot_accept_is_not_offered_again()
     {
-        var (till, sales) = Open("T11");
+        var (till, sales) = await OpenAsync("T11");
         await till.Sync.RunAsync();
         await SellAsync(till);
         var sale = Assert.Single(sales.Recent(Today));
         // Someone else has already refunded it at head office.
-        var other = await sql.Client().PostAsJsonAsync("sales", new[] { sale.Refund(sale.Lines[0], 2, PaymentMethod.Cash, DateTimeOffset.Now) },
+        var other = await (await sql.TillClientAsync("T11", 2)).PostAsJsonAsync("sales", new[] { sale.Refund(sale.Lines[0], 2, PaymentMethod.Cash, DateTimeOffset.Now) },
             TestContext.Current.CancellationToken);
         Assert.Contains("Stored", await other.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
@@ -215,14 +217,14 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal("Online", till.Sync.Status);
         Assert.Empty(till.Refunds.Sales);
         // Both refunds took cash out, and only one was allowed.
-        var totals = await sql.Client().GetFromJsonAsync<List<TillTotals>>($"banking/T11/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken);
+        var totals = await (await sql.TillClientAsync("T11")).GetFromJsonAsync<List<TillTotals>>($"banking/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken);
         Assert.Equal(-8m, totals!.Sum(t => t.Cash));
     }
 
     [Fact]
     public async Task One_sale_head_office_cannot_read_does_not_hold_up_the_others()
     {
-        var (till, sales) = Open("T12");
+        var (till, sales) = await OpenAsync("T12");
         await till.Sync.RunAsync();
         _network = NetworkState.Down;
         await SellAsync(till);
@@ -241,7 +243,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [InlineData(NetworkState.Broken)]
     public async Task An_error_that_is_not_about_the_sale_keeps_it_waiting(NetworkState answer)
     {
-        var (till, _) = Open("T13");
+        var (till, _) = await OpenAsync("T13");
         await till.Sync.RunAsync();
         _network = answer;
         await SellAsync(till);
@@ -249,17 +251,59 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_wrong_key_is_not_shown_as_offline()
+    public async Task A_blocked_till_keeps_selling_and_sends_its_sales_once_it_has_a_new_key()
     {
-        var (till, _) = Open("T14", "wrong");
+        var sales = new LocalSales(_file);
+        var headOffice = new HeadOffice(sql.Client(), sales);
+        headOffice.Use((await sql.Tills.EnrolAsync(await sql.Tills.NewCodeAsync("T14", 1)))!);
+        var till = new TillViewModel("T14", 1, sales, headOffice, TimeProvider.System);
         await till.Sync.RunAsync();
-        Assert.Equal("Head office does not accept this till's key", till.Sync.Status);
+
+        await sql.Tills.BlockAsync("T14", 1);
+        await SellAsync(till);
+        Assert.Equal("Head office has blocked this till or changed its key, 1 waiting to upload", till.Sync.Status);
+        Assert.True(till.Sync.KeyRefused);
+
+        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T14", 1, "")) { Code = (await sql.Tills.NewCodeAsync("T14", 1)).ToLowerInvariant() };
+        await enrol.EnrolCommand.ExecuteAsync(null);
+        headOffice.Use(enrol.Key!);
+        await till.Sync.RunAsync();
+
+        Assert.Equal("Online", till.Sync.Status);
+        Assert.False(till.Sync.KeyRefused);
+        using var api = sql.Client();
+        SqlServer.Use(api, enrol.Key!);
+        Assert.Equal(1, Assert.Single((await api.GetFromJsonAsync<List<TillTotals>>($"banking/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken))!).Sales);
+    }
+
+    [Fact]
+    public async Task Another_tills_code_changes_nothing()
+    {
+        var other = await sql.KeyAsync("T18", 2);
+        var code = await sql.Tills.NewCodeAsync("T18", 2);
+        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T18", 1, "")) { Code = code };
+
+        await enrol.EnrolCommand.ExecuteAsync(null);
+
+        Assert.Null(enrol.Key);
+        Assert.Contains("or for another till", enrol.Message);
+        Assert.NotNull(await sql.Tills.CheckAsync(other.Id, other.Key));
+        Assert.NotNull(await sql.Tills.EnrolAsync(code));
+    }
+
+    [Fact]
+    public async Task Setting_up_without_a_network_says_so()
+    {
+        _network = NetworkState.Down;
+        var enrol = new EnrolViewModel(sql.Client(new Network(() => _network)), null) { Code = "ANYTHING22" };
+        await enrol.EnrolCommand.ExecuteAsync(null);
+        Assert.Equal("Head office can't be reached. Try again in a moment.", enrol.Message);
     }
 
     [Fact]
     public async Task A_broken_disk_is_reported_and_the_basket_is_kept()
     {
-        var (till, _) = Open("T15");
+        var (till, _) = await OpenAsync("T15");
         await till.Sync.RunAsync();
         till.Barcode = TShirt;
         till.ScanCommand.Execute(null);
@@ -284,7 +328,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task Cash_can_be_counted_for_the_day_before()
     {
-        var (till, sales) = Open("T16");
+        var (till, sales) = await OpenAsync("T16");
         await till.Sync.RunAsync();
         var yesterday = Today.AddDays(-1);
         sales.Save(new Sale(Guid.NewGuid(), "T16", 1, yesterday, DateTimeOffset.UtcNow.AddDays(-1), PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]));
@@ -303,12 +347,12 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task An_empty_product_list_from_head_office_is_ignored()
     {
-        var (till, sales) = Open("T17");
+        var (till, sales) = await OpenAsync("T17");
         await till.Sync.RunAsync();
         _network = NetworkState.NoProducts;
 
         // A restarted till asks for the list again.
-        (till, sales) = Open("T17");
+        (till, sales) = await OpenAsync("T17");
         await till.Sync.RunAsync();
 
         Assert.Equal("Online", till.Sync.Status);
@@ -321,7 +365,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         File.Delete(_file);
     }
 
-    public enum NetworkState { Up, Down, LosesReplies, LoginPage, Busy, Slow, Proxy, Broken, Unreadable, NoProducts }
+    public enum NetworkState { Up, Down, LosesReplies, LoginPage, Busy, Slow, Proxy, Broken, Unreadable, NoProducts, SalesFail }
 
     private sealed class Network(Func<NetworkState> state) : DelegatingHandler
     {
@@ -336,6 +380,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
             if (state() == NetworkState.Proxy)
                 return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("Bad request") };
             if (state() == NetworkState.Broken)
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            if (state() == NetworkState.SalesFail && request.RequestUri!.AbsolutePath == "/sales")
                 return new HttpResponseMessage(HttpStatusCode.InternalServerError);
             if (state() == NetworkState.Unreadable && request.Content is not null && (await request.Content.ReadAsStringAsync(cancel)).Contains("unreadable"))
                 return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{}", null, "application/problem+json") };

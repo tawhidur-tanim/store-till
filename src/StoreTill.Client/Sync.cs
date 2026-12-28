@@ -7,11 +7,12 @@ namespace StoreTill.Client;
 /// <summary>Sends waiting sales to head office and shows whether the till is online.</summary>
 public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider clock) : ObservableObject
 {
-    private static readonly TimeSpan ProductsEvery = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan CheckInEvery = TimeSpan.FromMinutes(5);
 
     [ObservableProperty] private string _status = "Connecting";
+    [ObservableProperty] private bool _keyRefused;
     private Task _running = Task.CompletedTask;
-    private DateTimeOffset _busyUntil, _productsDue;
+    private DateTimeOffset _busyUntil, _checkInDue, _warningDue;
 
     public bool AllSent => sales.Count("Waiting") == 0;
 
@@ -54,13 +55,21 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
         var random = TimeSpan.FromSeconds(Random.Shared.NextDouble() * 5);
         try
         {
+            // Sent first as well, so support sees how much is waiting even when uploads fail.
+            if (!AllSent && clock.GetUtcNow() >= _checkInDue && clock.GetUtcNow() >= _warningDue)
+            {
+                _warningDue = clock.GetUtcNow() + CheckInEvery;
+                await TrySendStatusAsync();
+            }
             await headOffice.UploadAsync();
-            if (clock.GetUtcNow() >= _productsDue)
+            if (clock.GetUtcNow() >= _checkInDue)
             {
                 await headOffice.RefreshProductsAsync();
-                _productsDue = clock.GetUtcNow() + ProductsEvery;
+                await headOffice.SendStatusAsync();
+                _checkInDue = clock.GetUtcNow() + CheckInEvery;
             }
             Wait = TimeSpan.FromSeconds(10);
+            KeyRefused = false;
             Show("Online");
         }
         catch (HeadOfficeBusyException e)
@@ -72,12 +81,25 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
         catch (Exception e) when (HeadOffice.IsNetworkProblem(e))
         {
             Wait = TimeSpan.FromSeconds(10) + random;
+            KeyRefused = e is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized };
             Show((e as HttpRequestException)?.StatusCode switch
             {
                 null or < HttpStatusCode.BadRequest => "Offline",
-                HttpStatusCode.Unauthorized => "Head office does not accept this till's key",
+                HttpStatusCode.Unauthorized => "Head office has blocked this till or changed its key",
                 _ => "Head office has a problem"
             });
+        }
+    }
+
+    private async Task TrySendStatusAsync()
+    {
+        try
+        {
+            await headOffice.SendStatusAsync();
+        }
+        catch (Exception e) when (HeadOffice.IsNetworkProblem(e))
+        {
+            // The upload that follows shows what is wrong.
         }
     }
 

@@ -7,7 +7,6 @@ public class ClueTests(SqlServer sql)
 {
     private static readonly DateOnly Day = new(2026, 12, 24);
     private static readonly DateTimeOffset Noon = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
-    private readonly HttpClient _api = sql.Client();
 
     private static Sale NewSale(string store, PaymentMethod payment, decimal price, int minute) =>
         new(Guid.NewGuid(), store, 1, Day, Noon.AddMinutes(minute), payment, price, [new SaleLine("1", "Jeans", 1, price)]);
@@ -18,9 +17,10 @@ public class ClueTests(SqlServer sql)
     private async Task<List<CashClue>> CluesAsync(string store, decimal counted, params Sale[] sales)
     {
         var cancel = TestContext.Current.CancellationToken;
-        (await _api.PostAsJsonAsync("sales", sales, cancel)).EnsureSuccessStatusCode();
-        (await _api.PutAsJsonAsync($"banking/{store}/2026-12-24/1", new CashCount(counted, "Sam"), cancel)).EnsureSuccessStatusCode();
-        return (await _api.GetFromJsonAsync<List<CashClue>>($"banking/{store}/2026-12-24/1/clues", SqlServer.Json, cancel))!;
+        using var api = await sql.TillClientAsync(store);
+        (await api.PostAsJsonAsync("sales", sales, cancel)).EnsureSuccessStatusCode();
+        (await api.PutAsJsonAsync("banking/2026-12-24", new CashCount(counted, "Sam"), cancel)).EnsureSuccessStatusCode();
+        return (await api.GetFromJsonAsync<List<CashClue>>("banking/2026-12-24/clues", SqlServer.Json, cancel))!;
     }
 
     [Fact]

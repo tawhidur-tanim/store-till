@@ -10,7 +10,7 @@ namespace StoreTill.Client;
 public record ClueRow(string Time, string Amount, string Items, string Explanation);
 
 /// <summary>Compares the cash counted with the sales. If they differ, lists what would explain it.</summary>
-public partial class CashViewModel(string store, int till, LocalSales sales, HeadOffice headOffice, Sync sync, TimeProvider clock) : ObservableObject
+public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOffice, Sync sync, TimeProvider clock) : ObservableObject
 {
     [ObservableProperty] private string _countedCash = "";
     [ObservableProperty] private string _countedBy = "";
@@ -50,7 +50,7 @@ public partial class CashViewModel(string store, int till, LocalSales sales, Hea
                 return;
             }
             var day = DateOnly.FromDateTime(chosen);
-            var totals = await headOffice.CountCashAsync(store, day, till, new CashCount(counted, CountedBy.Trim()));
+            var totals = await headOffice.CountCashAsync(day, till, new CashCount(counted, CountedBy.Trim()));
             var difference = totals.Difference!.Value;
             var refused = sales.AnyRefused(day) ? " Head office refused some sales, so this may be wrong." : "";
             if (difference == 0)
@@ -58,7 +58,7 @@ public partial class CashViewModel(string store, int till, LocalSales sales, Hea
                 Message = "The cash matches the sales." + refused;
                 return;
             }
-            foreach (var clue in await headOffice.CluesAsync(store, day, till))
+            foreach (var clue in await headOffice.CluesAsync(day))
                 Clues.Add(Row(clue));
             Message = $"The till is {Math.Abs(difference).Pounds()} {(difference > 0 ? "over" : "short")}. "
                 + (Clues.Count > 0 ? "Any one of these would explain it." : "No single sale or refund explains it. Count again.") + refused;
@@ -81,14 +81,5 @@ public partial class CashViewModel(string store, int till, LocalSales sales, Hea
         clue.SoldAt is { } at ? TimeZoneInfo.ConvertTime(at, clock.LocalTimeZone).ToString("HH:mm") : "",
         clue.Amount.Pounds(),
         clue.Items ?? "",
-        (clue.Kind, clue.Amount < 0) switch
-        {
-            (ClueKind.EnteredTwice, _) => "The same items were sold for cash moments earlier. It may have been entered twice.",
-            (ClueKind.CashShouldBeCard, false) => "Entered as cash. The customer may have paid by card.",
-            (ClueKind.CashShouldBeCard, true) => "Entered as a cash refund. It may have gone back to a card.",
-            (ClueKind.CardShouldBeCash, false) => "Entered as card. The customer may have paid in cash.",
-            (ClueKind.CardShouldBeCash, true) => "Entered as a card refund. It may have been paid out in cash.",
-            (ClueKind.DigitsSwapped, _) => "Expected cash. It has the same digits as your count, with two swapped. Check what you typed.",
-            _ => "Exactly one note. Look for one missed in the count, or wrong change."
-        });
+        clue.Kind.Explain(clue.Amount));
 }

@@ -20,8 +20,7 @@ switch (args)
         break;
     case ["outage", var tills, var salesPerTill]:
         var api = new Uri(Environment.GetEnvironmentVariable("STORE_TILL_API") ?? "http://localhost:5230/");
-        var key = Environment.GetEnvironmentVariable("STORE_TILL_KEY") ?? "local-development-only";
-        return await new Outage(connectionString, api, key).RunAsync(int.Parse(tills), int.Parse(salesPerTill)) ? 0 : 2;
+        return await new Outage(connectionString, api).RunAsync(int.Parse(tills), int.Parse(salesPerTill)) ? 0 : 2;
     default:
         Console.WriteLine("Use: history <days> <sales per till>, or outage <tills> <sales per till>");
         return 1;

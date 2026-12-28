@@ -1,0 +1,97 @@
+using System.Security.Cryptography;
+using System.Text;
+using Dapper;
+using Microsoft.Data.SqlClient;
+using StoreTill.Core;
+
+namespace StoreTill.Api;
+
+/// <summary>Which tills there are, and their keys.</summary>
+public class Tills(string connectionString)
+{
+    // No 0, O, 1 or I, because someone in the shop types it in.
+    private const string CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    /// <summary>Makes a code that enrols this till once, within a day.</summary>
+    public async Task<string> NewCodeAsync(string store, int till)
+    {
+        var code = RandomNumberGenerator.GetString(CodeLetters, 10);
+        await using var db = new SqlConnection(connectionString);
+        await db.ExecuteAsync("""
+            set xact_abort on;
+            begin transaction;
+            insert into dbo.tills (store, till)
+            select @store, @till
+            where not exists (select 1 from dbo.tills with (updlock, serializable) where store = @store and till = @till);
+
+            -- A till has one code at a time, so this cancels the one before.
+            update dbo.tills
+            set code_hash = @hash, code_expires_at = dateadd(day, 1, sysutcdatetime())
+            where store = @store and till = @till;
+            commit;
+            """, new { store = Ansi(store), till, hash = Hash(code) });
+        return code;
+    }
+
+    /// <summary>Swaps a code for a new key. The till's old key stops working. Null means the code is wrong, used or too old.
+    /// A till that was set up before says which one it is, so another till's code changes nothing.</summary>
+    public async Task<TillKey?> EnrolAsync(string code, string? store = null, int? till = null)
+    {
+        var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        await using var db = new SqlConnection(connectionString);
+        return await db.QuerySingleOrDefaultAsync<TillKey>("""
+            set xact_abort on;
+            declare @used table (till_id int);
+            -- Found first without a lock, so this and blocking lock the same row first and can't deadlock.
+            declare @id int = (select id from dbo.tills where code_hash = @code);
+            begin transaction;
+            update dbo.tills
+            set key_hash = @hash, blocked_at = null, code_hash = null, code_expires_at = null
+            output inserted.id into @used
+            where id = @id and code_hash = @code and code_expires_at > sysutcdatetime()
+              and (@store is null or (store = @store and till = @till));
+            commit;
+
+            select id as Id, store as Store, till as Till, @key as [Key]
+            from dbo.tills
+            where id in (select till_id from @used);
+            """, new { code = Hash(code.Trim().ToUpperInvariant()), hash = Hash(key), key, store = Ansi(store), till });
+    }
+
+    /// <summary>Returns the till's store and number if the key is right and the till isn't blocked.</summary>
+    public async Task<(string Store, int Till)?> CheckAsync(int id, string key)
+    {
+        await using var db = new SqlConnection(connectionString);
+        var row = await db.QuerySingleOrDefaultAsync<(string Store, int Till, byte[]? KeyHash)>(
+            "select store, till, key_hash from dbo.tills where id = @id and blocked_at is null", new { id });
+        return row.KeyHash is not null && CryptographicOperations.FixedTimeEquals(row.KeyHash, Hash(key)) ? (row.Store, row.Till) : null;
+    }
+
+    /// <summary>For a lost or stolen till. A code not used yet stops working too.</summary>
+    public async Task BlockAsync(string store, int till)
+    {
+        await using var db = new SqlConnection(connectionString);
+        await db.ExecuteAsync("""
+            set xact_abort on;
+            begin transaction;
+            update dbo.tills
+            set blocked_at = sysutcdatetime(), code_hash = null, code_expires_at = null
+            where store = @store and till = @till;
+            commit;
+            """, new { store = Ansi(store), till });
+    }
+
+    public async Task SeenAsync(string store, int till, TillStatus status)
+    {
+        await using var db = new SqlConnection(connectionString);
+        await db.ExecuteAsync("""
+            update dbo.tills
+            set last_seen_at = sysutcdatetime(), version = @Version, waiting = @Waiting, refused = @Refused
+            where store = @store and till = @till
+            """, new { store = Ansi(store), till, status.Version, status.Waiting, status.Refused });
+    }
+
+    public static byte[] Hash(string text) => SHA256.HashData(Encoding.UTF8.GetBytes(text));
+
+    private static DbString Ansi(string? value) => new() { Value = value, IsAnsi = true, Length = 10 };
+}

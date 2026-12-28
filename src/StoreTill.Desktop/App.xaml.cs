@@ -1,41 +1,87 @@
 using System.IO;
 using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Windows;
 using Microsoft.Data.Sqlite;
 using StoreTill.Client;
+using StoreTill.Core;
 
 namespace StoreTill.Desktop;
 
 public partial class App : Application
 {
+    private HttpClient _http = null!;
+    private KeyFile _keyFile = null!;
+    private TillKey? _key;
+    private HeadOffice _headOffice = null!;
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Otherwise the app would end when the set-up window closes.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
-        var store = Setting("STORE_TILL_STORE", "0116");
-        var till = int.Parse(Setting("STORE_TILL_NUMBER", "1"));
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StoreTill");
+        var folder = Environment.GetEnvironmentVariable("STORE_TILL_FOLDER")
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StoreTill");
         Directory.CreateDirectory(folder);
+        _keyFile = new KeyFile(Path.Combine(folder, "till.key"));
+        _http = HeadOffice.Connect(new Uri(Environment.GetEnvironmentVariable("STORE_TILL_API") ?? "http://localhost:5230/"),
+            new SocketsHttpHandler { AllowAutoRedirect = false });
 
-        var http = HeadOffice.Connect(new Uri(Setting("STORE_TILL_API", "http://localhost:5230/")),
-            Setting("STORE_TILL_KEY", "local-development-only"), new SocketsHttpHandler { AllowAutoRedirect = false });
-        LocalSales sales;
         try
         {
-            sales = new LocalSales(Path.Combine(folder, $"{store}-{till}.db"));
+            _key = _keyFile.Read();
         }
-        catch (SqliteException)
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or JsonException)
         {
-            MessageBox.Show("This till can't open its sales file. Call support.", $"Store {store}, till {till}");
+            MessageBox.Show("This till can't read its key file. Call support.", "Store till");
             Shutdown();
             return;
         }
-        var viewModel = new TillViewModel(store, till, sales, new HeadOffice(http, sales), TimeProvider.System);
-        new MainWindow { DataContext = viewModel }.Show();
+        if (_key is null or { Key: "" } && !Enrol())
+        {
+            Shutdown();
+            return;
+        }
 
-        await viewModel.Sync.KeepRunningAsync();
+        LocalSales sales;
+        try
+        {
+            sales = new LocalSales(Path.Combine(folder, $"{_key!.Store}-{_key.Till}.db"));
+        }
+        catch (SqliteException)
+        {
+            MessageBox.Show("This till can't open its sales file. Call support.", $"Store {_key!.Store}, till {_key.Till}");
+            Shutdown();
+            return;
+        }
+        _headOffice = new HeadOffice(_http, sales);
+        _headOffice.Use(_key);
+        var till = new TillViewModel(_key.Store, _key.Till, sales, _headOffice, TimeProvider.System);
+        MainWindow = new MainWindow { DataContext = till };
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        MainWindow.Show();
+
+        await till.Sync.KeepRunningAsync();
     }
 
-    private static string Setting(string name, string otherwise) =>
-        Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : otherwise;
+    /// <summary>Asks for a code from support. Returns false if the window was closed.</summary>
+    public bool Enrol()
+    {
+        var enrol = new EnrolViewModel(_http, _key);
+        if (new EnrolWindow(enrol).ShowDialog() != true)
+            return false;
+        _key = enrol.Key!;
+        _headOffice?.Use(_key);
+        try
+        {
+            _keyFile.Save(_key);
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            MessageBox.Show("The till will work until it is closed, but it could not save its key. Call support.", "Store till");
+        }
+        return true;
+    }
 }

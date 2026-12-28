@@ -1,5 +1,5 @@
-# Starts the API and the till. Add -Demo to load a made-up day of sales first.
-param([switch]$Demo)
+# Starts the API and the till. Add -Demo to load a made-up day of sales first, or -NewCode if the till has to be set up again.
+param([switch]$Demo, [switch]$NewCode)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -13,6 +13,15 @@ try {
     foreach ($i in 1..30) {
         try { Invoke-RestMethod http://localhost:5230/health | Out-Null; break } catch { Start-Sleep 1 }
         if ($i -eq 30) { throw 'The API did not start. Is SQL Server running?' }
+    }
+    $key = "$env:LOCALAPPDATA/StoreTill/till.key"
+    if ($NewCode -and (Test-Path $key)) { Move-Item $key "$key.old" -Force }
+    $commands = @()
+    if (-not (Test-Path $key)) { $commands += 'code 0116 1' }
+    if ($commands) { Write-Host 'To set up store 0116, till 1:' }
+    foreach ($command in $commands) {
+        dotnet run --project src/StoreTill.Api --no-build -- $command.Split(' ') | Select-Object -Last 1
+        if ($LASTEXITCODE) { throw "This did not work: $command" }
     }
     if ($Demo) {
         sqlcmd -S localhost -d store_till -E -C -I -b -f 65001 -i db/demo.sql

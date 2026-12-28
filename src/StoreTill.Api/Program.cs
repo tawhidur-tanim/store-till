@@ -1,6 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
+using System.Security.Claims;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using StoreTill.Api;
 using StoreTill.Core;
@@ -12,14 +14,18 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
     // Without this a sale with no payment method would count as cash.
     o.SerializerOptions.RespectRequiredConstructorParameters = true;
+    o.SerializerOptions.RespectNullableAnnotations = true;
 });
 builder.Services.AddProblemDetails();
-builder.Services.AddSingleton(new SalesDatabase(builder.Configuration.GetConnectionString("StoreTill")
-    ?? throw new InvalidOperationException("Set the StoreTill connection string.")));
-var tillKey = builder.Configuration["TillKey"];
-if (string.IsNullOrEmpty(tillKey) || tillKey == "local-development-only" && !builder.Environment.IsDevelopment())
-    throw new InvalidOperationException("Set TillKey to a key of your own.");
-var key = SHA256.HashData(Encoding.UTF8.GetBytes(tillKey));
+var connectionString = builder.Configuration.GetConnectionString("StoreTill")
+    ?? throw new InvalidOperationException("Set the StoreTill connection string.");
+var tills = new Tills(connectionString);
+builder.Services.AddSingleton(new SalesDatabase(connectionString));
+builder.Services.AddSingleton(tills);
+
+// Everything needs a till's key unless it says otherwise.
+builder.Services.AddAuthentication(TillSignIn.Name).AddScheme<AuthenticationSchemeOptions, TillSignIn>(TillSignIn.Name, null);
+builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder(TillSignIn.Name).RequireAuthenticatedUser().Build());
 
 // After an outage every till uploads at once. Only so many batches are saved at a time, a few more can queue,
 // and the rest are told to come back later instead of piling up.
@@ -36,6 +42,8 @@ builder.Services.AddRateLimiter(o =>
         limit.PermitLimit = builder.Configuration.GetValue("UploadsAtOnce", 16);
         limit.QueueLimit = 200;
     });
+    // Slows down anyone guessing codes, without holding up anyone else.
+    o.AddPolicy("enrol", context => PerAddress(context, 20));
 });
 
 var app = builder.Build();
@@ -43,32 +51,58 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     StatusCodeSelector = e => e is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError
 });
-// The key comes first, so nobody else can use up the upload slots.
-app.Use(async (context, next) =>
-{
-    var sent = SHA256.HashData(Encoding.UTF8.GetBytes(context.Request.Headers["X-Till-Key"].ToString()));
-    if (context.Request.Path == "/health" || CryptographicOperations.FixedTimeEquals(sent, key))
-        await next(context);
-    else
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-});
 app.UseStatusCodePages();
+// The key is checked first, so nobody else can use up the upload slots.
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
     await app.Services.GetRequiredService<SalesDatabase>().CreateAsync();
 
-app.MapGet("/health", () => "OK");
+// StoreTill.Api update-database    run this before a new version of the API starts
+if (args is ["update-database"])
+{
+    await app.Services.GetRequiredService<SalesDatabase>().CreateAsync();
+    return;
+}
+// StoreTill.Api code 0116 1    prints a code that enrols till 1 in store 0116
+if (args is ["code", { Length: > 0 and <= 10 } codeStore, var codeTill] && int.TryParse(codeTill, out var tillNumber) && tillNumber > 0)
+{
+    Console.WriteLine(await tills.NewCodeAsync(codeStore, tillNumber));
+    return;
+}
+if (args is ["code" or "update-database", ..])
+{
+    Answer(false, "The command is wrong. See the README.");
+    return;
+}
+
+app.MapGet("/health", () => "OK").AllowAnonymous();
+
+app.MapPost("/tills/enrol", async (EnrolRequest request) =>
+    await tills.EnrolAsync(request.Code, request.Store, request.Till) is { } key
+        ? Results.Ok(key)
+        : Results.Problem("The code is wrong, used or too old.", statusCode: StatusCodes.Status400BadRequest))
+    .AllowAnonymous().RequireRateLimiting("enrol");
+
+app.MapPut("/tills/status", async (TillStatus status, ClaimsPrincipal user) =>
+{
+    if (status.Version.Length > 20 || status.Waiting < 0 || status.Refused < 0)
+        return Results.Problem("The status is wrong.", statusCode: StatusCodes.Status400BadRequest);
+    await tills.SeenAsync(user.Store(), user.Till(), status);
+    return Results.NoContent();
+});
 
 app.MapGet("/products", (SalesDatabase db) => db.ProductsAsync());
 
 // Up to 500 sales at a time. Each one gets its own answer, so a bad sale doesn't hold up the rest.
-app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db) =>
+app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db, ClaimsPrincipal user) =>
 {
     if (sales.Count is 0 or > 500 || sales.Contains(null!) || sales.DistinctBy(s => s.Id).Count() != sales.Count)
         return Results.Problem("Send 1 to 500 different sales.", statusCode: StatusCodes.Status400BadRequest);
 
-    var checks = sales.ToLookup(SaleRules.Check);
+    var checks = sales.ToLookup(s => s.Store == user.Store() && s.Till == user.Till() ? SaleRules.Check(s) : "It is from another till.");
     var replies = checks.Where(g => g.Key is not null)
         .SelectMany(g => g.Select(s => new SaleReply(s.Id, SaleResult.Invalid, g.Key))).ToList();
     var good = checks[null].ToList();
@@ -80,24 +114,31 @@ app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db) =>
     return Results.Ok(replies);
 }).RequireRateLimiting("uploads");
 
-app.MapGet("/banking/{store}/{day}", (string store, DateOnly day, SalesDatabase db) => db.DayAsync(store, day));
+// A till sees the cash of its own store, and counts only its own.
+app.MapGet("/banking/{day}", (DateOnly day, SalesDatabase db, ClaimsPrincipal user) => db.DayAsync(user.Store(), day));
 
-app.MapPut("/banking/{store}/{day}/{till:int}", async (string store, DateOnly day, int till, CashCount count, SalesDatabase db) =>
+app.MapPut("/banking/{day}", async (DateOnly day, CashCount count, SalesDatabase db, ClaimsPrincipal user) =>
 {
     if (count.Counted < 0 || !SaleRules.IsMoney(count.Counted) || string.IsNullOrWhiteSpace(count.CountedBy)
-        || count.CountedBy.Length > 100 || store.Length > 10 || till <= 0 || !SaleRules.IsSensible(day))
-        return Results.Problem("Give the store, day, till, cash counted and who counted it.", statusCode: StatusCodes.Status400BadRequest);
-    await db.CountAsync(store, day, till, count);
+        || count.CountedBy.Length > 100 || !SaleRules.IsSensible(day))
+        return Results.Problem("Give the day, cash counted and who counted it.", statusCode: StatusCodes.Status400BadRequest);
+    await db.CountAsync(user.Store(), day, user.Till(), count);
     return Results.NoContent();
 });
 
-app.MapGet("/banking/{store}/{day}/{till:int}/clues", async (string store, DateOnly day, int till, SalesDatabase db) =>
-{
-    var totals = (await db.DayAsync(store, day)).SingleOrDefault(t => t.Till == till);
-    if (totals?.Difference is not { } difference || difference == 0)
-        return [];
-    var clues = await db.CluesAsync(store, day, till, difference);
-    return clues.Concat(CountMistakes.Find(totals.Cash, totals.Counted!.Value));
-});
+app.MapGet("/banking/{day}/clues", async (DateOnly day, SalesDatabase db, ClaimsPrincipal user) =>
+    await db.ExplainAsync(user.Store(), day, (await db.DayAsync(user.Store(), day)).SingleOrDefault(t => t.Till == user.Till())));
 
 app.Run();
+
+static void Answer(bool worked, string text)
+{
+    Console.WriteLine(text);
+    Environment.ExitCode = worked ? 0 : 1;
+}
+
+static RateLimitPartition<string> PerAddress(HttpContext context, int most) =>
+    RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = most, Window = TimeSpan.FromMinutes(1) });
+
+public record EnrolRequest(string Code, string? Store = null, int? Till = null);

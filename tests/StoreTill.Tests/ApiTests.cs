@@ -10,7 +10,6 @@ namespace StoreTill.Tests;
 public class ApiTests(SqlServer sql)
 {
     private static readonly DateOnly Day = new(2026, 12, 24);
-    private readonly HttpClient _api = sql.Client();
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private static Sale NewSale(string store, PaymentMethod payment = PaymentMethod.Cash, decimal price = 8m, int till = 1) =>
@@ -18,7 +17,8 @@ public class ApiTests(SqlServer sql)
 
     private async Task<List<SaleReply>> SendAllAsync(params Sale[] sales)
     {
-        var response = await _api.PostAsJsonAsync("sales", sales, Cancel);
+        using var api = await sql.TillClientAsync(sales[0].Store, sales[0].Till);
+        var response = await api.PostAsJsonAsync("sales", sales, Cancel);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<List<SaleReply>>(SqlServer.Json, Cancel))!;
     }
@@ -26,7 +26,10 @@ public class ApiTests(SqlServer sql)
     private async Task<SaleResult> SendAsync(Sale sale) => Assert.Single(await SendAllAsync(sale)).Result;
 
     private async Task<TillTotals> TotalsAsync(string store) =>
-        Assert.Single((await _api.GetFromJsonAsync<List<TillTotals>>($"banking/{store}/2026-12-24", Cancel))!);
+        Assert.Single((await (await sql.TillClientAsync(store)).GetFromJsonAsync<List<TillTotals>>("banking/2026-12-24", Cancel))!);
+
+    private async Task CountAsync(string store, int till, decimal counted) =>
+        (await (await sql.TillClientAsync(store, till)).PutAsJsonAsync("banking/2026-12-24", new CashCount(counted, "Sam"), Cancel)).EnsureSuccessStatusCode();
 
     [Fact]
     public async Task The_same_sale_sent_twice_is_stored_once()
@@ -98,8 +101,8 @@ public class ApiTests(SqlServer sql)
         await SendAsync(NewSale("A5", price: 14.50m));
         await SendAsync(NewSale("A5", PaymentMethod.Card, 28m));
 
-        await _api.PutAsJsonAsync("banking/A5/2026-12-24/1", new CashCount(20m, "Sam"), Cancel);
-        await _api.PutAsJsonAsync("banking/A5/2026-12-24/1", new CashCount(22m, "Sam"), Cancel);
+        await CountAsync("A5", 1, 20m);
+        await CountAsync("A5", 1, 22m);
 
         var totals = await TotalsAsync("A5");
         Assert.Equal(new TillTotals(1, 3, 22.50m, 28m, 22m, "Sam"), totals);
@@ -109,7 +112,7 @@ public class ApiTests(SqlServer sql)
     [Fact]
     public async Task A_till_that_sold_nothing_can_still_be_counted()
     {
-        await _api.PutAsJsonAsync("banking/A6/2026-12-24/3", new CashCount(5m, "Sam"), Cancel);
+        await CountAsync("A6", 3, 5m);
 
         Assert.Equal(new TillTotals(3, 0, 0m, 0m, 5m, "Sam"), await TotalsAsync("A6"));
     }
@@ -180,8 +183,8 @@ public class ApiTests(SqlServer sql)
         Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
 
         // It went back to a card, so no cash left the till.
-        await _api.PutAsJsonAsync("banking/B15/2026-12-24/1", new CashCount(0m, "Sam"), Cancel);
-        var clue = Assert.Single((await _api.GetFromJsonAsync<List<CashClue>>("banking/B15/2026-12-24/1/clues", SqlServer.Json, Cancel))!);
+        await CountAsync("B15", 1, 0m);
+        var clue = Assert.Single((await (await sql.TillClientAsync("B15")).GetFromJsonAsync<List<CashClue>>("banking/2026-12-24/clues", SqlServer.Json, Cancel))!);
         Assert.Equal((ClueKind.CashShouldBeCard, -8m), (clue.Kind, clue.Amount));
     }
 
@@ -199,7 +202,7 @@ public class ApiTests(SqlServer sql)
 
     [Fact]
     public async Task A_very_old_day_is_just_empty() =>
-        Assert.Empty((await _api.GetFromJsonAsync<List<TillTotals>>("banking/A16/1700-01-01", Cancel))!);
+        Assert.Empty((await (await sql.TillClientAsync("A16")).GetFromJsonAsync<List<TillTotals>>("banking/1700-01-01", Cancel))!);
 
     [Theory]
     [InlineData("payment")]
@@ -209,7 +212,7 @@ public class ApiTests(SqlServer sql)
     {
         var sale = JsonSerializer.SerializeToNode(NewSale("A13"), SqlServer.Json)!.AsObject();
         sale.Remove(field);
-        Assert.Equal(HttpStatusCode.BadRequest, (await _api.PostAsJsonAsync("sales", new[] { sale }, Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await (await sql.TillClientAsync("A13")).PostAsJsonAsync("sales", new[] { sale }, Cancel)).StatusCode);
     }
 
     [Fact]
@@ -226,10 +229,4 @@ public class ApiTests(SqlServer sql)
         Assert.Equal(SaleResult.Invalid,
             await SendAsync(sale with { Total = -8m, Lines = [sale.Lines[0] with { Quantity = -1 }] }));
     }
-
-    [Theory]
-    [InlineData("wrong")]
-    [InlineData("")]
-    public async Task A_till_without_the_right_key_is_turned_away(string key) =>
-        Assert.Equal(HttpStatusCode.Unauthorized, (await sql.Client(key).GetAsync("products", Cancel)).StatusCode);
 }

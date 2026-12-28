@@ -14,7 +14,7 @@ public class SalesDatabase(string connectionString)
     // Dapper sends times as the old datetime type, which can be 2 ms out.
     static SalesDatabase() => SqlMapper.AddTypeMap(typeof(DateTime), DbType.DateTime2);
 
-    /// <summary>For local use: creates the database and tables if they are missing.</summary>
+    /// <summary>For local use: creates the database if it is missing, then runs the scripts in db/changes it hasn't had yet.</summary>
     public async Task CreateAsync()
     {
         var database = new SqlConnectionStringBuilder(connectionString);
@@ -31,9 +31,23 @@ public class SalesDatabase(string connectionString)
                 end
                 """, new { name });
 
-        using var reader = new StreamReader(typeof(SalesDatabase).Assembly.GetManifestResourceStream("schema.sql")!);
         await using var db = new SqlConnection(connectionString);
-        await db.ExecuteAsync(await reader.ReadToEndAsync());
+        await db.ExecuteAsync("""
+            if object_id('dbo.changes') is null
+            create table dbo.changes
+            (
+                name   varchar(100) not null constraint pk_changes primary key,
+                ran_at datetime2(3) not null constraint df_changes_ran_at default sysutcdatetime()
+            );
+            """);
+        var assembly = typeof(SalesDatabase).Assembly;
+        var done = await db.QueryAsync<string>("select name from dbo.changes");
+        foreach (var change in assembly.GetManifestResourceNames().Where(n => char.IsDigit(n[0])).Except(done).Order())
+        {
+            using var reader = new StreamReader(assembly.GetManifestResourceStream(change)!);
+            await db.ExecuteAsync("set xact_abort on; begin transaction;\n" + await reader.ReadToEndAsync()
+                + "\ninsert into dbo.changes (name) values (@change); commit;", new { change }, commandTimeout: 300);
+        }
     }
 
     public async Task<IEnumerable<Product>> ProductsAsync()
@@ -213,12 +227,21 @@ public class SalesDatabase(string connectionString)
             """, new { store = Ansi(store), day = day.ToString("yyyy-MM-dd") });
     }
 
+    /// <summary>What could explain a till's difference. Empty if it wasn't counted or matches.</summary>
+    public async Task<List<CashClue>> ExplainAsync(string store, DateOnly day, TillTotals? totals)
+    {
+        if (totals?.Difference is not { } difference || difference == 0)
+            return [];
+        var clues = await CluesAsync(store, day, totals.Till, difference);
+        return clues.Concat(CountMistakes.Find(totals.Cash, totals.Counted!.Value)).ToList();
+    }
+
     /// <summary>
     /// Finds sales and refunds that would explain the difference on their own.
     /// Something entered as cash that wasn't cash makes the till short by its total.
     /// Something entered as card that was cash makes it over by its total. Refunds have negative totals, so they work the other way round.
     /// </summary>
-    public async Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference)
+    private async Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference)
     {
         await using var db = new SqlConnection(connectionString);
         var rows = await db.QueryAsync<ClueSale>("""
