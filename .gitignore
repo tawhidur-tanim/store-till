@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+.env
+
+# Local databases and test output
+/data/
+/work/
