@@ -12,7 +12,9 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
     [ObservableProperty] private string _status = "Connecting";
     [ObservableProperty] private bool _keyRefused;
     private Task _running = Task.CompletedTask;
-    private DateTimeOffset _busyUntil, _checkInDue, _warningDue;
+    // Timestamps, because waits timed by the date would stretch when someone corrects a fast clock.
+    private long? _busyFrom, _checkedInAt, _warnedAt;
+    private TimeSpan _busyFor;
 
     public bool AllSent => sales.Count("Waiting") == 0;
 
@@ -46,7 +48,7 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
 
     private async Task TrySendAsync()
     {
-        if (clock.GetUtcNow() < _busyUntil)
+        if (!Passed(_busyFor, _busyFrom))
         {
             Show("Head office busy");
             return;
@@ -55,19 +57,23 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
         var random = TimeSpan.FromSeconds(Random.Shared.NextDouble() * 5);
         try
         {
+            var checkInDue = Passed(CheckInEvery, _checkedInAt);
             // Sent first as well, so support sees how much is waiting even when uploads fail.
-            if (!AllSent && clock.GetUtcNow() >= _checkInDue && clock.GetUtcNow() >= _warningDue)
+            if (!AllSent && checkInDue && Passed(CheckInEvery, _warnedAt))
             {
-                _warningDue = clock.GetUtcNow() + CheckInEvery;
+                _warnedAt = clock.GetTimestamp();
                 await TrySendStatusAsync();
             }
+            // With nothing to send, this is how the till finds out the network has gone.
+            if (AllSent && !checkInDue)
+                await headOffice.PingAsync();
             await headOffice.UploadAsync();
-            if (clock.GetUtcNow() >= _checkInDue)
+            if (checkInDue)
             {
                 await headOffice.RefreshProductsAsync();
                 await headOffice.RefreshStaffAsync();
                 await headOffice.SendStatusAsync();
-                _checkInDue = clock.GetUtcNow() + CheckInEvery;
+                _checkedInAt = clock.GetTimestamp();
             }
             Wait = TimeSpan.FromSeconds(10);
             KeyRefused = false;
@@ -76,7 +82,7 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
         catch (HeadOfficeBusyException e)
         {
             Wait = e.Wait + random;
-            _busyUntil = clock.GetUtcNow() + Wait;
+            (_busyFrom, _busyFor) = (clock.GetTimestamp(), Wait);
             Show("Head office busy");
         }
         catch (Exception e) when (HeadOffice.IsNetworkProblem(e))
@@ -91,6 +97,8 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
             });
         }
     }
+
+    private bool Passed(TimeSpan time, long? since) => since is not { } from || clock.GetElapsedTime(from) >= time;
 
     private async Task TrySendStatusAsync()
     {

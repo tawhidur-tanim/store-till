@@ -45,9 +45,22 @@ public class HeadOffice(HttpClient http, LocalSales sales)
         response.EnsureSuccessStatusCode();
     }
 
-    // A wifi login page answers with HTML, which can't be read as JSON.
+    /// <summary>Only asks whether head office is there.</summary>
+    public async Task PingAsync()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "health");
+        // Stops the key being added. With it, head office would look the till up in the database every time.
+        request.Headers.Authorization = new AuthenticationHeaderValue("None");
+        using var response = await http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        // A wifi login page can answer 200 as well, with its own page.
+        if (await response.Content.ReadAsStringAsync() != "OK")
+            throw new HttpRequestException("That was not head office.");
+    }
+
+    // A wifi login page answers with HTML, which can't be read as JSON, sometimes in a charset .NET doesn't know.
     public static bool IsNetworkProblem(Exception e) =>
-        e is HttpRequestException or TaskCanceledException or IOException or JsonException;
+        e is HttpRequestException or TaskCanceledException or IOException or JsonException or InvalidOperationException;
 
     /// <summary>
     /// Sends waiting sales, oldest first. If head office can't be reached it throws and the rest stay waiting.

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Dapper;
 using Microsoft.Data.SqlClient;
@@ -196,6 +197,90 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await till.Refunds.RefundCommand.ExecuteAsync(PaymentMethod.Cash);
         Assert.Equal("The clock is wrong. Set the date and time before refunding.", till.Refunds.Message);
         Assert.Equal(1, sales.Last()!.Receipt);
+    }
+
+    [Fact]
+    public async Task Correcting_a_fast_clock_does_not_stop_check_ins()
+    {
+        var clock = new Clock();
+        var right = clock.Now;
+        clock.Now = right.AddDays(30);
+        var (till, sales) = await OpenAsync("T30", clock);
+        sales.ReplaceProducts([]);
+        await till.Sync.RunAsync();
+
+        clock.Now = right;
+        clock.Pass(TimeSpan.FromMinutes(6));
+        sales.ReplaceProducts([]);
+        await till.Sync.RunAsync();
+
+        Assert.NotNull(sales.Find(TShirt));
+    }
+
+    [Fact]
+    public async Task Correcting_a_fast_clock_does_not_stop_uploads_after_a_busy_reply()
+    {
+        var clock = new Clock();
+        var (till, _) = await OpenAsync("T31", clock);
+        await till.Sync.RunAsync();
+        var right = clock.Now;
+        clock.Now = right.AddDays(30);
+        _network = NetworkState.Busy;
+        await SellAsync(till);
+
+        clock.Now = right;
+        _network = NetworkState.Up;
+        await till.Sync.RunAsync();
+        Assert.Equal("Head office busy, 1 waiting to upload", till.Sync.Status);
+
+        clock.Pass(TimeSpan.FromMinutes(1));
+        await till.Sync.RunAsync();
+        Assert.Equal("Online", till.Sync.Status);
+    }
+
+    [Theory]
+    [InlineData(NetworkState.Down)]
+    [InlineData(NetworkState.LoginPage)]
+    [InlineData(NetworkState.OddLoginPage)]
+    public async Task The_till_notices_the_network_has_gone_with_nothing_to_send(NetworkState answer)
+    {
+        var (till, _) = await OpenAsync($"N{(int)answer}");
+        await till.Sync.RunAsync();
+
+        _network = answer;
+        await till.Sync.RunAsync();
+        Assert.Equal("Offline", till.Sync.Status);
+
+        _network = NetworkState.Up;
+        await till.Sync.RunAsync();
+        Assert.Equal("Online", till.Sync.Status);
+    }
+
+    [Fact]
+    public async Task Asking_if_head_office_is_there_does_not_send_the_key()
+    {
+        var sent = new List<HttpRequestMessage>();
+        var sales = new LocalSales(_file);
+        var headOffice = new HeadOffice(sql.Client(new Record(sent)), sales);
+        headOffice.Use(await sql.KeyAsync("T34", 1));
+        var sync = new Sync(sales, headOffice, TimeProvider.System);
+        await sync.RunAsync();
+        sent.Clear();
+
+        await sync.RunAsync();
+
+        var request = Assert.Single(sent);
+        Assert.Equal("/health", request.RequestUri!.AbsolutePath);
+        Assert.NotEqual("Till", request.Headers.Authorization?.Scheme);
+    }
+
+    private sealed class Record(List<HttpRequestMessage> sent) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            sent.Add(request);
+            return base.SendAsync(request, cancel);
+        }
     }
 
     [Fact]
@@ -558,10 +643,20 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal(3, new LocalSales(_file).Save(Sale()).Receipt);
     }
 
+    // Now can be set wrong. The timestamp only moves when time passes, as on a real till.
     private sealed class Clock : TimeProvider
     {
+        private long _timestamp;
         public DateTimeOffset Now = DateTimeOffset.UtcNow;
         public override DateTimeOffset GetUtcNow() => Now;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _timestamp;
+
+        public void Pass(TimeSpan time)
+        {
+            Now += time;
+            _timestamp += time.Ticks;
+        }
     }
 
     [Fact]
@@ -632,7 +727,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
             Directory.Delete(Receipts, true);
     }
 
-    public enum NetworkState { Up, Down, LosesReplies, LoginPage, Busy, Slow, Proxy, Broken, Unreadable, NoProducts, SalesFail }
+    public enum NetworkState { Up, Down, LosesReplies, LoginPage, Busy, Slow, Proxy, Broken, Unreadable, NoProducts, SalesFail, OddLoginPage }
 
     private sealed class Network(Func<NetworkState> state) : DelegatingHandler
     {
@@ -642,6 +737,12 @@ public sealed class TillTests(SqlServer sql) : IDisposable
                 throw new HttpRequestException("No network.");
             if (state() == NetworkState.LoginPage)
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>Log in to the wifi</html>", null, "application/json") };
+            if (state() == NetworkState.OddLoginPage)
+            {
+                var page = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>Log in to the wifi</html>") };
+                page.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("text/html; charset=utf8");
+                return page;
+            }
             if (state() == NetworkState.Busy)
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             if (state() == NetworkState.Proxy)
