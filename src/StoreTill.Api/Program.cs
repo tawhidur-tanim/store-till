@@ -151,7 +151,16 @@ app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db, ClaimsPrincipal
     // The body has been read by now.
     using var place = await saving.AcquireAsync(1, context.HttpContext.RequestAborted);
     if (place.IsAcquired)
-        return await next(context);
+    {
+        try
+        {
+            return await next(context);
+        }
+        catch (StoreBusyException)
+        {
+            // Answered below, the same as when there is no place.
+        }
+    }
     TryLater(context.HttpContext);
     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 });

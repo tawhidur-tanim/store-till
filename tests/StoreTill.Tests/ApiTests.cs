@@ -194,6 +194,28 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task A_refund_for_a_busy_store_is_told_to_try_again()
+    {
+        var sale = NewSale("A23");
+        await SendAsync(sale);
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day };
+        using var api = await sql.TillClientAsync("A23");
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.OpenAsync(Cancel);
+        await using (var hold = await db.BeginTransactionAsync(Cancel))
+        {
+            await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-A23', @LockMode = 'Exclusive'", transaction: hold);
+
+            var reply = await api.PostAsJsonAsync("sales", new[] { refund }, Cancel);
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, reply.StatusCode);
+            Assert.Equal(TimeSpan.FromSeconds(2), reply.Headers.RetryAfter!.Delta);
+        }
+
+        Assert.Equal(SaleResult.Stored, await SendAsync(refund));
+    }
+
+    [Fact]
     public async Task A_refund_from_another_store_is_kept_as_an_exception_and_shown_as_a_clue()
     {
         var sale = NewSale("A15");

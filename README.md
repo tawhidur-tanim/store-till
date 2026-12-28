@@ -38,7 +38,7 @@ In the second test, 1 reply in 20 was lost on purpose and 250 tills were restart
 
 ## Two problems it found
 
-**Refunds blocked each other.** Two refunds arriving together each waited for the other, and SQL Server had to stop one. Now a refund locks its original sale first, and readers no longer wait for writers.
+**Refunds blocked each other.** Two refunds arriving together each waited for the other, and SQL Server had to stop one. Now the refunds of one store are saved one at a time, and readers no longer wait for writers.
 
 **Loading slowed down as the table grew.** Sale ids are random, so each new one landed in a different part of the index. The load now drops that index first and builds it at the end.
 

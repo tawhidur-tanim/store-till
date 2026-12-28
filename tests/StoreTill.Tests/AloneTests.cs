@@ -1,4 +1,8 @@
 using System.Net;
+using Dapper;
+using Microsoft.Data.SqlClient;
+using StoreTill.Api;
+using StoreTill.Core;
 
 namespace StoreTill.Tests;
 
@@ -34,5 +38,30 @@ public class AloneTests(SqlServer sql)
             slow.ForEach(b => b.Finish.SetResult());
             await Task.WhenAll(held);
         }
+    }
+
+    [Fact]
+    public async Task A_refund_being_kept_as_an_exception_while_its_sale_arrives_counts_once()
+    {
+        var sale = new Sale(Guid.NewGuid(), "W3", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow);
+        var database = new SalesDatabase(sql.ConnectionString);
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.OpenAsync(Cancel);
+        // Stops the first copy after it has found no sale, before its exception is written.
+        await using var hold = await db.BeginTransactionAsync(Cancel);
+        await db.ExecuteAsync("select count(*) from dbo.refund_exceptions with (tablockx, holdlock)", transaction: hold);
+
+        var first = database.SaveRefundAsync(refund);
+        await Task.Delay(1000, Cancel);
+        await database.SaveSalesAsync([sale]);
+        var second = database.SaveRefundAsync(refund);
+        await Task.Delay(1000, Cancel);
+        await hold.CommitAsync(Cancel);
+        await Task.WhenAll(first, second);
+
+        Assert.Equal(1, await db.ExecuteScalarAsync<int>("""
+            select (select count(*) from dbo.sales where id = @Id) + (select count(*) from dbo.refund_exceptions where id = @Id)
+            """, new { refund.Id }));
     }
 }

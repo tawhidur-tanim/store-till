@@ -6,6 +6,9 @@ using StoreTill.Core;
 
 namespace StoreTill.Api;
 
+/// <summary>Something else held the store's lock for too long. The till is told to try again.</summary>
+public class StoreBusyException : Exception;
+
 public class SalesDatabase(string connectionString)
 {
     private const int DuplicateKey = 2627;
@@ -112,16 +115,41 @@ public class SalesDatabase(string connectionString)
         }
     }
 
-    /// <summary>Refunds are saved one at a time, because each has to be checked against its sale.</summary>
+    /// <summary>Refunds are saved one at a time for each store, because each has to be checked against the ones before it.</summary>
     public async Task<SaleReply> SaveRefundAsync(Sale refund)
     {
         await using var db = new SqlConnection(connectionString);
-        if (await IsSameRefundAsync(db, "dbo.refund_exceptions", refund) == false)
+        await db.OpenAsync();
+        await using var transaction = (SqlTransaction)await db.BeginTransactionAsync();
+        await LockStoreAsync(db, refund.Store, transaction);
+        var reply = await SaveOrKeepRefundAsync(db, refund, transaction);
+        await transaction.CommitAsync();
+        return reply;
+    }
+
+    /// <summary>Held until the transaction ends.</summary>
+    private static async Task LockStoreAsync(SqlConnection db, string store, SqlTransaction transaction)
+    {
+        var result = await db.ExecuteScalarAsync<int>("""
+            declare @result int;
+            exec @result = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockTimeout = 5000;
+            select @result;
+            """, new { resource = $"store-{store}" }, transaction);
+        if (result < 0)
+            throw new StoreBusyException();
+    }
+
+    private static async Task<SaleReply> SaveOrKeepRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
+    {
+        if (await IsSameRefundAsync(db, "dbo.refund_exceptions", refund, transaction) == false)
             return new SaleReply(refund.Id, SaleResult.DifferentSale, UsedId);
 
-        var problem = await TrySaveRefundAsync(refund);
+        // So that a refund which can't be accepted can be taken out again.
+        await transaction.SaveAsync("refund");
+        var problem = await TrySaveRefundAsync(db, refund, transaction);
         if (problem is null)
             return new SaleReply(refund.Id, SaleResult.Stored);
+        await transaction.RollbackAsync("refund");
         if (problem == Repeat)
             return new SaleReply(refund.Id, SaleResult.AlreadyStored);
         if (problem == UsedId)
@@ -130,9 +158,9 @@ public class SalesDatabase(string connectionString)
         await db.ExecuteAsync("""
             insert into dbo.refund_exceptions (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, reason)
             select @Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @problem
-            where not exists (select 1 from dbo.refund_exceptions with (updlock, serializable) where id = @Id)
+            where not exists (select 1 from dbo.refund_exceptions where id = @Id)
               and not exists (select 1 from dbo.sales where id = @Id)
-            """, Row(refund, problem));
+            """, Row(refund, problem), transaction);
         return new SaleReply(refund.Id, SaleResult.KeptAsException, problem);
     }
 
@@ -140,15 +168,10 @@ public class SalesDatabase(string connectionString)
     private const string UsedId = "A different sale already has this id.";
 
     /// <summary>Returns why the refund can't be saved, or null if it was.</summary>
-    private async Task<string?> TrySaveRefundAsync(Sale refund)
+    private static async Task<string?> TrySaveRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
     {
-        await using var db = new SqlConnection(connectionString);
-        await db.OpenAsync();
-        await using var transaction = await db.BeginTransactionAsync();
-
-        // The lock makes two refunds of the same sale wait for each other.
         if (await db.ExecuteScalarAsync<int>("""
-                select count(*) from dbo.sales with (updlock)
+                select count(*) from dbo.sales
                 where id = @RefundOf and store = @Store and refund_of is null
                 """, Row(refund), transaction) == 0)
             return "Its sale is not here.";
@@ -162,8 +185,7 @@ public class SalesDatabase(string connectionString)
         }
         catch (SqlException e) when (e.Number == DuplicateKey)
         {
-            await transaction.RollbackAsync();
-            return await IsSameRefundAsync(db, "dbo.sales", refund) == true ? Repeat : UsedId;
+            return await IsSameRefundAsync(db, "dbo.sales", refund, transaction) == true ? Repeat : UsedId;
         }
 
         await db.ExecuteAsync("""
@@ -180,7 +202,6 @@ public class SalesDatabase(string connectionString)
 
         // It may have been kept as an exception before its sale arrived. Left there, it would count twice.
         await db.ExecuteAsync("delete from dbo.refund_exceptions where id = @Id", Row(refund), transaction);
-        await transaction.CommitAsync();
         return null;
     }
 
@@ -301,13 +322,13 @@ public class SalesDatabase(string connectionString)
     }
 
     /// <summary>Compares the refund with the row that has its id. Null means there is no such row.</summary>
-    private static Task<bool?> IsSameRefundAsync(SqlConnection db, string table, Sale refund) =>
+    private static Task<bool?> IsSameRefundAsync(SqlConnection db, string table, Sale refund, SqlTransaction transaction) =>
         db.ExecuteScalarAsync<bool?>($"""
             select cast(case when store = @Store and till = @Till and trading_day = cast(@TradingDay as date)
                                   and payment = @Payment and total = @Total and refund_of = @RefundOf then 1 else 0 end as bit)
             from {table}
             where id = @Id
-            """, Row(refund));
+            """, Row(refund), transaction);
 
     private static DataTable SaleRows(IEnumerable<Sale> sales)
     {
