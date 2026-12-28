@@ -1,0 +1,235 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Dapper;
+using Microsoft.Data.SqlClient;
+using StoreTill.Core;
+
+namespace StoreTill.Tests;
+
+public class ApiTests(SqlServer sql)
+{
+    private static readonly DateOnly Day = new(2026, 12, 24);
+    private readonly HttpClient _api = sql.Client();
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private static Sale NewSale(string store, PaymentMethod payment = PaymentMethod.Cash, decimal price = 8m, int till = 1) =>
+        new(Guid.NewGuid(), store, till, Day, DateTimeOffset.UtcNow, payment, price, [new SaleLine("5000000000017", "White T-shirt", 1, price)]);
+
+    private async Task<List<SaleReply>> SendAllAsync(params Sale[] sales)
+    {
+        var response = await _api.PostAsJsonAsync("sales", sales, Cancel);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<List<SaleReply>>(SqlServer.Json, Cancel))!;
+    }
+
+    private async Task<SaleResult> SendAsync(Sale sale) => Assert.Single(await SendAllAsync(sale)).Result;
+
+    private async Task<TillTotals> TotalsAsync(string store) =>
+        Assert.Single((await _api.GetFromJsonAsync<List<TillTotals>>($"banking/{store}/2026-12-24", Cancel))!);
+
+    [Fact]
+    public async Task The_same_sale_sent_twice_is_stored_once()
+    {
+        var sale = NewSale("A1");
+
+        Assert.Equal(SaleResult.Stored, await SendAsync(sale));
+        Assert.Equal(SaleResult.AlreadyStored, await SendAsync(sale));
+
+        Assert.Equal(new TillTotals(1, 1, 8m, 0m, null, null), await TotalsAsync("A1"));
+    }
+
+    [Fact]
+    public async Task Twenty_copies_arriving_together_are_stored_once()
+    {
+        var sale = NewSale("A2");
+
+        var replies = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => SendAsync(sale)));
+
+        Assert.Single(replies, SaleResult.Stored);
+        Assert.Equal(19, replies.Count(r => r == SaleResult.AlreadyStored));
+        await using var db = new SqlConnection(sql.ConnectionString);
+        Assert.Equal(1, await db.ExecuteScalarAsync<int>("select count(*) from dbo.sale_lines where sale_id = @Id", new { sale.Id }));
+    }
+
+    [Fact]
+    public async Task One_bad_sale_does_not_hold_up_the_rest_of_the_batch()
+    {
+        var good = NewSale("A11");
+        var bad = NewSale("A11") with { Total = 7m };
+        var refund = good.Refund(good.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day };
+
+        var replies = (await SendAllAsync(refund, bad, good)).ToDictionary(r => r.Id, r => r.Result);
+
+        Assert.Equal((SaleResult.Stored, SaleResult.Invalid, SaleResult.Stored), (replies[good.Id], replies[bad.Id], replies[refund.Id]));
+        Assert.Equal(new TillTotals(1, 1, 0m, 0m, null, null), await TotalsAsync("A11"));
+    }
+
+    [Fact]
+    public async Task Batches_that_overlap_and_arrive_together_store_each_sale_once()
+    {
+        var sales = Enumerable.Range(0, 300).Select(_ => NewSale("A12")).ToArray();
+
+        var replies = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => SendAllAsync(sales[(i * 10)..(i * 10 + 200)])));
+
+        Assert.All(replies.SelectMany(r => r), r => Assert.True(r.IsKept));
+        Assert.Equal(290, replies.SelectMany(r => r).Count(r => r.Result == SaleResult.Stored));
+        Assert.Equal(290 * 8m, (await TotalsAsync("A12")).Cash);
+    }
+
+    [Fact]
+    public async Task A_different_sale_with_a_used_id_is_refused()
+    {
+        var sale = NewSale("A3");
+        await SendAsync(sale);
+
+        Assert.Equal(SaleResult.DifferentSale, await SendAsync(NewSale("A3", price: 9m) with { Id = sale.Id }));
+        Assert.Equal(8m, (await TotalsAsync("A3")).Cash);
+    }
+
+    [Fact]
+    public async Task A_total_that_does_not_match_its_items_is_refused() =>
+        Assert.Equal(SaleResult.Invalid, await SendAsync(NewSale("A4") with { Total = 7m }));
+
+    [Fact]
+    public async Task Banking_compares_the_count_with_cash_sales_only()
+    {
+        await SendAsync(NewSale("A5"));
+        await SendAsync(NewSale("A5", price: 14.50m));
+        await SendAsync(NewSale("A5", PaymentMethod.Card, 28m));
+
+        await _api.PutAsJsonAsync("banking/A5/2026-12-24/1", new CashCount(20m, "Sam"), Cancel);
+        await _api.PutAsJsonAsync("banking/A5/2026-12-24/1", new CashCount(22m, "Sam"), Cancel);
+
+        var totals = await TotalsAsync("A5");
+        Assert.Equal(new TillTotals(1, 3, 22.50m, 28m, 22m, "Sam"), totals);
+        Assert.Equal(-0.50m, totals.Difference);
+    }
+
+    [Fact]
+    public async Task A_till_that_sold_nothing_can_still_be_counted()
+    {
+        await _api.PutAsJsonAsync("banking/A6/2026-12-24/3", new CashCount(5m, "Sam"), Cancel);
+
+        Assert.Equal(new TillTotals(3, 0, 0m, 0m, 5m, "Sam"), await TotalsAsync("A6"));
+    }
+
+    [Fact]
+    public async Task A_refund_comes_off_the_totals_and_can_be_sent_twice()
+    {
+        var sale = NewSale("A7");
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day };
+        await SendAsync(sale);
+
+        Assert.Equal(SaleResult.Stored, await SendAsync(refund));
+        Assert.Equal(SaleResult.AlreadyStored, await SendAsync(refund));
+
+        Assert.Equal(new TillTotals(1, 1, 0m, 0m, null, null), await TotalsAsync("A7"));
+    }
+
+    [Fact]
+    public async Task Ten_refunds_of_one_item_arriving_together_are_accepted_once_and_all_count_in_the_cash()
+    {
+        var sale = NewSale("A8");
+        await SendAsync(sale);
+
+        var replies = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ =>
+            SendAsync(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day })));
+
+        Assert.Single(replies, SaleResult.Stored);
+        Assert.Equal(9, replies.Count(r => r == SaleResult.KeptAsException));
+        Assert.Equal(-72m, (await TotalsAsync("A8")).Cash);
+    }
+
+    [Fact]
+    public async Task Refunds_from_many_stores_at_once_do_not_block_each_other()
+    {
+        var sales = Enumerable.Range(1, 40).Select(i => NewSale($"M{i}")).ToList();
+        await Task.WhenAll(sales.Select(SendAsync));
+
+        // Two copies of each refund, so half are resends.
+        var refunds = sales.Select(s => s.Refund(s.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow)).ToList();
+        var replies = await Task.WhenAll(refunds.Concat(refunds).Select(SendAsync));
+
+        Assert.Equal(40, replies.Count(r => r == SaleResult.Stored));
+        Assert.Equal(40, replies.Count(r => r == SaleResult.AlreadyStored));
+    }
+
+    [Fact]
+    public async Task A_refund_that_arrives_before_its_sale_counts_once()
+    {
+        var sale = NewSale("A9");
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day };
+
+        Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
+        Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
+        Assert.Equal(SaleResult.DifferentSale, await SendAsync(refund with { Till = 2 }));
+
+        await SendAsync(sale);
+        Assert.Equal(SaleResult.Stored, await SendAsync(refund));
+        Assert.Equal(SaleResult.AlreadyStored, await SendAsync(refund));
+        Assert.Equal(0m, (await TotalsAsync("A9")).Cash);
+    }
+
+    [Fact]
+    public async Task A_refund_from_another_store_is_kept_as_an_exception_and_shown_as_a_clue()
+    {
+        var sale = NewSale("A15");
+        await SendAsync(sale);
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { Store = "B15", TradingDay = Day };
+        Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
+
+        // It went back to a card, so no cash left the till.
+        await _api.PutAsJsonAsync("banking/B15/2026-12-24/1", new CashCount(0m, "Sam"), Cancel);
+        var clue = Assert.Single((await _api.GetFromJsonAsync<List<CashClue>>("banking/B15/2026-12-24/1/clues", SqlServer.Json, Cancel))!);
+        Assert.Equal((ClueKind.CashShouldBeCard, -8m), (clue.Kind, clue.Amount));
+    }
+
+    [Fact]
+    public async Task A_refund_keeps_its_time_to_the_millisecond()
+    {
+        var sale = NewSale("A17");
+        await SendAsync(sale);
+        var at = new DateTimeOffset(2026, 12, 24, 12, 0, 0, 518, TimeSpan.Zero);
+        await SendAsync(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, at));
+
+        await using var db = new SqlConnection(sql.ConnectionString);
+        Assert.Equal(at.UtcDateTime, await db.ExecuteScalarAsync<DateTime>("select sold_at from dbo.sales where refund_of = @Id", new { sale.Id }));
+    }
+
+    [Fact]
+    public async Task A_very_old_day_is_just_empty() =>
+        Assert.Empty((await _api.GetFromJsonAsync<List<TillTotals>>("banking/A16/1700-01-01", Cancel))!);
+
+    [Theory]
+    [InlineData("payment")]
+    [InlineData("till")]
+    [InlineData("soldAt")]
+    public async Task A_sale_with_a_field_missing_is_refused(string field)
+    {
+        var sale = JsonSerializer.SerializeToNode(NewSale("A13"), SqlServer.Json)!.AsObject();
+        sale.Remove(field);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _api.PostAsJsonAsync("sales", new[] { sale }, Cancel)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_date_far_in_the_past_is_refused()
+    {
+        Assert.Equal(SaleResult.Invalid, await SendAsync(NewSale("A14") with { TradingDay = new DateOnly(1700, 1, 1) }));
+        Assert.Equal(SaleResult.Invalid, await SendAsync(NewSale("A14") with { SoldAt = default }));
+    }
+
+    [Fact]
+    public async Task Negative_quantities_are_only_for_refunds()
+    {
+        var sale = NewSale("A10");
+        Assert.Equal(SaleResult.Invalid,
+            await SendAsync(sale with { Total = -8m, Lines = [sale.Lines[0] with { Quantity = -1 }] }));
+    }
+
+    [Theory]
+    [InlineData("wrong")]
+    [InlineData("")]
+    public async Task A_till_without_the_right_key_is_turned_away(string key) =>
+        Assert.Equal(HttpStatusCode.Unauthorized, (await sql.Client(key).GetAsync("products", Cancel)).StatusCode);
+}

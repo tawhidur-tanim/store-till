@@ -1,0 +1,350 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.Data.Sqlite;
+using StoreTill.Client;
+using StoreTill.Core;
+
+namespace StoreTill.Tests;
+
+/// <summary>The whole path: the till's view model, its SQLite file, the API and SQL Server.</summary>
+public sealed class TillTests(SqlServer sql) : IDisposable
+{
+    private const string TShirt = "5000000000017";
+    private readonly string _file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.db");
+    private NetworkState _network = NetworkState.Up;
+
+    private (TillViewModel Till, LocalSales Sales) Open(string store, string key = SqlServer.Key)
+    {
+        var sales = new LocalSales(_file);
+        return (new TillViewModel(store, 1, sales, new HeadOffice(sql.Client(key, handlers: new Network(() => _network)), sales), TimeProvider.System), sales);
+    }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    private static async Task SellAsync(TillViewModel till, PaymentMethod payment = PaymentMethod.Cash)
+    {
+        till.Barcode = TShirt;
+        till.ScanCommand.Execute(null);
+        await till.PayCommand.ExecuteAsync(payment);
+    }
+
+    private async Task<TillTotals> HeadOfficeTotalsAsync(string store) =>
+        Assert.Single((await sql.Client().GetFromJsonAsync<List<TillTotals>>(
+            $"banking/{store}/{DateTime.Now:yyyy-MM-dd}", TestContext.Current.CancellationToken))!);
+
+    [Fact]
+    public async Task Sales_made_offline_go_up_when_the_network_is_back_even_after_a_restart()
+    {
+        var (till, _) = Open("T1");
+        await till.Sync.RunAsync();
+
+        _network = NetworkState.Down;
+        await SellAsync(till);
+        await SellAsync(till);
+        Assert.Equal("Offline, 2 waiting to upload", till.Sync.Status);
+
+        // A new view model on the same file is what a restart looks like.
+        (till, _) = Open("T1");
+        await SellAsync(till);
+        Assert.Equal("Offline, 3 waiting to upload", till.Sync.Status);
+
+        _network = NetworkState.Up;
+        await till.Sync.RunAsync();
+        Assert.Equal("Online", till.Sync.Status);
+        Assert.Equal(3, (await HeadOfficeTotalsAsync("T1")).Sales);
+    }
+
+    [Fact]
+    public async Task A_sale_whose_reply_was_lost_is_counted_once()
+    {
+        var (till, _) = Open("T2");
+        await till.Sync.RunAsync();
+
+        _network = NetworkState.LosesReplies;
+        await SellAsync(till);
+        Assert.Equal("Offline, 1 waiting to upload", till.Sync.Status);
+        Assert.Equal(1, (await HeadOfficeTotalsAsync("T2")).Sales);
+
+        _network = NetworkState.Up;
+        await till.Sync.RunAsync();
+        Assert.Equal("Online", till.Sync.Status);
+        Assert.Equal(1, (await HeadOfficeTotalsAsync("T2")).Sales);
+    }
+
+    [Fact]
+    public async Task A_refused_sale_does_not_hold_up_the_next_one()
+    {
+        var (till, sales) = Open("T3");
+        await till.Sync.RunAsync();
+        sales.Save(new Sale(Guid.NewGuid(), "T3", 1, DateOnly.FromDateTime(DateTime.Now), DateTimeOffset.UtcNow,
+            PaymentMethod.Cash, 1m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]));
+
+        await SellAsync(till);
+
+        Assert.Equal("Online, 1 refused by head office", till.Sync.Status);
+        till.Cash.CountedCash = "8";
+        till.Cash.CountedBy = "Sam";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        Assert.Equal("The cash matches the sales. Head office refused some sales, so this may be wrong.", till.Cash.Message);
+        Assert.Equal(1, (await HeadOfficeTotalsAsync("T3")).Sales);
+    }
+
+    [Fact]
+    public async Task Cash_is_not_checked_until_every_sale_is_uploaded()
+    {
+        var (till, _) = Open("T4");
+        await till.Sync.RunAsync();
+        _network = NetworkState.Down;
+        await SellAsync(till);
+
+        till.Cash.CountedCash = "£7.50";
+        till.Cash.CountedBy = "Sam";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        Assert.StartsWith("Some sales have not reached head office", till.Cash.Message);
+
+        _network = NetworkState.Up;
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        Assert.StartsWith("The till is £0.50 short.", till.Cash.Message);
+    }
+
+    [Fact]
+    public async Task An_unknown_barcode_adds_nothing_and_an_empty_basket_cannot_be_paid()
+    {
+        var (till, _) = Open("T5");
+        await till.Sync.RunAsync();
+
+        till.Barcode = "999";
+        till.ScanCommand.Execute(null);
+
+        Assert.Equal("999 is not in the product list.", till.Message);
+        Assert.Empty(till.Lines);
+        Assert.False(till.PayCommand.CanExecute(PaymentMethod.Cash));
+    }
+
+    [Fact]
+    public async Task An_item_can_be_refunded_offline_but_only_as_often_as_it_was_sold()
+    {
+        var (till, _) = Open("T6");
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        _network = NetworkState.Down;
+
+        till.Refunds.LoadCommand.Execute(null);
+        till.Refunds.SelectedSale = Assert.Single(till.Refunds.Sales);
+        till.Refunds.SelectedItem = Assert.Single(till.Refunds.SelectedSale.Left);
+        await till.Refunds.RefundCommand.ExecuteAsync(PaymentMethod.Cash);
+
+        Assert.Equal("Refunded White T-shirt, £8.00 by cash.", till.Refunds.Message);
+        Assert.Empty(till.Refunds.Sales);
+        Assert.False(till.Refunds.RefundCommand.CanExecute(PaymentMethod.Cash));
+
+        _network = NetworkState.Up;
+        await till.Sync.RunAsync();
+        Assert.Equal("Online", till.Sync.Status);
+        Assert.Equal(0m, (await HeadOfficeTotalsAsync("T6")).Cash);
+    }
+
+    [Fact]
+    public async Task A_short_till_points_to_the_card_sale_entered_as_cash()
+    {
+        var (till, _) = Open("T7");
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+
+        till.Cash.CountedCash = "0";
+        till.Cash.CountedBy = "Sam";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+
+        Assert.Equal("The till is £8.00 short. Any one of these would explain it.", till.Cash.Message);
+        var clue = Assert.Single(till.Cash.Clues);
+        Assert.Equal("1 x White T-shirt", clue.Items);
+        Assert.StartsWith("Entered as cash.", clue.Explanation);
+
+        till.Cash.CountedCash = "8";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        Assert.Equal("The cash matches the sales.", till.Cash.Message);
+        Assert.Empty(till.Cash.Clues);
+    }
+
+    [Theory]
+    [InlineData(NetworkState.LoginPage, "Offline")]
+    [InlineData(NetworkState.Busy, "Head office busy")]
+    public async Task The_till_keeps_selling_whatever_the_network_answers(NetworkState answer, string status)
+    {
+        var (till, _) = Open(answer == NetworkState.Busy ? "T8" : "T9");
+        await till.Sync.RunAsync();
+        _network = answer;
+        await SellAsync(till);
+        await SellAsync(till);
+
+        Assert.Equal($"{status}, 2 waiting to upload", till.Sync.Status);
+    }
+
+    [Fact]
+    public async Task The_next_customer_can_pay_while_the_last_sale_is_uploading()
+    {
+        var (till, sales) = Open("T10");
+        await till.Sync.RunAsync();
+        _network = NetworkState.Slow;
+
+        var first = SellAsync(till);
+        till.Barcode = TShirt;
+        till.ScanCommand.Execute(null);
+
+        Assert.False(first.IsCompleted);
+        Assert.True(till.PayCommand.CanExecute(PaymentMethod.Cash));
+        await first;
+    }
+
+    [Fact]
+    public async Task A_refund_head_office_cannot_accept_is_not_offered_again()
+    {
+        var (till, sales) = Open("T11");
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        var sale = Assert.Single(sales.Recent(Today));
+        // Someone else has already refunded it at head office.
+        var other = await sql.Client().PostAsJsonAsync("sales", new[] { sale.Refund(sale.Lines[0], 2, PaymentMethod.Cash, DateTimeOffset.Now) },
+            TestContext.Current.CancellationToken);
+        Assert.Contains("Stored", await other.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        sales.Save(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.Now));
+        await till.Sync.RunAsync();
+        till.Refunds.LoadCommand.Execute(null);
+
+        Assert.Equal("Online", till.Sync.Status);
+        Assert.Empty(till.Refunds.Sales);
+        // Both refunds took cash out, and only one was allowed.
+        var totals = await sql.Client().GetFromJsonAsync<List<TillTotals>>($"banking/T11/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken);
+        Assert.Equal(-8m, totals!.Sum(t => t.Cash));
+    }
+
+    [Fact]
+    public async Task One_sale_head_office_cannot_read_does_not_hold_up_the_others()
+    {
+        var (till, sales) = Open("T12");
+        await till.Sync.RunAsync();
+        _network = NetworkState.Down;
+        await SellAsync(till);
+        sales.Save(new Sale(Guid.NewGuid(), "T12", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "unreadable", 1, 8m)]));
+        await SellAsync(till);
+
+        _network = NetworkState.Unreadable;
+        await till.Sync.RunAsync();
+
+        Assert.Equal("Online, 1 refused by head office", till.Sync.Status);
+        Assert.Equal(2, (await HeadOfficeTotalsAsync("T12")).Sales);
+    }
+
+    [Theory]
+    [InlineData(NetworkState.Proxy)]
+    [InlineData(NetworkState.Broken)]
+    public async Task An_error_that_is_not_about_the_sale_keeps_it_waiting(NetworkState answer)
+    {
+        var (till, _) = Open("T13");
+        await till.Sync.RunAsync();
+        _network = answer;
+        await SellAsync(till);
+        Assert.Equal("Head office has a problem, 1 waiting to upload", till.Sync.Status);
+    }
+
+    [Fact]
+    public async Task A_wrong_key_is_not_shown_as_offline()
+    {
+        var (till, _) = Open("T14", "wrong");
+        await till.Sync.RunAsync();
+        Assert.Equal("Head office does not accept this till's key", till.Sync.Status);
+    }
+
+    [Fact]
+    public async Task A_broken_disk_is_reported_and_the_basket_is_kept()
+    {
+        var (till, _) = Open("T15");
+        await till.Sync.RunAsync();
+        till.Barcode = TShirt;
+        till.ScanCommand.Execute(null);
+        using (var db = new SqliteConnection($"Data Source={_file}"))
+        {
+            db.Open();
+            using var command = db.CreateCommand();
+            command.CommandText = "drop table sales";
+            command.ExecuteNonQuery();
+        }
+
+        await till.PayCommand.ExecuteAsync(PaymentMethod.Cash);
+        await till.Sync.RunAsync();
+        till.Refunds.LoadCommand.Execute(null);
+
+        Assert.Equal("This till could not save the sale. Do not take payment.", till.Message);
+        Assert.Single(till.Lines);
+        Assert.Equal("This till can't use its disk. Call support.", till.Sync.Status);
+        Assert.Equal("This till can't read its sales. Call support.", till.Refunds.Message);
+    }
+
+    [Fact]
+    public async Task Cash_can_be_counted_for_the_day_before()
+    {
+        var (till, sales) = Open("T16");
+        await till.Sync.RunAsync();
+        var yesterday = Today.AddDays(-1);
+        sales.Save(new Sale(Guid.NewGuid(), "T16", 1, yesterday, DateTimeOffset.UtcNow.AddDays(-1), PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]));
+
+        till.Cash.Day = yesterday.ToDateTime(default);
+        till.Cash.CountedCash = "8";
+        till.Cash.CountedBy = "Sam";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        Assert.Equal("The cash matches the sales.", till.Cash.Message);
+
+        till.Cash.Day = null;
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        Assert.Equal("Choose the day.", till.Cash.Message);
+    }
+
+    [Fact]
+    public async Task An_empty_product_list_from_head_office_is_ignored()
+    {
+        var (till, sales) = Open("T17");
+        await till.Sync.RunAsync();
+        _network = NetworkState.NoProducts;
+
+        // A restarted till asks for the list again.
+        (till, sales) = Open("T17");
+        await till.Sync.RunAsync();
+
+        Assert.Equal("Online", till.Sync.Status);
+        Assert.NotNull(sales.Find(TShirt));
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        File.Delete(_file);
+    }
+
+    public enum NetworkState { Up, Down, LosesReplies, LoginPage, Busy, Slow, Proxy, Broken, Unreadable, NoProducts }
+
+    private sealed class Network(Func<NetworkState> state) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            if (state() == NetworkState.Down)
+                throw new HttpRequestException("No network.");
+            if (state() == NetworkState.LoginPage)
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>Log in to the wifi</html>", null, "application/json") };
+            if (state() == NetworkState.Busy)
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            if (state() == NetworkState.Proxy)
+                return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("Bad request") };
+            if (state() == NetworkState.Broken)
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            if (state() == NetworkState.Unreadable && request.Content is not null && (await request.Content.ReadAsStringAsync(cancel)).Contains("unreadable"))
+                return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{}", null, "application/problem+json") };
+            if (state() == NetworkState.NoProducts)
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]", null, "application/json") };
+            if (state() == NetworkState.Slow)
+                await Task.Delay(300, cancel);
+            var response = await base.SendAsync(request, cancel);
+            return state() == NetworkState.LosesReplies ? throw new HttpRequestException("The reply was lost.") : response;
+        }
+    }
+}
