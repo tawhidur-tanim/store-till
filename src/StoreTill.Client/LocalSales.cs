@@ -1,0 +1,126 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using StoreTill.Core;
+
+namespace StoreTill.Client;
+
+/// <summary>
+/// The till's own SQLite file. Every sale is saved here first and stays until head office confirms it,
+/// so closing the app or losing the network does not lose a sale.
+/// </summary>
+public class LocalSales
+{
+    private readonly string _connection;
+
+    public LocalSales(string path)
+    {
+        _connection = new SqliteConnectionStringBuilder { DataSource = path, DefaultTimeout = 5 }.ConnectionString;
+        Execute("""
+            create table if not exists products (barcode text primary key, json text not null);
+            create table if not exists sales (
+                number   integer primary key autoincrement,
+                id       text not null unique,
+                json     text not null,
+                state    text not null default 'Waiting',
+                problem  text null);
+            create index if not exists sales_state on sales (state, number);
+            """);
+    }
+
+    public void Save(Sale sale) => SaveAll([sale]);
+
+    public void SaveAll(IEnumerable<Sale> sales)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        foreach (var sale in sales)
+            Run(db, "insert into sales (id, json) values ($id, $json)", ("$id", sale.Id.ToString()), ("$json", JsonSerializer.Serialize(sale)));
+        transaction.Commit();
+    }
+
+    /// <summary>Oldest first.</summary>
+    public List<Sale> Waiting(int most) =>
+        Query("select json from sales where state = 'Waiting' order by number limit $most", ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
+
+    /// <summary>
+    /// Sales and refunds since that day, newest first. A refund is always newer than its sale, so none is cut off from it.
+    /// Refused refunds stay in, because the customer already has the money.
+    /// </summary>
+    public List<Sale> Recent(DateOnly since) =>
+        Query("""
+            select json from sales
+            where json_extract(json, '$.TradingDay') >= $since
+              and (state <> 'Refused' or json_extract(json, '$.RefundOf') is not null)
+            order by number desc
+            """, ("$since", since.ToString("yyyy-MM-dd"))).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
+
+    public void Mark(IEnumerable<SaleReply> replies)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        foreach (var reply in replies)
+            Run(db, "update sales set state = $state, problem = $problem where id = $id", ("$id", reply.Id.ToString()),
+                ("$state", reply.IsKept ? "Uploaded" : "Refused"), ("$problem", reply.Result is SaleResult.Stored or SaleResult.AlreadyStored ? DBNull.Value : reply.Problem ?? reply.Result.ToString()));
+        transaction.Commit();
+    }
+
+    public int Count(string state) =>
+        int.Parse(Query("select cast(count(*) as text) from sales where state = $state", ("$state", state))[0]);
+
+    public bool AnyRefused(DateOnly day) =>
+        Query("select id from sales where state = 'Refused' and json_extract(json, '$.TradingDay') = $day limit 1",
+            ("$day", day.ToString("yyyy-MM-dd"))).Count > 0;
+
+    public Product? Find(string barcode) =>
+        Query("select json from products where barcode = $barcode", ("$barcode", barcode))
+            .Select(j => JsonSerializer.Deserialize<Product>(j)).FirstOrDefault();
+
+    public void ReplaceProducts(IEnumerable<Product> products)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        Run(db, "delete from products");
+        foreach (var product in products)
+            Run(db, "insert into products values ($barcode, $json)", ("$barcode", product.Barcode), ("$json", JsonSerializer.Serialize(product)));
+        transaction.Commit();
+    }
+
+    private SqliteConnection Open()
+    {
+        var db = new SqliteConnection(_connection);
+        db.Open();
+        return db;
+    }
+
+    private void Execute(string sql, params (string Name, object Value)[] parameters)
+    {
+        using var db = Open();
+        Run(db, sql, parameters);
+    }
+
+    private static void Run(SqliteConnection db, string sql, params (string Name, object Value)[] parameters)
+    {
+        using var command = Command(db, sql, parameters);
+        command.ExecuteNonQuery();
+    }
+
+    private List<string> Query(string sql, params (string Name, object Value)[] parameters)
+    {
+        using var db = Open();
+        using var command = Command(db, sql, parameters);
+        using var reader = command.ExecuteReader();
+        var rows = new List<string>();
+        while (reader.Read())
+            rows.Add(reader.GetString(0));
+        return rows;
+    }
+
+    private static SqliteCommand Command(SqliteConnection db, string sql, (string Name, object Value)[] parameters)
+    {
+        var command = db.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+        return command;
+    }
+}
