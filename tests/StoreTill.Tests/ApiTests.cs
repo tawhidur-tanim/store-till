@@ -75,6 +75,35 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task One_till_cannot_take_all_the_places()
+    {
+        await using var app = sql.With("UploadsPerTill", "4");
+        using var one = app.CreateDefaultClient();
+        using var two = app.CreateDefaultClient();
+        SqlServer.Use(one, await sql.KeyAsync("A24", 1));
+        SqlServer.Use(two, await sql.KeyAsync("A24", 2));
+        var slow = Enumerable.Range(0, 4).Select(_ => new SlowBatch()).ToList();
+        var held = slow.Select(batch => one.PostAsync("sales", batch, Cancel)).ToList();
+        try
+        {
+            await Task.WhenAll(slow.Select(b => b.Started.Task));
+            await Task.Delay(500, Cancel);
+
+            var fifth = await one.PostAsJsonAsync("sales", new[] { NewSale("A24") }, Cancel);
+            var other = await two.PostAsJsonAsync("sales", new[] { NewSale("A24", till: 2) }, Cancel);
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, fifth.StatusCode);
+            Assert.Equal(TimeSpan.FromSeconds(2), fifth.Headers.RetryAfter!.Delta);
+            Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        }
+        finally
+        {
+            slow.ForEach(b => b.Finish.SetResult());
+            await Task.WhenAll(held);
+        }
+    }
+
+    [Fact]
     public async Task One_bad_sale_does_not_hold_up_the_rest_of_the_batch()
     {
         var good = NewSale("A11");

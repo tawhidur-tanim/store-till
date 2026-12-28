@@ -51,6 +51,11 @@ builder.Services.AddRateLimiter(o =>
     };
     // Batches still arriving or waiting are held in memory, so there is a limit on those too.
     o.AddConcurrencyLimiter("arriving", limit => limit.PermitLimit = 500);
+    // So one till's key can't take all of those. A till only ever sends one or two things at a time.
+    var perTill = builder.Configuration.GetValue("UploadsPerTill", 4);
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => context.User.FindFirstValue("store") is { } store
+        ? RateLimitPartition.GetConcurrencyLimiter($"{store} {context.User.Till()}", _ => new ConcurrencyLimiterOptions { PermitLimit = perTill })
+        : RateLimitPartition.GetNoLimiter(""));
     // Slows down anyone guessing codes or passwords, without holding up anyone else.
     o.AddPolicy("enrol", context => PerAddress(context, 20));
     o.AddPolicy("sign-in", context => PerAddress(context, 60));

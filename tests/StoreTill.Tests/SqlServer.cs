@@ -51,8 +51,13 @@ public sealed class SqlServer : IAsyncLifetime
         {
             host.UseEnvironment("Testing");
             host.UseSetting("ConnectionStrings:StoreTill", ConnectionString);
+            // Many tests send far more at once from one till than a real till does.
+            host.UseSetting("UploadsPerTill", "1000");
         });
     }
+
+    /// <summary>Another copy of the API, with one setting changed.</summary>
+    public WebApplicationFactory<SalesDatabase> With(string setting, string value) => _app.WithWebHostBuilder(host => host.UseSetting(setting, value));
 
     public Tills Tills { get; } = new(Connection(Database));
 
