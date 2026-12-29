@@ -4,5 +4,6 @@ namespace StoreTill.Api.Data;
 
 public interface IRefundStore
 {
-    Task<SaleReply> SaveRefundAsync(Sale refund);
+    /// <summary>One answer for each refund, in the same order.</summary>
+    Task<List<SaleReply>> SaveRefundsAsync(IReadOnlyCollection<Sale> refunds);
 }

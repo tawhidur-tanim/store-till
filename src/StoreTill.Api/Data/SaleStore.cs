@@ -25,7 +25,7 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
             try
             {
                 await using var db = new SqlConnection(settings.ConnectionString);
-                return (await db.QueryAsync<(Guid Id, string Result)>("""
+                return (await db.QueryAsync<(Guid Id, string Result)>($"""
                     set xact_abort on;
                     declare @new table (id uniqueidentifier not null primary key);
 
@@ -42,6 +42,8 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
                     from @lines as l
                     join @new as n on n.id = l.sale_id
                     join @sales as s on s.id = l.sale_id;
+
+                    {Sql.AddToDailyItems}
 
                     commit;
 

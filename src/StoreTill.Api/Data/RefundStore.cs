@@ -12,9 +12,14 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
 {
     static RefundStore() => Sql.UsePreciseTimes();
 
-    /// <summary>Refunds are saved one at a time for each store, because each has to be checked against the ones before it.</summary>
-    public async Task<SaleReply> SaveRefundAsync(Sale refund)
+    /// <summary>
+    /// Refunds are saved one at a time for each store, because each has to be checked against the ones before it.
+    /// A batch shares one lock and transaction, so the store isn't held up for each refund in turn.
+    /// </summary>
+    public async Task<List<SaleReply>> SaveRefundsAsync(IReadOnlyCollection<Sale> refunds)
     {
+        if (refunds.Count == 0)
+            return [];
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -22,10 +27,16 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
                 await using var db = new SqlConnection(settings.ConnectionString);
                 await db.OpenAsync();
                 await using var transaction = (SqlTransaction)await db.BeginTransactionAsync();
-                await Sql.LockStoreAsync(db, refund.Store, transaction);
-                var reply = await SaveOrKeepRefundAsync(db, refund, transaction);
+                foreach (var store in refunds.Select(r => r.Store).Distinct().Order())
+                    await Sql.LockStoreAsync(db, store, transaction);
+                var replies = new List<SaleReply>();
+                foreach (var refund in refunds)
+                    replies.Add(await SaveOrKeepRefundAsync(db, refund, transaction));
+                var stored = refunds.Where((_, i) => replies[i].Result == SaleResult.Stored).ToList();
+                if (stored.Count > 0)
+                    await AddToTotalsAsync(db, stored, transaction);
                 await transaction.CommitAsync();
-                return reply;
+                return replies;
             }
             catch (SqlException e) when (e.Number == Sql.Deadlock && attempt < 5)
             {
@@ -33,6 +44,16 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
             }
         }
     }
+
+    private static Task AddToTotalsAsync(SqlConnection db, List<Sale> refunds, SqlTransaction transaction) => db.ExecuteAsync($"""
+        declare @new table (id uniqueidentifier not null primary key);
+        insert into @new (id) select id from @sales;
+        {Sql.AddToDailyItems}
+        """, new
+        {
+            sales = Sql.SaleRows(refunds).AsTableValuedParameter("dbo.sale_rows_3"),
+            lines = Sql.LineRows(refunds).AsTableValuedParameter("dbo.sale_line_rows")
+        }, transaction);
 
     private static async Task<SaleReply> SaveOrKeepRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
     {

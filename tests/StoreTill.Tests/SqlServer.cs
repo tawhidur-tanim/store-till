@@ -90,3 +90,8 @@ public sealed class SqlServer : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await _app.DisposeAsync();
 }
+
+internal static class OneRefund
+{
+    public static async Task<SaleReply> SaveRefundAsync(this IRefundStore refunds, Sale refund) => (await refunds.SaveRefundsAsync([refund]))[0];
+}

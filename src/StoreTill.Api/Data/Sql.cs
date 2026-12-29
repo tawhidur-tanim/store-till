@@ -17,6 +17,25 @@ internal static class Sql
     // store is varchar. Sending it as nvarchar would stop SQL Server using the index properly.
     public static DbString Ansi(string? value) => new() { Value = value, IsAnsi = true, Length = 10 };
 
+    /// <summary>
+    /// Adds the sales listed in @new to the daily totals, from the rows in @sales and @lines. Refunds have negative quantities.
+    /// holdlock, so two tills selling an item for the first time that day can't both insert its row.
+    /// </summary>
+    public const string AddToDailyItems = """
+        merge dbo.daily_items with (holdlock) as d
+        using (select s.store, s.trading_day, l.barcode, sum(cast(l.quantity as bigint)) as quantity, sum(l.quantity * l.unit_price) as amount
+               from @new as n
+               join @sales as s on s.id = n.id
+               join @lines as l on l.sale_id = n.id
+               group by s.store, s.trading_day, l.barcode) as sold
+        on d.store = sold.store and d.trading_day = sold.trading_day and d.barcode = sold.barcode
+        when matched then
+            update set quantity += sold.quantity, amount += sold.amount
+        when not matched then
+            insert (store, trading_day, barcode, quantity, amount)
+            values (sold.store, sold.trading_day, sold.barcode, sold.quantity, sold.amount);
+        """;
+
     /// <summary>Held until the transaction ends.</summary>
     public static async Task LockStoreAsync(SqlConnection db, string store, SqlTransaction transaction)
     {
