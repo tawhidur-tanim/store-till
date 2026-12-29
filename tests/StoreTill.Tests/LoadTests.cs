@@ -1,5 +1,6 @@
 using Dapper;
 using Microsoft.Data.SqlClient;
+using StoreTill.Api;
 using StoreTill.Api.Support;
 using StoreTill.Load;
 
@@ -20,6 +21,16 @@ public class LoadTests(SqlServer sql)
         await using var db = new SqlConnection(sql.ConnectionString);
         var days = await db.QueryAsync<int>("select count(*) from dbo.sales where trading_day in ('2021-03-01', '2021-03-02') group by trading_day");
         Assert.Equal([Shop.Stores * Shop.TillsPerStore, Shop.Stores * Shop.TillsPerStore], days);
+    }
+
+    [Fact]
+    public async Task The_load_tools_products_have_their_own_barcodes()
+    {
+        await new History(sql.ConnectionString).LoadAsync(new DateOnly(2021, 5, 1), 1, 1);
+
+        var names = (await new SalesDatabase(sql.ConnectionString).ProductsAsync()).ToDictionary(p => p.Barcode, p => p.Name);
+
+        Assert.All(Shop.Products, p => Assert.Equal(p.Name, names[p.Barcode]));
     }
 
     [Fact]

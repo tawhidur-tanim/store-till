@@ -52,7 +52,8 @@ public class Shop(int seed)
         return (from colour in colours
                 from item in items
                 select new { colour, item })
-            .Select((x, i) => new Product($"5{i:000000000000}", $"{x.colour} {x.item}", random.Next(4, 90) + pence[random.Next(3)]))
+            // 59 so they can't be mistaken for the demo products, which start with 50.
+            .Select((x, i) => new Product($"59{i:00000000000}", $"{x.colour} {x.item}", random.Next(4, 90) + pence[random.Next(3)]))
             .ToList();
     }
 }
