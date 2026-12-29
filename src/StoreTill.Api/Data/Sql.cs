@@ -35,7 +35,7 @@ internal static class Sql
     public static DbString Ansi(string? value) => new() { Value = value, IsAnsi = true, Length = 10 };
 
     /// <summary>
-    /// Adds the sales listed in @new to the daily totals, from the rows in @sales and @lines. Refunds have negative quantities.
+    /// Adds the sales in @new to the daily totals. Refunds are negative.
     /// holdlock, so two tills selling an item for the first time that day can't both insert its row.
     /// </summary>
     public const string AddToDailyItems = """
@@ -54,9 +54,8 @@ internal static class Sql
         """;
 
     /// <summary>
-    /// Takes the sales and refunds listed in @new off the stock, using the rows in @sales and @lines. Only items that have been
-    /// counted change, and only for what happened after the count: the earlier of the till's time and head office's.
-    /// A refund has negative quantities, so it adds. The shop's lock must be held.
+    /// Takes the sales in @new off the stock. Only counted items change, and only for what happened after the count,
+    /// by the earlier of the till's time and head office's. Refunds are negative, so they add. Needs the shop's lock.
     /// </summary>
     public const string TakeFromStock = """
         update t
@@ -72,10 +71,7 @@ internal static class Sql
           on sold.store = t.store and sold.barcode = t.barcode;
         """;
 
-    /// <summary>
-    /// Splits a big batch, so a shop's lock is held for one part at a time and one till can't hold up the others for long.
-    /// A real batch of 200 sales is one part. Each part is saved by itself, and a batch sent again is safe.
-    /// </summary>
+    /// <summary>Splits a big batch, so one till can't hold the shop's lock for long. Sending a batch again is safe.</summary>
     public static IEnumerable<List<Sale>> Parts(IEnumerable<Sale> sales)
     {
         var part = new List<Sale>();
@@ -96,7 +92,7 @@ internal static class Sql
 
     /// <summary>
     /// Runs the work in one transaction, holding the shop's lock, so one shop's sales and stock change one at a time.
-    /// Every path takes the lock first and then the tables in the same order. See Stock in docs/spec.md.
+    /// Every path takes the lock first and then the tables in the same order. See Lock order in docs/spec.md.
     /// If SQL Server stops it because of a deadlock, or another copy got in first, it is done again.
     /// </summary>
     public static async Task<T> InStoresAsync<T>(DatabaseSettings settings, IEnumerable<string> stores, Func<SqlConnection, SqlTransaction, Task<T>> work)

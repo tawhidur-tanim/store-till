@@ -62,7 +62,7 @@ public static class Commands
                 break;
 
             case ["code" or "person" or "staff" or "remove-staff" or "update-database" or "check-totals" or "fill-totals", ..]:
-                Answer(false, "The command is wrong. See the README.");
+                Answer(false, "The command is wrong. They are listed in Commands.cs.");
                 break;
 
             default:

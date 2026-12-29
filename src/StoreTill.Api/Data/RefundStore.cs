@@ -13,8 +13,7 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
     static RefundStore() => Sql.UsePreciseTimes();
 
     /// <summary>
-    /// Refunds are saved one at a time for each store, because each has to be checked against the ones before it.
-    /// A part of a batch shares one lock and transaction, so the store isn't held up for each refund in turn.
+    /// One at a time for each store, because each is checked against the ones before it. A part of a batch shares one lock.
     /// </summary>
     public async Task<List<SaleReply>> SaveRefundsAsync(IReadOnlyCollection<Sale> refunds)
     {
@@ -111,7 +110,7 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
                 : new SaleReply(refund.Id, SaleResult.DifferentSale, SaleRules.UsedId);
         }
 
-        // All in one go, because the store's lock is held. A line at a time, one big refund would hold it for long.
+        // All in one go, so the lock isn't held for long.
         await db.ExecuteAsync("""
             insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
             select @day, sale_id, line_number, barcode, name, quantity, unit_price from @lines
