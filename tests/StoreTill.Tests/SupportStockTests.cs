@@ -291,6 +291,39 @@ public partial class SupportTests
         Assert.Contains("value=\"DN 2\"", answer);
     }
 
+    [Fact]
+    public async Task Low_stock_is_worked_out_from_the_last_28_days()
+    {
+        await sql.KeyAsync("P7", 1);
+        var support = await StaffAsync("Support");
+        const string scarf = "5000000000031", socks = "5000000000048", towel = "5000000000055";
+        await Stock.CountAsync(Guid.NewGuid(), "P7",
+            [new(Shirt, 100, Ago(10)), new(Jeans, 100, Ago(10)), new(scarf, 100, Ago(10)), new(socks, 100, Ago(10))], "Sam");
+        var today = UkTime.Today;
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("""
+            update dbo.stock set quantity = 7 where store = 'P7' and barcode = @Shirt;
+            update dbo.stock set quantity = -2 where store = 'P7' and barcode = @Jeans;
+            insert into dbo.daily_items (store, trading_day, barcode, quantity, amount)
+            values ('P7', cast(@today as date), @Shirt, 30, 0), ('P7', cast(@first as date), @Shirt, 26, 0),
+                   ('P7', cast(@before as date), @Shirt, 900, 0), ('P7', cast(@today as date), @Jeans, 1, 0),
+                   ('P7', cast(@today as date), @scarf, 56, 0), ('P7', cast(@today as date), @socks, -3, 0),
+                   ('P7', cast(@today as date), @towel, 56, 0);
+            """, new
+        {
+            Shirt, Jeans, scarf, socks, towel, today = today.ToDateTime(default),
+            first = today.AddDays(-27).ToDateTime(default), before = today.AddDays(-28).ToDateTime(default)
+        });
+
+        var low = await new StockReport(sql.Db, Stock).LowAsync("P7", today);
+
+        // Jeans first with nothing left. Shirts sell 2 a day. Scarves have enough, socks only came back, towels aren't counted.
+        Assert.Equal([(Jeans, -2L, 0m, 1L), (Shirt, 7L, 3.5m, 21L)], low.Select(i => (i.Barcode, i.OnHand, i.DaysLeft, i.Order)));
+        var page = await TextAsync(support, "/support/stores/P7/stock/low");
+        Assert.Contains("simple average", page);
+        Assert.Contains("<strong>21</strong>", page);
+    }
+
     [Theory]
     [InlineData("2026-03-29T01:30", "That time was skipped when the clocks went forward.")]
     [InlineData("2026-03-29T02:30", null)]

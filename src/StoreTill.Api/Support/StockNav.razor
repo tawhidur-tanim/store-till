@@ -1,6 +1,7 @@
 @* The links between one store's stock pages. *@
 <nav class="tabs" aria-label="Stock">
     <a href="@Root" aria-current="@Current("Stock")">Stock</a>
+    <a href="@Root/low" aria-current="@Current("Low")">Low stock</a>
     <AuthorizeView Roles="Admin">
         <a href="@Root/count" aria-current="@Current("Count")">Count</a>
         <a href="@Root/delivery" aria-current="@Current("Delivery")">Delivery</a>

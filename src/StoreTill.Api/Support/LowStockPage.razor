@@ -1,0 +1,52 @@
+@page "/support/stores/{Store}/stock/low"
+@inject StockReport Report
+@inject Tills Tills
+
+<PageTitle>Low stock, store @Store</PageTitle>
+<h1>Low stock, store @Store</h1>
+@if (!_exists)
+{
+    <p>There are no tills in store @Store.</p>
+    return;
+}
+<StockNav Store="@Store" Page="Low" />
+<p class="muted">
+    Items that may run out within @StockReport.CoverDays days, the soonest first. The daily figure is a simple average of what was sold,
+    less returns, in the last @StockReport.SalesDays days. It knows nothing about weekends, seasons or deliveries on the way.
+    The order is what would bring the shelf up to @StockReport.CoverDays days of sales.
+</p>
+@if (_items.Count == 0)
+{
+    <p>Nothing is running low. Only items that have been counted and have sold are looked at.</p>
+    return;
+}
+<table>
+    <thead><tr><th>Item</th><th class="number">On hand</th><th class="number">Sold a day</th><th class="number">Days left</th><th class="number">Suggested order</th></tr></thead>
+    <tbody>
+        @foreach (var item in _items)
+        {
+            <tr>
+                <td><a href="/support/stores/@Uri.EscapeDataString(Store)/stock/@Uri.EscapeDataString(item.Barcode)">@item.Name</a></td>
+                <td class="number @(item.OnHand <= 0 ? "warn" : null)">@item.OnHand</td>
+                <td class="number">@item.SoldADay.ToString("0.0")</td>
+                <td class="number">@Math.Floor(item.DaysLeft)</td>
+                <td class="number"><strong>@item.Order</strong></td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<LowStock> _items = [];
+    private bool _exists;
+
+    [Parameter] public string Store { get; set; } = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Store codes are 10 characters at most, and a longer one would be cut to fit.
+        _exists = Store.Length <= 10 && await Tills.HasStoreAsync(Store);
+        if (_exists)
+            _items = await Report.LowAsync(Store, UkTime.Today);
+    }
+}

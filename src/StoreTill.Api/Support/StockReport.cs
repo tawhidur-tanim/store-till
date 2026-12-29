@@ -17,11 +17,23 @@ public record StockDay(DateOnly Day, long Sold, long Back, long Delivered, IRead
 /// <summary>Who booked a delivery note in, and when.</summary>
 public record BookedDelivery(Guid FormId, DateTime SavedAt, string Who);
 
+/// <summary>A counted item that may run out soon. Sold is what went, less returns, in the days looked at.</summary>
+public record LowStock(string Barcode, string Name, long OnHand, long Sold)
+{
+    public decimal SoldADay => (decimal)Sold / StockReport.SalesDays;
+    // Multiplied first, so whole numbers stay whole. Below zero there is nothing on the shelf.
+    public decimal DaysLeft => (decimal)Math.Max(OnHand, 0) * StockReport.SalesDays / Sold;
+    public long Order => (long)Math.Ceiling((decimal)Sold * StockReport.CoverDays / StockReport.SalesDays - Math.Max(OnHand, 0));
+}
+
 /// <summary>What the stock pages show.</summary>
 public class StockReport(DatabaseSettings settings, IStockStore stock)
 {
     public const int PageSize = 50;
     public const int HistoryDays = 30;
+    // Low stock: the average comes from this many days of sales, and an order should last this many.
+    public const int SalesDays = 28;
+    public const int CoverDays = 14;
 
     private const string Items = """
         select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, s.counted_at as CountedAt,
@@ -73,6 +85,22 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
             where p.barcode in (select barcode from openjson(@barcodes) with (barcode varchar(20) '$'))
             order by p.name, p.barcode
             """, new { store = Sql.Ansi(store), barcodes = JsonSerializer.Serialize(barcodes) })).ToList();
+    }
+
+    /// <summary>The counted items that will run out before an order would be expected to last, soonest first.</summary>
+    public async Task<List<LowStock>> LowAsync(string store, DateOnly today)
+    {
+        await using var db = new SqlConnection(settings.ConnectionString);
+        var sold = await db.QueryAsync<LowStock>("""
+            select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, sum(d.quantity) as Sold
+            from dbo.stock as s
+            join dbo.products as p on p.barcode = s.barcode
+            join dbo.daily_items as d on d.store = s.store and d.barcode = s.barcode
+            where s.store = @store and d.trading_day between cast(@from as date) and cast(@to as date)
+            group by p.barcode, p.name, s.quantity
+            having sum(d.quantity) > 0
+            """, new { store = Sql.Ansi(store), from = today.AddDays(1 - SalesDays).ToDateTime(default), to = today.ToDateTime(default) });
+        return sold.Where(i => i.Order > 0).OrderBy(i => i.DaysLeft).ThenBy(i => i.Name).ToList();
     }
 
     public async Task<BookedDelivery?> DeliveryAsync(string store, string note)
