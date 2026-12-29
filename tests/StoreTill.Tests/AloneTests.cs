@@ -3,6 +3,7 @@ using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api;
 using StoreTill.Api.Data;
+using StoreTill.Api.Support;
 using StoreTill.Core;
 
 namespace StoreTill.Tests;
@@ -14,6 +15,47 @@ public class Alone;
 [Collection(typeof(Alone))]
 public class AloneTests(SqlServer sql)
 {
+    [Fact]
+    public async Task The_stock_list_comes_in_pages()
+    {
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("insert into dbo.products (barcode, name, price) values (@barcode, @name, 1)",
+            Enumerable.Range(10, 60).Select(i => new { barcode = $"77{i}", name = $"Paged {i}" }));
+        try
+        {
+            var report = new StockReport(sql.Db, new StockStore(sql.Db));
+
+            var (first, total) = await report.PageAsync("PAGES", "Paged", 1);
+            var (second, _) = await report.PageAsync("PAGES", "Paged", 2);
+
+            Assert.Equal((60, 50, 10), (total, first.Count, second.Count));
+            Assert.Equal("Paged 60", second[0].Item.Name);
+        }
+        finally
+        {
+            await db.ExecuteAsync("delete from dbo.products where barcode like '77%'");
+        }
+    }
+
+    [Fact]
+    public async Task The_stock_list_copes_with_thousands_of_items_to_count_again()
+    {
+        await using var db = new SqlConnection(sql.ConnectionString);
+        var items = Enumerable.Range(10_000, 2_200).Select(i => new { barcode = $"66{i}", name = $"Many {i}" }).ToList();
+        await db.ExecuteAsync("insert into dbo.products (barcode, name, price) values (@barcode, @name, 1)", items);
+        await db.ExecuteAsync("insert into dbo.stock (store, barcode, quantity, counted_at) values ('MANY', @barcode, -1, sysutcdatetime())", items);
+        try
+        {
+            var (rows, _) = await new StockReport(sql.Db, new StockStore(sql.Db)).PageAsync("MANY", null, 1);
+
+            Assert.Equal(("Many 10000", "Below zero"), (rows[0].Item.Name, rows[0].Recount));
+        }
+        finally
+        {
+            await db.ExecuteAsync("delete from dbo.stock where store = 'MANY'; delete from dbo.products where barcode like '66%'");
+        }
+    }
+
     [Fact]
     public async Task A_big_batch_lets_the_shop_go_between_parts()
     {

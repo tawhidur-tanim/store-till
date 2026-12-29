@@ -7,5 +7,8 @@ public static class UkTime
 
     public static DateTime ToUk(this DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Zone);
 
+    /// <summary>The other way. When the clocks go back, an hour happens twice and the later one is taken.</summary>
+    public static DateTime ToUtc(this DateTime uk) => TimeZoneInfo.ConvertTimeToUtc(uk, Zone);
+
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.ToUk());
 }

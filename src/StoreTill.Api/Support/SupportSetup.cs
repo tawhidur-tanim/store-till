@@ -37,6 +37,7 @@ public static class SupportSetup
 
         builder.Services.AddSingleton<TillReport>();
         builder.Services.AddSingleton<SalesReport>();
+        builder.Services.AddSingleton<StockReport>();
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddRazorComponents();
     }

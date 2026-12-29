@@ -186,8 +186,9 @@ public class StockTests(SqlServer sql)
     {
         await CountAsync("K12", 10);
         await CountAsync("K12", 10, barcode: "2");
-        var sale = Sale("K12", 1);
-        var later = Sale("K12", 1, "2");
+        // Not this very moment: SQL Server's clock can be a few milliseconds behind, and pulls a count back to its own time.
+        var sale = Sale("K12", 1, at: Ago(1));
+        var later = Sale("K12", 1, "2", Ago(1));
         var refunds = new RefundStore(sql.Db);
         var refund = Refund(sale, true);
         // This till's clock is an hour fast, so only the time it arrived shows the count came after it.

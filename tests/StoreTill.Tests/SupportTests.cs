@@ -35,7 +35,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task Without_signing_in_every_page_goes_to_the_sign_in_page()
     {
-        foreach (var page in new[] { "/support", "/support/tills/S1/1", "/support/stores/S1/day", "/support/sales" })
+        foreach (var page in new[] { "/support", "/support/tills/S1/1", "/support/stores/S1/day", "/support/sales", "/support/stock", "/support/stores/S1/stock" })
         {
             var answer = await sql.Browser().GetAsync(page, Cancel);
             Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);

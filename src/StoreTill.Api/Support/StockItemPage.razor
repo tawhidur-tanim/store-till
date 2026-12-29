@@ -1,0 +1,68 @@
+@page "/support/stores/{Store}/stock/{Barcode}"
+@inject StockReport Report
+@inject Tills Tills
+@inject IStockStore Stock
+
+<PageTitle>@(_item?.Name ?? "Item"), store @Store</PageTitle>
+<h1>@(_item?.Name ?? "There is no such item")</h1>
+@if (_item is null)
+{
+    return;
+}
+<StockNav Store="@Store" />
+<p class="muted">Store @Store, barcode @_item.Barcode</p>
+@if (_item.OnHand is null)
+{
+    <p class="big">Not counted yet</p>
+}
+else
+{
+    <p class="big"><strong class="@(_item.OnHand < 0 ? "warn" : null)">@_item.OnHand</strong> on hand</p>
+    <p>Counted @_item.CountedAt!.Value.ToUk().ToString("d MMM HH:mm")@(_item.CountedBy is null ? "" : $" by {_item.CountedBy}").</p>
+}
+@foreach (var recount in _recounts)
+{
+    <p class="warn">Count it again: @(recount.Why == "Below zero" ? "the number is below zero" : recount.Why.ToLowerInvariant()).</p>
+}
+
+<h2>The last @StockReport.HistoryDays days</h2>
+<p class="muted">A count replaces the number, and already allows for what was sold before it. Damaged returns don't go back into stock.</p>
+<table>
+    <thead><tr><th>Day</th><th class="number">Sold</th><th class="number">Back on shelf</th><th class="number">Delivered</th><th>Counted</th><th class="number">At the end of the day</th></tr></thead>
+    <tbody>
+        @foreach (var day in _days)
+        {
+            <tr>
+                <td>@day.Day.ToString("ddd d MMM")</td>
+                <td class="number">@Shown(day.Sold)</td>
+                <td class="number">@Shown(day.Back)</td>
+                <td class="number">@Shown(day.Delivered)</td>
+                <td>@string.Join("; ", day.Counts.Select(c => $"{c.Quantity} at {c.At.ToUk():HH:mm} by {c.Who}"))</td>
+                <td class="number">@day.OnHand</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private StockRow? _item;
+    private List<Recount> _recounts = [];
+    private List<StockDay> _days = [];
+
+    [Parameter] public string Store { get; set; } = "";
+    [Parameter] public string Barcode { get; set; } = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Longer ones would be cut to fit, and could find something else.
+        if (Store.Length > 10 || Barcode.Length > 20 || !await Tills.HasStoreAsync(Store))
+            return;
+        _item = (await Report.ItemsAsync(Store, [Barcode])).SingleOrDefault();
+        if (_item is null)
+            return;
+        _recounts = (await Stock.ToRecountAsync(Store)).Where(r => r.Barcode == _item.Barcode).ToList();
+        _days = await Report.HistoryAsync(Store, _item.Barcode, UkTime.Today);
+    }
+
+    private static string Shown(long quantity) => quantity == 0 ? "" : quantity.ToString();
+}

@@ -1,0 +1,86 @@
+@page "/support/stores/{Store}/stock"
+@inject StockReport Report
+@inject Tills Tills
+
+<PageTitle>Store @Store stock</PageTitle>
+<h1>Store @Store stock</h1>
+@if (!_exists)
+{
+    <p>There are no tills in store @Store.</p>
+    return;
+}
+<StockNav Store="@Store" Page="Stock" />
+<form method="get" class="row">
+    <label>Name or barcode <input type="search" name="q" value="@Q" maxlength="100" /></label>
+    <button>Search</button>
+</form>
+@if (_total == 0)
+{
+    <p>No items match.</p>
+    return;
+}
+<table>
+    <thead><tr><th>Item</th><th>Barcode</th><th class="number">On hand</th><th>Last counted</th><th>Count again because</th></tr></thead>
+    <tbody>
+        @foreach (var (item, recount) in _rows)
+        {
+            <tr>
+                <td><a href="/support/stores/@Uri.EscapeDataString(Store)/stock/@Uri.EscapeDataString(item.Barcode)">@item.Name</a></td>
+                <td class="muted">@item.Barcode</td>
+                <td class="number">
+                    @if (item.OnHand is null)
+                    {
+                        <span class="muted">Not counted yet</span>
+                    }
+                    else
+                    {
+                        <strong class="@(item.OnHand < 0 ? "warn" : null)">@item.OnHand</strong>
+                    }
+                </td>
+                <td>@item.CountedAt?.ToUk().ToString("d MMM HH:mm")@(item.CountedBy is null ? "" : $", {item.CountedBy}")</td>
+                <td class="@(recount is null ? null : "warn")">@recount</td>
+            </tr>
+        }
+    </tbody>
+</table>
+@if (_total > StockReport.PageSize)
+{
+    <p class="pages">
+        @if (_page > 1)
+        {
+            <a href="@Link(_page - 1)">Previous</a>
+        }
+        <span>Page @_page of @Pages, @_total items</span>
+        @if (_page < Pages)
+        {
+            <a href="@Link(_page + 1)">Next</a>
+        }
+    </p>
+}
+
+@code {
+    private List<(StockRow Item, string? Recount)> _rows = [];
+    private int _total;
+    private int _page;
+    private bool _exists;
+
+    [Parameter] public string Store { get; set; } = "";
+    [SupplyParameterFromQuery] private string? Q { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] private string? PageNumber { get; set; }
+
+    private int Pages => (_total + StockReport.PageSize - 1) / StockReport.PageSize;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Store codes are 10 characters at most, and a longer one would be cut to fit.
+        _exists = Store.Length <= 10 && await Tills.HasStoreAsync(Store);
+        if (!_exists)
+            return;
+        Q = string.IsNullOrWhiteSpace(Q) || Q.Length > 100 ? null : Q.Trim();
+        _page = int.TryParse(PageNumber, out var page) && page is > 0 and < 100_000 ? page : 1;
+        (_rows, _total) = await Report.PageAsync(Store, Q, _page);
+    }
+
+    private string Link(int page) =>
+        $"/support/stores/{Uri.EscapeDataString(Store)}/stock?page={page}" + (Q is null ? "" : $"&q={Uri.EscapeDataString(Q)}");
+}

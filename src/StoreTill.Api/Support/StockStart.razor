@@ -1,0 +1,20 @@
+@page "/support/stock"
+@inject NavigationManager Navigation
+
+<PageTitle>Stock</PageTitle>
+<h1>Stock</h1>
+<p>Stock is kept for each store.</p>
+<form method="get" action="/support/stock" class="row">
+    <label>Store <input name="store" maxlength="10" required /></label>
+    <button>Show</button>
+</form>
+
+@code {
+    [SupplyParameterFromQuery] private string? Store { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (!string.IsNullOrWhiteSpace(Store))
+            Navigation.NavigateTo($"/support/stores/{Uri.EscapeDataString(Store.Trim())}/stock");
+    }
+}
