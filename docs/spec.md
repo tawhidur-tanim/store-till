@@ -31,6 +31,31 @@ Adding up every sale is too slow for that, so `dbo.daily_items` keeps what each 
 
 Refunds head office couldn't accept are not in it. The hours and the refund total come from the sales themselves.
 
+## Stock
+
+One row for each shop and item: the last count and everything after it. Until an item is counted it has no row and shows "Not counted yet".
+
+**After the count.** A sale or refund happened at the earlier of the till's time and the time head office received it. It changes stock only if that is later than the time the item was counted. At the same time or earlier, the count already saw it. A delivery changes stock only if it arrived later than the count. A count replaces an item's count only if it was made at the same time or later.
+
+**Lock order.** Everything that changes a shop's sales or stock does it in one transaction and takes these in this order, so two of them can't end up waiting for each other:
+
+1. The shop's lock (`sp_getapplock`). After 5 seconds the till is told to try again.
+2. `sales`, or for a count or delivery the form's own tables
+3. `sale_lines`, or the form's lines
+4. `stock`
+5. `daily_items`
+
+| What happens | Shop lock | What it does to stock |
+|---|---|---|
+| Sales upload | yes | Takes off each new sale that happened after the item's count |
+| Refund | yes | Adds it back if it went back on the shelf and happened after the count. Damaged, or a till that doesn't say: nothing |
+| Refund that can't be accepted | yes | Nothing. The item is listed to be counted again, unless it was damaged |
+| The same refund accepted later | yes | As a refund, using the time it first arrived |
+| Count | yes | Sets it to the number counted, less sales and plus deliveries and returns after that time |
+| Delivery | yes | Adds it if it arrived after the count. A delivery note is booked once for a shop |
+
+The nightly check and `fill-totals` don't take the shop's lock. They only lock `daily_items`, and read sales without locking them.
+
 ## Rules
 
 1. A till saves a sale on its own disk before it tells the customer it is paid.
