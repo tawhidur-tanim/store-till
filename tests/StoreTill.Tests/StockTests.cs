@@ -212,6 +212,126 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task A_count_allows_for_what_happened_after_the_shelf_was_counted()
+    {
+        var sales = new SaleStore(sql.Db);
+        var counted = Ago(60);
+        var before = Sale("K13", 4, at: counted.AddMinutes(-5));
+        // Sold and delivered after the shelf was counted, and saved before the count was typed in.
+        await sales.SaveSalesAsync([before, Sale("K13", 2, at: counted.AddMinutes(5)), Sale("K13", 1, at: counted)]);
+        await new RefundStore(sql.Db).SaveRefundsAsync([Refund(before, true), Refund(before, false), Refund(before, true, counted.AddMinutes(-1))]);
+        await Stock.DeliverAsync(Guid.NewGuid(), "K13", "DN-1", counted.AddMinutes(10), [new DeliveryLine("1", 20)], "Sam");
+        await Stock.DeliverAsync(Guid.NewGuid(), "K13", "DN-2", counted.AddMinutes(-10), [new DeliveryLine("1", 100)], "Sam");
+
+        await CountAsync("K13", 10, counted);
+
+        // 10, less 2 sold since, with 1 back on the shelf and 20 delivered.
+        Assert.Equal(29, await OnHandAsync("K13"));
+    }
+
+    [Fact]
+    public async Task An_older_count_never_replaces_a_newer_one_and_each_item_has_its_own_time()
+    {
+        var sales = new SaleStore(sql.Db);
+        await Stock.CountAsync(Guid.NewGuid(), "K14", [new("1", 10, Ago(30)), new("2", 10, Ago(90))], "Sam");
+        await sales.SaveSalesAsync([Sale("K14", 1, "1", Ago(60)), Sale("K14", 1, "2", Ago(60))]);
+        Assert.Equal(10, await OnHandAsync("K14", "1"));
+        Assert.Equal(9, await OnHandAsync("K14", "2"));
+
+        await Stock.CountAsync(Guid.NewGuid(), "K14", [new("1", 50, Ago(45)), new("2", 50, Ago(45))], "Sam");
+
+        // Item 1 was counted later than that already. Item 2 was sold before this count.
+        Assert.Equal(10, await OnHandAsync("K14", "1"));
+        Assert.Equal(50, await OnHandAsync("K14", "2"));
+    }
+
+    [Fact]
+    public async Task A_delivery_from_before_the_count_is_already_in_it()
+    {
+        var counted = Ago(60);
+        await CountAsync("K15", 10, counted);
+
+        await Stock.DeliverAsync(Guid.NewGuid(), "K15", "DN-1", counted, [new DeliveryLine("1", 5)], "Sam");
+        await Stock.DeliverAsync(Guid.NewGuid(), "K15", "DN-2", counted.AddSeconds(1), [new DeliveryLine("1", 3)], "Sam");
+
+        Assert.Equal(13, await OnHandAsync("K15"));
+    }
+
+    [Fact]
+    public async Task A_count_made_while_sales_arrive_loses_none()
+    {
+        var sales = new SaleStore(sql.Db);
+        var counted = DateTime.UtcNow.AddSeconds(-1);
+        var selling = Task.Run(async () =>
+        {
+            for (var i = 0; i < 100; i++)
+                await sales.SaveSalesAsync([Sale("K16", 1)]);
+        }, Cancel);
+        do
+            await CountAsync("K16", 1000, counted);
+        while (!selling.IsCompleted);
+        await selling;
+
+        Assert.Equal(900, await OnHandAsync("K16"));
+    }
+
+    [Fact]
+    public async Task Stock_is_the_same_whatever_order_sales_refunds_counts_and_deliveries_arrive_in()
+    {
+        var sales = new SaleStore(sql.Db);
+        var refunds = new RefundStore(sql.Db);
+        for (var seed = 1; seed <= 8; seed++)
+        {
+            var random = new Random(seed);
+            var store = $"R{seed}";
+            var start = Ago(1000);
+            DateTime Time() => start.AddMinutes(random.Next(900));
+            var sold = new List<Sale>();
+            var refunded = new List<Sale>();
+            var delivered = new List<(string Item, int Quantity, DateTime At)>();
+            var counts = new List<(string Item, int Quantity, DateTime At)>();
+            for (var step = 0; step < 60; step++)
+            {
+                var item = $"{random.Next(3)}";
+                switch (random.Next(8))
+                {
+                    case 0:
+                        counts.Add((item, random.Next(100), Time()));
+                        await Stock.CountAsync(Guid.NewGuid(), store, [new(item, counts[^1].Quantity, counts[^1].At)], "Sam");
+                        break;
+                    case 1:
+                        delivered.Add((item, 1 + random.Next(20), Time()));
+                        await Stock.DeliverAsync(Guid.NewGuid(), store, $"{step}", delivered[^1].At, [new(item, delivered[^1].Quantity)], "Sam");
+                        break;
+                    case 2 when sold.Count > 0:
+                        var sale = sold[random.Next(sold.Count)];
+                        var refund = Refund(sale, random.Next(2) == 0, Time());
+                        if ((await refunds.SaveRefundAsync(refund)).Result == SaleResult.Stored)
+                            refunded.Add(refund);
+                        break;
+                    default:
+                        sold.Add(Sale(store, 1 + random.Next(3), item, Time()));
+                        await sales.SaveSalesAsync([sold[^1]]);
+                        break;
+                }
+            }
+
+            foreach (var item in new[] { "0", "1", "2" })
+            {
+                // Added up by hand from the last count.
+                var last = counts.Where(c => c.Item == item).OrderBy(c => c.At).Cast<(string Item, int Quantity, DateTime At)?>().LastOrDefault();
+                int? expected = last is not { } count ? null
+                    : count.Quantity
+                      + delivered.Where(d => d.Item == item && d.At > count.At).Sum(d => d.Quantity)
+                      - sold.Concat(refunded.Where(r => r.Restock == true))
+                          .Where(s => s.Lines[0].Barcode == item && s.SoldAt.UtcDateTime > count.At)
+                          .Sum(s => s.Lines[0].Quantity);
+                Assert.Equal((seed, item, (long?)expected), (seed, item, await OnHandAsync(store, item)));
+            }
+        }
+    }
+
+    [Fact]
     public async Task Sales_and_stock_changes_wait_for_the_shops_lock_and_give_up_after_five_seconds()
     {
         await using var db = new SqlConnection(sql.ConnectionString);
