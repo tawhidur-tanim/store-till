@@ -260,30 +260,6 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_demo_receipt_can_be_found_and_says_who_served()
-    {
-        var staff = new ShopStaff(sql.Db);
-        foreach (var (name, manager) in new[] { ("Alex", true), ("Sam", false) })
-            await staff.AddAsync("0116", name, manager, "test", await staff.LastNumberAsync("0116"));
-        await using var db = new SqlConnection(sql.ConnectionString);
-        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), Cancel);
-        await db.ExecuteAsync(script.Replace("sysutcdatetime() at", "cast('2026-06-15T18:00:00' as datetime2) at"));
-        var report = new TillReport(sql.Db);
-        var day = new DateOnly(2026, 6, 15);
-
-        var first = (await report.ReceiptAsync("0116", 1, day, 1001, Cancel))!.Value.Sale;
-        var last = (await report.ReceiptAsync("0116", 1, day, 1018, Cancel))!.Value.Sale;
-        var refund = Assert.Single(await report.RefundsAsync("0116", 1, day, Cancel));
-
-        Assert.Equal("Sam", first.SoldBy);
-        Assert.True(first.SoldAt < last.SoldAt);
-        Assert.Equal(("Sam", "Alex"), (refund.SoldBy, refund.ApprovedBy));
-        var fixes = new List<TotalFix>();
-        await new DailyTotals(sql.Db).CheckAsync(fixes.Add, Cancel);
-        Assert.DoesNotContain(fixes, f => f.Store == "0116");
-    }
-
-    [Fact]
     public async Task The_sales_report_matches_the_sales_and_checks_the_dates()
     {
         // Years of their own, so no other test's sales are in the report for all stores.
@@ -495,7 +471,7 @@ public partial class SupportTests(SqlServer sql)
     public async Task The_till_page_counts_sales_dated_after_they_arrived()
     {
         using var api = await sql.TillClientAsync("S18");
-        Sale Sale(int minutes) => new(Guid.NewGuid(), "S18", 1, DateOnly.FromDateTime(DateTime.UtcNow), DateTimeOffset.UtcNow.AddMinutes(minutes), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        Sale Sale(int minutes) => new(Guid.NewGuid(), "S18", 1, UkTime.Today, DateTimeOffset.UtcNow.AddMinutes(minutes), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
         await api.PostAsJsonAsync("sales", new[] { Sale(10), Sale(2), Sale(-60) }, Cancel);
         // A refund that is kept as an exception, because its sale isn't here.
         var unknown = Sale(10);

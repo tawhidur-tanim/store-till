@@ -113,8 +113,16 @@ public class StockTests(SqlServer sql)
     {
         await CountAsync("K8", 1);
         var store = new SaleStore(sql.Db);
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.OpenAsync(Cancel);
+        // Holds the shop's lock until both tills are waiting for it, so they really are at once.
+        await using var held = await db.BeginTransactionAsync(Cancel);
+        await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-K8', @LockMode = 'Exclusive'", transaction: held);
 
-        await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => store.SaveSalesAsync([Sale("K8", 1)]), Cancel)));
+        var both = Enumerable.Range(0, 2).Select(_ => store.SaveSalesAsync([Sale("K8", 1)])).ToList();
+        await db.UntilBlockingAsync(held, 2);
+        await held.CommitAsync(Cancel);
+        await Task.WhenAll(both);
 
         Assert.Equal(-1, await OnHandAsync("K8"));
     }
@@ -133,7 +141,7 @@ public class StockTests(SqlServer sql)
             // The save writes the sale, then waits for this row. Reading its sale now is a deadlock.
             await db.ExecuteAsync("update dbo.stock set quantity = quantity where store = 'K9'", transaction: other);
             saving = new SaleStore(sql.Db).SaveSalesAsync([sale]);
-            await Task.Delay(1000, Cancel);
+            await db.UntilBlockingAsync(other);
             await db.ExecuteAsync("select count(*) from dbo.sales with (readcommittedlock) where id = @Id", new { sale.Id }, other);
             await other.CommitAsync(Cancel);
         }

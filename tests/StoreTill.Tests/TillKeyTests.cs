@@ -75,10 +75,16 @@ public class TillKeyTests(SqlServer sql)
     [Fact]
     public async Task Blocking_and_setting_up_at_the_same_moment_do_not_stop_each_other()
     {
-        for (var i = 0; i < 30; i++)
+        await using var db = new SqlConnection(sql.ConnectionString);
+        for (var i = 0; i < 100; i++)
         {
             var code = await sql.Tills.NewCodeAsync("K9", 1, "test");
-            await Task.WhenAll(sql.Tills.EnrolAsync(code), sql.Tills.BlockAsync("K9", 1, "test"));
+            var enrolling = sql.Tills.EnrolAsync(code);
+            await Task.WhenAll(enrolling, sql.Tills.BlockAsync("K9", 1, "test"));
+
+            // Whichever went first, the till ends up blocked, or with a key that works.
+            var blocked = await db.ExecuteScalarAsync<bool>("select cast(case when blocked_at is null then 0 else 1 end as bit) from dbo.tills where store = 'K9' and till = 1");
+            Assert.True(blocked || await enrolling is { } key && await TryAsync(key) == HttpStatusCode.OK);
         }
     }
 

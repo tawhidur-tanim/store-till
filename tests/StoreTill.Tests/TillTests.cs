@@ -40,7 +40,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 
-    private static DateTimeOffset Noon => new DateTimeOffset(DateTime.Today.AddHours(12)).ToUniversalTime();
+    private static DateTimeOffset Noon => new DateTimeOffset(Today.ToDateTime(new TimeOnly(12, 0))).ToUniversalTime();
 
     private static async Task SellAsync(TillViewModel till, PaymentMethod payment = PaymentMethod.Cash)
     {

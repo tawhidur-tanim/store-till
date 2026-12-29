@@ -1,3 +1,4 @@
+using System.Net;
 using StoreTill.Client;
 using StoreTill.Core;
 
@@ -60,5 +61,19 @@ public class CashViewModelTests
 
         Assert.Equal("This till has a problem. Call support.", Cash.Message);
         Assert.Contains("Could not check the cash", Assert.Single(_fake.Log.Lines));
+    }
+
+    [Theory]
+    [InlineData(null, "Head office can't be reached. Try again in a moment.")]
+    [InlineData(HttpStatusCode.InternalServerError, "Head office can't be reached. Try again in a moment.")]
+    [InlineData(HttpStatusCode.BadRequest, "Head office did not accept the count. Call support.")]
+    public async Task A_count_that_does_not_get_through_says_why(HttpStatusCode? answer, string message)
+    {
+        _fake.HeadOffice.Problem = new HttpRequestException("no", null, answer);
+
+        await CheckAsync("8");
+
+        Assert.Equal(message, Cash.Message);
+        Assert.Equal(CashResult.None, Cash.Result);
     }
 }

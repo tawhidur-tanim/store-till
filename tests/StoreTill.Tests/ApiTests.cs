@@ -59,64 +59,6 @@ public class ApiTests(SqlServer sql)
         Assert.Equal(HttpStatusCode.NotFound, (await till.GetAsync("openapi/v1.json", Cancel)).StatusCode);
     }
 
-    [Fact]
-    public async Task A_read_stops_when_the_till_gives_up_and_nothing_is_logged_as_an_error()
-    {
-        var errors = new Errors();
-        var finished = new TaskCompletionSource<int>();
-        await using var app = sql.With(host => host
-            .ConfigureLogging(logging => logging.AddProvider(errors))
-            .ConfigureServices(services => services.AddSingleton<IStartupFilter>(new Finished(finished))));
-        var till = app.CreateClient();
-        var key = await sql.KeyAsync("T91", 1);
-        till.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Till", $"{key.Id}.{key.Key}");
-        // Holds the staff list, so the read is still waiting when the till gives up.
-        await using var db = new SqlConnection(sql.ConnectionString);
-        await db.OpenAsync(Cancel);
-        await using var held = await db.BeginTransactionAsync(Cancel);
-        await db.ExecuteAsync("alter table dbo.shop_staff rebuild", transaction: held);
-
-        using var givingUp = new CancellationTokenSource();
-        var reading = till.GetAsync("staff", givingUp.Token);
-        await db.UntilBlockingAsync(held);
-        await givingUp.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
-
-        Assert.Equal(StatusCodes.Status499ClientClosedRequest, await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel));
-        Assert.Empty(errors.Lines);
-    }
-
-    /// <summary>Says how a request ended.</summary>
-    private sealed class Finished(TaskCompletionSource<int> status) : IStartupFilter
-    {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            app.Use(async (context, rest) =>
-            {
-                await rest(context);
-                status.TrySetResult(context.Response.StatusCode);
-            });
-            next(app);
-        };
-    }
-
-    private sealed class Errors : ILoggerProvider, ILogger
-    {
-        public ConcurrentQueue<string> Lines { get; } = new();
-
-        public ILogger CreateLogger(string name) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => level >= LogLevel.Error;
-
-        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? problem, Func<TState, Exception?, string> text)
-        {
-            if (IsEnabled(level))
-                Lines.Enqueue($"{text(state, problem)} {problem}");
-        }
-
-        public void Dispose() { }
-    }
-
     private async Task<TillTotals> TotalsAsync(string store) =>
         Assert.Single((await (await sql.TillClientAsync(store)).GetFromJsonAsync<List<TillTotals>>("banking/2026-12-24", Cancel))!);
 

@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Data.Sqlite;
 using StoreTill.Client;
 using StoreTill.Core;
 
@@ -86,5 +87,34 @@ public class SyncTests
         await Sync.RunAsync();
 
         Assert.Equal("Online", Sync.Status);
+    }
+
+    [Fact]
+    public async Task A_disk_that_cannot_be_used_is_said_and_syncing_goes_on()
+    {
+        _fake.HeadOffice.Problem = new SqliteException("disk full", 13);
+        await Sync.RunAsync();
+        Assert.Equal("This till can't use its disk. Call support.", Sync.Status);
+        Assert.Equal(Health.Bad, Sync.Health);
+
+        _fake.HeadOffice.Problem = null;
+        await Sync.RunAsync();
+
+        Assert.Equal("Online", Sync.Status);
+        Assert.Equal(Health.Good, Sync.Health);
+    }
+
+    [Fact]
+    public async Task A_fault_that_comes_back_after_a_good_sync_is_written_again()
+    {
+        var fault = new InvalidOperationException("a bug");
+        foreach (var problem in new[] { fault, fault, null, fault })
+        {
+            _fake.HeadOffice.Problem = problem;
+            _fake.Clock.Pass(TimeSpan.FromMinutes(6));
+            await Sync.RunAsync();
+        }
+
+        Assert.Equal(2, _fake.Log.Lines.Count);
     }
 }

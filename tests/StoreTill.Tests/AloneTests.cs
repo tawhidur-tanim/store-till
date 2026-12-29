@@ -1,6 +1,13 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Headers;
 using Dapper;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using StoreTill.Api;
 using StoreTill.Api.Data;
 using StoreTill.Api.Support;
@@ -84,6 +91,31 @@ public class AloneTests(SqlServer sql)
         Assert.Equal(45, await db.ExecuteScalarAsync<long>("select quantity from dbo.stock where store = '0116' and barcode = '5000000000017'"));
         var history = await new StockReport(sql.Db, stock).HistoryAsync("0116", "5000000000017", new DateOnly(2026, 6, 15), Cancel);
         Assert.Equal(45, history[0].OnHand);
+    }
+
+    [Fact]
+    public async Task A_demo_receipt_can_be_found_and_says_who_served()
+    {
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync(EmptyShop);
+        var staff = new ShopStaff(sql.Db);
+        foreach (var (name, manager) in new[] { ("Alex", true), ("Sam", false) })
+            await staff.AddAsync("0116", name, manager, "test", await staff.LastNumberAsync("0116"));
+        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), Cancel);
+        await db.ExecuteAsync(script.Replace("sysutcdatetime() at", "cast('2026-06-15T18:00:00' as datetime2) at"));
+        var report = new TillReport(sql.Db);
+        var day = new DateOnly(2026, 6, 15);
+
+        var first = (await report.ReceiptAsync("0116", 1, day, 1001, Cancel))!.Value.Sale;
+        var last = (await report.ReceiptAsync("0116", 1, day, 1018, Cancel))!.Value.Sale;
+        var refund = Assert.Single(await report.RefundsAsync("0116", 1, day, Cancel));
+
+        Assert.Equal("Sam", first.SoldBy);
+        Assert.True(first.SoldAt < last.SoldAt);
+        Assert.Equal(("Sam", "Alex"), (refund.SoldBy, refund.ApprovedBy));
+        var fixes = new List<TotalFix>();
+        await new DailyTotals(sql.Db).CheckAsync(fixes.Add, Cancel);
+        Assert.DoesNotContain(fixes, f => f.Store == "0116");
     }
 
     [Theory]
@@ -176,6 +208,34 @@ public class AloneTests(SqlServer sql)
         }
     }
 
+    // Here because its lock is on the whole staff table, so another test could be the one found waiting.
+    [Fact]
+    public async Task A_read_stops_when_the_till_gives_up_and_nothing_is_logged_as_an_error()
+    {
+        var errors = new Errors();
+        var finished = new TaskCompletionSource<int>();
+        await using var app = sql.With(host => host
+            .ConfigureLogging(logging => logging.AddProvider(errors))
+            .ConfigureServices(services => services.AddSingleton<IStartupFilter>(new Finished(finished))));
+        var till = app.CreateClient();
+        var key = await sql.KeyAsync("T91", 1);
+        till.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Till", $"{key.Id}.{key.Key}");
+        // Holds the staff list, so the read is still waiting when the till gives up.
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.OpenAsync(Cancel);
+        await using var held = await db.BeginTransactionAsync(Cancel);
+        await db.ExecuteAsync("alter table dbo.shop_staff rebuild", transaction: held);
+
+        using var givingUp = new CancellationTokenSource();
+        var reading = till.GetAsync("staff", givingUp.Token);
+        await db.UntilBlockingAsync(held);
+        await givingUp.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+
+        Assert.Equal(StatusCodes.Status499ClientClosedRequest, await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        Assert.Empty(errors.Lines);
+    }
+
     // The check goes through every shop, so it would also repair what another test has just broken.
     [Fact]
     public async Task The_check_puts_right_a_wrong_total_and_says_what_it_changed()
@@ -245,7 +305,7 @@ public class AloneTests(SqlServer sql)
             // The refund takes the store's lock, then waits for this table. Asking for that lock now is a deadlock.
             await db.ExecuteAsync("select count(*) from dbo.refund_exceptions with (tablockx, holdlock)", transaction: other);
             saving = database.SaveRefundAsync(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow));
-            await Task.Delay(1000, Cancel);
+            await db.UntilBlockingAsync(other);
             await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-W2', @LockMode = 'Exclusive'", transaction: other);
         }
 
@@ -261,16 +321,51 @@ public class AloneTests(SqlServer sql)
         SqlConnection.ClearAllPools();
         var database = new DatabaseSetup(sql.Db);
 
-        await using (var someone = new SqlConnection(sql.ConnectionString))
+        // Put back whatever happens, or every test after this one would run without it.
+        try
         {
+            await using var someone = new SqlConnection(sql.ConnectionString);
             await someone.OpenAsync(Cancel);
             var problem = await Assert.ThrowsAsync<InvalidOperationException>(() => database.CreateAsync().WaitAsync(TimeSpan.FromSeconds(20), Cancel));
             Assert.Contains("read_committed_snapshot", problem.Message);
             Assert.Equal(1, await someone.ExecuteScalarAsync<int>("select 1"));
         }
-
-        SqlConnection.ClearAllPools();
-        await database.CreateAsync();
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await database.CreateAsync();
+        }
         Assert.True(await master.ExecuteScalarAsync<bool>("select is_read_committed_snapshot_on from sys.databases where name = 'store_till_test'"));
+    }
+
+    /// <summary>Says how a request ended.</summary>
+    private sealed class Finished(TaskCompletionSource<int> status) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, rest) =>
+            {
+                await rest(context);
+                status.TrySetResult(context.Response.StatusCode);
+            });
+            next(app);
+        };
+    }
+
+    private sealed class Errors : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<string> Lines { get; } = new();
+
+        public ILogger CreateLogger(string name) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel level) => level >= LogLevel.Error;
+
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? problem, Func<TState, Exception?, string> text)
+        {
+            if (IsEnabled(level))
+                Lines.Enqueue($"{text(state, problem)} {problem}");
+        }
+
+        public void Dispose() { }
     }
 }
