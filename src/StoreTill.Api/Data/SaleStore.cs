@@ -6,10 +6,10 @@ namespace StoreTill.Api.Data;
 
 public class SaleStore(DatabaseSettings settings) : ISaleStore
 {
-    public async Task<IEnumerable<Product>> ProductsAsync()
+    public async Task<IEnumerable<Product>> ProductsAsync(CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        return await db.QueryAsync<Product>("select barcode, name, price from dbo.products order by name");
+        return await db.ReadAsync<Product>("select barcode, name, price from dbo.products order by name", null, cancel);
     }
 
     /// <summary>

@@ -49,6 +49,7 @@ else
 </table>
 
 @code {
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
     private StockRow? _item;
     private List<Recount> _recounts = [];
     private List<StockDay> _days = [];
@@ -58,14 +59,15 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        var cancel = Context.CancelIfGone();
         // Longer ones would be cut to fit, and could find something else.
         if (Store.Length > 10 || Barcode.Length > 20 || !await Tills.HasStoreAsync(Store))
             return;
-        _item = (await Report.ItemsAsync(Store, [Barcode])).SingleOrDefault();
+        _item = (await Report.ItemsAsync(Store, [Barcode], cancel)).SingleOrDefault();
         if (_item is null)
             return;
-        _recounts = (await Stock.ToRecountAsync(Store)).Where(r => r.Barcode == _item.Barcode).ToList();
-        _days = await Report.HistoryAsync(Store, _item.Barcode, UkTime.Today);
+        _recounts = (await Stock.ToRecountAsync(Store, cancel)).Where(r => r.Barcode == _item.Barcode).ToList();
+        _days = await Report.HistoryAsync(Store, _item.Barcode, UkTime.Today, cancel);
     }
 
     private static string Shown(long quantity) => quantity == 0 ? "" : quantity.ToString();

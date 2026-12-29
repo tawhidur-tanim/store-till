@@ -33,7 +33,7 @@ public static class TillEndpoints
             .WithSummary("A till says its version, its time and what is waiting.")
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
-        app.MapGet("/staff", async (ShopStaff staff, ClaimsPrincipal user) => TypedResults.Ok(await staff.ListAsync(user.Store())))
+        app.MapGet("/staff", async (ShopStaff staff, ClaimsPrincipal user, CancellationToken cancel) => TypedResults.Ok(await staff.ListAsync(user.Store(), cancel)))
             .WithSummary("The store's staff, for signing in at the till.");
     }
 }

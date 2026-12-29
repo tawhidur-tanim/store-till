@@ -35,7 +35,7 @@ public class CashServiceTests
     {
         _store.Totals.Add(new TillTotals(1, 1, 20m, 0m, counted, "Sam", soldSince));
 
-        Assert.Empty(await Service.ExplainTillAsync("0116", Day, 1));
+        Assert.Empty(await Service.ExplainTillAsync("0116", Day, 1, TestContext.Current.CancellationToken));
         Assert.Null(_store.LookedFor);
     }
 
@@ -44,7 +44,7 @@ public class CashServiceTests
     {
         _store.Totals.Add(new TillTotals(1, 1, 30m, 0m, 20m, "Sam"));
 
-        var clues = await Service.ExplainTillAsync("0116", Day, 1);
+        var clues = await Service.ExplainTillAsync("0116", Day, 1, TestContext.Current.CancellationToken);
 
         Assert.Equal(-10m, _store.LookedFor);
         Assert.Contains(clues, c => c.Kind == ClueKind.OneNote);

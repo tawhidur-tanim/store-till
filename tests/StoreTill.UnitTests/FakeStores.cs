@@ -24,7 +24,7 @@ public class FakeSaleStore : ISaleStore, IRefundStore
         return Task.CompletedTask;
     }
 
-    public Task<IEnumerable<Product>> ProductsAsync() => Task.FromResult<IEnumerable<Product>>([]);
+    public Task<IEnumerable<Product>> ProductsAsync(CancellationToken cancel = default) => Task.FromResult<IEnumerable<Product>>([]);
 
     private SaleReply Save(Sale sale)
     {
@@ -41,9 +41,9 @@ public class FakeCashStore : ICashStore
     /// <summary>The difference asked about, if clues were looked for.</summary>
     public decimal? LookedFor { get; private set; }
 
-    public Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day) => Task.FromResult<IEnumerable<TillTotals>>(Totals);
+    public Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day, CancellationToken cancel = default) => Task.FromResult<IEnumerable<TillTotals>>(Totals);
 
-    public Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference)
+    public Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference, CancellationToken cancel = default)
     {
         LookedFor = difference;
         return Task.FromResult<IEnumerable<CashClue>>([]);

@@ -77,6 +77,7 @@
 }
 
 @code {
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
     private List<(StockRow Item, string? Recount)> _rows = [];
     private int _total;
     private int _page;
@@ -100,7 +101,7 @@
             return;
         Q = string.IsNullOrWhiteSpace(Q) || Q.Length > 100 ? null : Q.Trim();
         _page = int.TryParse(PageNumber, out var page) && page is > 0 and < 100_000 ? page : 1;
-        (_rows, _total) = await Report.PageAsync(Store, Q, _page);
+        (_rows, _total) = await Report.PageAsync(Store, Q, _page, Context.CancelIfGone());
     }
 
     private string Link(int page) =>

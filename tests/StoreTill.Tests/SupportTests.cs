@@ -114,8 +114,8 @@ public partial class SupportTests(SqlServer sql)
             Assert.Equal(HttpStatusCode.Redirect, (await SendFormAsync(admin, page, form, fields)).StatusCode);
         }
 
-        Assert.Empty(await staff.ListAsync("S11"));
-        Assert.Single(await new TillReport(sql.Db).EventsAsync("S11", 1), e => e.What == "Blocked");
+        Assert.Empty(await staff.ListAsync("S11", Cancel));
+        Assert.Single(await new TillReport(sql.Db).EventsAsync("S11", 1, Cancel), e => e.What == "Blocked");
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public partial class SupportTests(SqlServer sql)
         // A different sale with an id that is taken stays on the list.
         await SendAsync(other with { Payment = PaymentMethod.Card });
 
-        var refused = await new TillReport(sql.Db).RefusedAsync("S20", 1);
+        var refused = await new TillReport(sql.Db).RefusedAsync("S20", 1, Cancel);
 
         Assert.Equal(SaleRules.UsedId, Assert.Single(refused).Reason);
     }
@@ -271,9 +271,9 @@ public partial class SupportTests(SqlServer sql)
         var report = new TillReport(sql.Db);
         var day = new DateOnly(2026, 6, 15);
 
-        var first = (await report.ReceiptAsync("0116", 1, day, 1001))!.Value.Sale;
-        var last = (await report.ReceiptAsync("0116", 1, day, 1018))!.Value.Sale;
-        var refund = Assert.Single(await report.RefundsAsync("0116", 1, day));
+        var first = (await report.ReceiptAsync("0116", 1, day, 1001, Cancel))!.Value.Sale;
+        var last = (await report.ReceiptAsync("0116", 1, day, 1018, Cancel))!.Value.Sale;
+        var refund = Assert.Single(await report.RefundsAsync("0116", 1, day, Cancel));
 
         Assert.Equal("Sam", first.SoldBy);
         Assert.True(first.SoldAt < last.SoldAt);
@@ -466,9 +466,9 @@ public partial class SupportTests(SqlServer sql)
         // The cash check the README describes still works.
         var sales = new CashStore(sql.Db);
         var date = DateOnly.FromDateTime(DateTime.Parse(now));
-        var cash = Assert.Single(await sales.DayAsync("0116", date)).Cash;
+        var cash = Assert.Single(await sales.DayAsync("0116", date, Cancel)).Cash;
         await sales.CountAsync("0116", date, 1, new CashCount(cash - 28, "Sam"));
-        var totals = Assert.Single(await sales.DayAsync("0116", date));
+        var totals = Assert.Single(await sales.DayAsync("0116", date, Cancel));
         Assert.Equal((-28m, false), (totals.Difference, totals.SoldSinceCount));
     }
 
@@ -530,7 +530,7 @@ public partial class SupportTests(SqlServer sql)
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(hour, -1, sysutcdatetime()) where store = 'S14' and till = 4");
 
-        var tills = await new TillReport(sql.Db).TillsAsync("S14");
+        var tills = await new TillReport(sql.Db).TillsAsync("S14", Cancel);
 
         Assert.Equal([(4, "Not heard from"), (3, "Sales waiting"), (1, "Sales refused"), (2, null)], tills.Select(t => (t.Till, t.Problem)));
     }
@@ -578,7 +578,7 @@ public partial class SupportTests(SqlServer sql)
 
         await SendFormAsync(admin, "/support/stores/S13/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"));
 
-        Assert.Empty(await new ShopStaff(sql.Db).ListAsync("S13"));
+        Assert.Empty(await new ShopStaff(sql.Db).ListAsync("S13", Cancel));
     }
 
     [Fact]

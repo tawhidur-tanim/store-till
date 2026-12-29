@@ -151,6 +151,7 @@ else
 </table>
 
 @code {
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
     private TillRow? _till;
     private TillTotals? _totals;
     private List<CashClue> _clues = [];
@@ -178,20 +179,21 @@ else
 
     private async Task LoadAsync()
     {
-        _till = await Report.TillAsync(Store, Till);
+        var cancel = Context.CancelIfGone();
+        _till = await Report.TillAsync(Store, Till, cancel);
         if (_till is null)
             return;
-        _totals = (await Cash.DayAsync(Store, _day)).SingleOrDefault(t => t.Till == Till);
-        _clues = await Cash.ExplainAsync(Store, _day, _totals);
-        _ahead = await Report.DatedAheadAsync(Store, Till, _day);
-        _refunds = (await Report.RefundsAsync(Store, Till, _day)).ToList();
+        _totals = (await Cash.DayAsync(Store, _day, cancel)).SingleOrDefault(t => t.Till == Till);
+        _clues = await Cash.ExplainAsync(Store, _day, _totals, cancel);
+        _ahead = await Report.DatedAheadAsync(Store, Till, _day, cancel);
+        _refunds = (await Report.RefundsAsync(Store, Till, _day, cancel)).ToList();
         // The printed number starts with the store and till. Either form will do.
         var typed = Receipt?.Trim() ?? "";
         var start = $"{Store}-{Till}-";
         if (int.TryParse(typed.StartsWith(start) ? typed[start.Length..] : typed, out _number))
-            _receipt = await Report.ReceiptAsync(Store, Till, _day, _number);
-        _events = (await Report.EventsAsync(Store, Till)).ToList();
-        _refused = (await Report.RefusedAsync(Store, Till)).ToList();
+            _receipt = await Report.ReceiptAsync(Store, Till, _day, _number, cancel);
+        _events = (await Report.EventsAsync(Store, Till, cancel)).ToList();
+        _refused = (await Report.RefusedAsync(Store, Till, cancel)).ToList();
     }
 
     private async Task NewCodeAsync(string who)

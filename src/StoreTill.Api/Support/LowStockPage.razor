@@ -37,6 +37,7 @@
 </table>
 
 @code {
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
     private List<LowStock> _items = [];
     private bool _exists;
 
@@ -47,6 +48,6 @@
         // Store codes are 10 characters at most, and a longer one would be cut to fit.
         _exists = Store.Length <= 10 && await Tills.HasStoreAsync(Store);
         if (_exists)
-            _items = await Report.LowAsync(Store, UkTime.Today);
+            _items = await Report.LowAsync(Store, UkTime.Today, Context.CancelIfGone());
     }
 }

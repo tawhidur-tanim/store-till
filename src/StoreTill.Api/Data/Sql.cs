@@ -14,6 +14,23 @@ internal static class Sql
     // Dapper sends times as the old datetime type, which can be 2 ms out.
     public static void UsePreciseTimes() => SqlMapper.AddTypeMap(typeof(DateTime), DbType.DateTime2);
 
+    /// <summary>A read that stops if whoever asked for it has gone.</summary>
+    public static async Task<List<T>> ReadAsync<T>(this SqlConnection db, string sql, object? values, CancellationToken cancel) =>
+        (await OrCancelled(db.QueryAsync<T>(new CommandDefinition(sql, values, cancellationToken: cancel)), cancel)).AsList();
+
+    // SqlClient can report a cancelled read as a SqlException or an InvalidOperationException, which would be logged as an error.
+    public static async Task<T> OrCancelled<T>(Task<T> read, CancellationToken cancel)
+    {
+        try
+        {
+            return await read;
+        }
+        catch (Exception e) when (e is SqlException or InvalidOperationException && cancel.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("The read was cancelled.", e, cancel);
+        }
+    }
+
     // store is varchar. Sending it as nvarchar would stop SQL Server using the index properly.
     public static DbString Ansi(string? value) => new() { Value = value, IsAnsi = true, Length = 10 };
 

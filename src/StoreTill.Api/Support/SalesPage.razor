@@ -78,6 +78,7 @@ else
 }
 
 @code {
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
     private DateOnly _from, _to, _day;
     private string? _problem;
     private List<DaySales> _days = [];
@@ -93,6 +94,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        var cancel = Context.CancelIfGone();
         Store = string.IsNullOrWhiteSpace(Store) ? null : Store.Trim();
         _to = DateOnly.TryParse(To, out var to) ? to : UkTime.Today;
         _from = DateOnly.TryParse(From, out var from) ? from : Sale.IsSensible(_to) ? _to.AddDays(-29) : _to;
@@ -108,16 +110,16 @@ else
         if (_problem is not null)
             return;
 
-        _days = await Report.DaysAsync(Store, _from, _to);
+        _days = await Report.DaysAsync(Store, _from, _to, cancel);
         if (_days.Count > 0)
         {
-            _refunds = await Report.RefundsAsync(Store, _from, _to);
-            _items = await Report.BestAndWorstAsync(Store, _from, _to);
+            _refunds = await Report.RefundsAsync(Store, _from, _to, cancel);
+            _items = await Report.BestAndWorstAsync(Store, _from, _to, cancel);
             if (Store is null)
-                _shops = await Report.ShopsAsync(_from, _to);
+                _shops = await Report.ShopsAsync(_from, _to, cancel);
         }
         if (Store is not null)
-            _hours = await Report.HoursAsync(Store, _day);
+            _hours = await Report.HoursAsync(Store, _day, cancel);
     }
 
     private IEnumerable<(string, decimal)> EveryHour() => _hours.Select(h => ($"{h.Hour:00}:00", h.Amount));

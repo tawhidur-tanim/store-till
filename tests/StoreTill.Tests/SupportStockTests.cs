@@ -110,10 +110,10 @@ public partial class SupportTests
                 }
             }
 
-            var days = await report.HistoryAsync(store, Shirt, today);
+            var days = await report.HistoryAsync(store, Shirt, today, TestContext.Current.CancellationToken);
 
             Assert.Equal(StockReport.HistoryDays, days.Count);
-            var kept = Assert.Single(await report.ItemsAsync(store, [Shirt])).OnHand;
+            var kept = Assert.Single(await report.ItemsAsync(store, [Shirt], TestContext.Current.CancellationToken)).OnHand;
             Assert.Equal(kept, days[0].OnHand);
             foreach (var day in days)
             {
@@ -159,7 +159,7 @@ public partial class SupportTests
         await new SaleStore(sql.Db).SaveSalesAsync([Sold("P3", 2, Shirt, DateTime.UtcNow)]);
         Assert.Equal("/support/stores/P3/stock?already=1", await SentAsync(admin, page, "count", count));
         Assert.Equal(10, await OnHandAsync("P3", Shirt));
-        var row = Assert.Single(await new StockReport(sql.Db, Stock).ItemsAsync("P3", [Shirt]));
+        var row = Assert.Single(await new StockReport(sql.Db, Stock).ItemsAsync("P3", [Shirt], TestContext.Current.CancellationToken));
         Assert.StartsWith("Admin", row.CountedBy);
     }
 
@@ -375,7 +375,7 @@ public partial class SupportTests
             first = today.AddDays(-27).ToDateTime(default), before = today.AddDays(-28).ToDateTime(default)
         });
 
-        var low = await new StockReport(sql.Db, Stock).LowAsync("P7", today);
+        var low = await new StockReport(sql.Db, Stock).LowAsync("P7", today, TestContext.Current.CancellationToken);
 
         // Jeans first with nothing left. Shirts sell 2 a day. Scarves have enough, socks only came back, towels aren't counted.
         Assert.Equal([(Jeans, -2L, 0m, 1L), (Shirt, 7L, 3.5m, 21L)], low.Select(i => (i.Barcode, i.OnHand, i.DaysLeft, i.Order)));

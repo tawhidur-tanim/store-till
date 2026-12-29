@@ -16,5 +16,5 @@ public interface IStockStore
     Task<bool> DeliverAsync(Guid formId, string store, string note, DateTime arrivedAt, IReadOnlyCollection<DeliveryLine> lines, string who);
 
     /// <summary>Counted items below zero, or with a refund since the count that stock couldn't take in.</summary>
-    Task<List<Recount>> ToRecountAsync(string store);
+    Task<List<Recount>> ToRecountAsync(string store, CancellationToken cancel = default);
 }

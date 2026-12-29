@@ -159,12 +159,12 @@ public class StockTests(SqlServer sql)
         Assert.Equal(8, await OnHandAsync("K11"));
         await refunds.SaveRefundAsync(Refund(sale, false));
         Assert.Equal(8, await OnHandAsync("K11"));
-        Assert.Empty(await Stock.ToRecountAsync("K11"));
+        Assert.Empty(await Stock.ToRecountAsync("K11", Cancel));
 
         // A till that doesn't ask yet.
         await refunds.SaveRefundAsync(Refund(sale, null));
         Assert.Equal(8, await OnHandAsync("K11"));
-        Assert.Equal([new Recount("1", "A refund did not say if the item went back on the shelf")], await Stock.ToRecountAsync("K11"));
+        Assert.Equal([new Recount("1", "A refund did not say if the item went back on the shelf")], await Stock.ToRecountAsync("K11", Cancel));
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public class StockTests(SqlServer sql)
         await refunds.SaveRefundAsync(Refund(Sale("K17", 1), false));
         await refunds.SaveRefundAsync(Refund(Sale("K17", 1, "2"), null));
 
-        Assert.Equal(["2"], (await Stock.ToRecountAsync("K17")).Select(r => r.Barcode));
+        Assert.Equal(["2"], (await Stock.ToRecountAsync("K17", Cancel)).Select(r => r.Barcode));
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public class StockTests(SqlServer sql)
         Assert.Equal(SaleResult.KeptAsException, (await refunds.SaveRefundAsync(refund)).Result);
         await refunds.SaveRefundAsync(second);
         Assert.Equal(10, await OnHandAsync("K12"));
-        Assert.Equal(["1", "2"], (await Stock.ToRecountAsync("K12")).Select(r => r.Barcode));
+        Assert.Equal(["1", "2"], (await Stock.ToRecountAsync("K12", Cancel)).Select(r => r.Barcode));
 
         // Item 2 is counted again, which covers its refund.
         await CountAsync("K12", 10, DateTime.UtcNow, "2");
@@ -209,7 +209,7 @@ public class StockTests(SqlServer sql)
 
         Assert.Equal(10, await OnHandAsync("K12"));
         Assert.Equal(10, await OnHandAsync("K12", "2"));
-        Assert.Empty(await Stock.ToRecountAsync("K12"));
+        Assert.Empty(await Stock.ToRecountAsync("K12", Cancel));
     }
 
     [Fact]

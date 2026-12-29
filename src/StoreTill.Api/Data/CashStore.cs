@@ -7,13 +7,13 @@ namespace StoreTill.Api.Data;
 
 public class CashStore(DatabaseSettings settings) : ICashStore
 {
-    public async Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day)
+    public async Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         // The full join keeps a till that was counted but sold nothing, and one that sold but was not counted.
         // A till only counts once all its sales are uploaded, so cash that arrives after the count was taken after it.
         // Both times are head office's, because a till's clock can be wrong.
-        return await db.QueryAsync<TillTotals>("""
+        return await db.ReadAsync<TillTotals>("""
             select coalesce(s.till, c.till) as Till,
                    coalesce(s.sales, 0)     as Sales,
                    coalesce(s.cash, 0)      as Cash,
@@ -38,7 +38,7 @@ public class CashStore(DatabaseSettings settings) : ICashStore
                        from dbo.cash_counts
                        where store = @store and trading_day = cast(@day as date)) as c on c.till = s.till
             order by Till
-            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
     }
 
     /// <summary>
@@ -46,10 +46,10 @@ public class CashStore(DatabaseSettings settings) : ICashStore
     /// Something entered as cash that wasn't cash makes the till short by its total.
     /// Something entered as card that was cash makes it over by its total. Refunds have negative totals, so they work the other way round.
     /// </summary>
-    public async Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference)
+    public async Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        var rows = await db.QueryAsync<ClueSale>("""
+        var rows = await db.ReadAsync<ClueSale>("""
             with day_sales as
             (
                 select s.id, s.sold_at, s.payment, s.total, i.items
@@ -77,7 +77,7 @@ public class CashStore(DatabaseSettings settings) : ICashStore
             where (d.payment = 'Cash' and d.total = -@difference)
                or (d.payment = 'Card' and d.total = @difference)
             order by Repeated desc, d.sold_at
-            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), till, difference });
+            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), till, difference }, cancel);
 
         return rows.Select(r => new CashClue(
             r.Payment == "Card" ? ClueKind.CardShouldBeCash

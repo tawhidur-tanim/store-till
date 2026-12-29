@@ -25,8 +25,8 @@ public class AloneTests(SqlServer sql)
         {
             var report = new StockReport(sql.Db, new StockStore(sql.Db));
 
-            var (first, total) = await report.PageAsync("PAGES", "Paged", 1);
-            var (second, _) = await report.PageAsync("PAGES", "Paged", 2);
+            var (first, total) = await report.PageAsync("PAGES", "Paged", 1, Cancel);
+            var (second, _) = await report.PageAsync("PAGES", "Paged", 2, Cancel);
 
             Assert.Equal((60, 50, 10), (total, first.Count, second.Count));
             Assert.Equal("Paged 60", second[0].Item.Name);
@@ -46,7 +46,7 @@ public class AloneTests(SqlServer sql)
         await db.ExecuteAsync("insert into dbo.stock (store, barcode, quantity, counted_at) values ('MANY', @barcode, -1, sysutcdatetime())", items);
         try
         {
-            var (rows, _) = await new StockReport(sql.Db, new StockStore(sql.Db)).PageAsync("MANY", null, 1);
+            var (rows, _) = await new StockReport(sql.Db, new StockStore(sql.Db)).PageAsync("MANY", null, 1, Cancel);
 
             Assert.Equal(("Many 10000", "Below zero"), (rows[0].Item.Name, rows[0].Recount));
         }
@@ -82,7 +82,7 @@ public class AloneTests(SqlServer sql)
         await db.ExecuteAsync(script.Replace("sysutcdatetime() at", "cast('2026-06-15T18:00:00' as datetime2) at"));
 
         Assert.Equal(45, await db.ExecuteScalarAsync<long>("select quantity from dbo.stock where store = '0116' and barcode = '5000000000017'"));
-        var history = await new StockReport(sql.Db, stock).HistoryAsync("0116", "5000000000017", new DateOnly(2026, 6, 15));
+        var history = await new StockReport(sql.Db, stock).HistoryAsync("0116", "5000000000017", new DateOnly(2026, 6, 15), Cancel);
         Assert.Equal(45, history[0].OnHand);
     }
 
@@ -107,7 +107,7 @@ public class AloneTests(SqlServer sql)
         {
             // Towels nearly gone and the refunded jeans back on the shelf.
             Assert.Equal([33, 22, 26, 24, 2], (await KeptAsync()).Select(k => (int)k.Item2));
-            Assert.Empty(await stock.ToRecountAsync("0116"));
+            Assert.Empty(await stock.ToRecountAsync("0116", Cancel));
         }
         await RunAsync("2026-06-16T18:00:00");
 
@@ -115,7 +115,7 @@ public class AloneTests(SqlServer sql)
         var kept = (await KeptAsync()).ToList();
         Assert.Equal(countedFirst ? 1 : 5, kept.Count);
         foreach (var (barcode, quantity) in kept)
-            Assert.Equal(quantity, (await report.HistoryAsync("0116", barcode, new DateOnly(2026, 6, 16)))[0].OnHand);
+            Assert.Equal(quantity, (await report.HistoryAsync("0116", barcode, new DateOnly(2026, 6, 16), Cancel))[0].OnHand);
         if (countedFirst)
             Assert.Equal(("5000000000017", 86L), kept[0]);
     }

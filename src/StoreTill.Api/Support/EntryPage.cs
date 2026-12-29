@@ -43,10 +43,10 @@ public abstract class EntryPage : ComponentBase
             Saving = form["do"] == "save";
             Boxes = form.Where(f => f.Key.StartsWith("n_", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(f.Value)).ToDictionary(f => f.Key[2..], f => f.Value.ToString());
         }
-        var (found, total) = await Report.FindAsync(Store, Search, Shown);
+        var (found, total) = await Report.FindAsync(Store, Search, Shown, Context.CancelIfGone());
         // Items with a number typed stay on the page, whatever is searched for.
         var chosen = Boxes.Keys.Take(StockForm.MostItems).Concat(Item is null ? [] : [Item]).Where(b => b.Length <= 20).ToList();
-        var first = chosen.Count == 0 ? [] : await Report.ItemsAsync(Store, chosen);
+        var first = chosen.Count == 0 ? [] : await Report.ItemsAsync(Store, chosen, Context.CancelIfGone());
         Rows = first.Concat(found.Where(f => first.All(c => c.Barcode != f.Barcode))).ToList();
         Total = total;
     }

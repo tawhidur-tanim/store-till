@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -70,6 +72,8 @@ public sealed class SqlServer : IAsyncLifetime
         return _app.WithWebHostBuilder(host => host.UseEnvironment(environment));
     }
 
+    public WebApplicationFactory<DatabaseSetup> With(Action<IWebHostBuilder> change) => _app.WithWebHostBuilder(change);
+
     public DatabaseSettings Db { get; } = new(Connection(Database));
 
     public Tills Tills { get; } = new(new DatabaseSettings(Connection(Database)));
@@ -104,4 +108,25 @@ public sealed class SqlServer : IAsyncLifetime
 internal static class OneRefund
 {
     public static async Task<SaleReply> SaveRefundAsync(this IRefundStore refunds, Sale refund) => (await refunds.SaveRefundsAsync([refund]))[0];
+}
+
+internal static class Blocking
+{
+    /// <summary>Waits until that many others are stuck behind a lock this connection holds.</summary>
+    public static async Task UntilBlockingAsync(this SqlConnection db, DbTransaction held, int others = 1)
+    {
+        var clock = Stopwatch.StartNew();
+        while (await db.ExecuteScalarAsync<int>("""
+            select count(distinct waiting.request_session_id)
+            from sys.dm_tran_locks as mine
+            join sys.dm_tran_locks as waiting
+              on waiting.resource_database_id = mine.resource_database_id and waiting.resource_type = mine.resource_type
+             and waiting.resource_associated_entity_id = mine.resource_associated_entity_id and waiting.resource_description = mine.resource_description
+            where mine.request_session_id = @@spid and mine.request_status = 'GRANT' and waiting.request_status <> 'GRANT'
+            """, transaction: held) < others)
+        {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), "Nothing came to wait for the lock.");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+    }
 }

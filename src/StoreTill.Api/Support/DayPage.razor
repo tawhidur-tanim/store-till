@@ -73,6 +73,7 @@
 </table>
 
 @code {
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
     private List<int> _tills = [];
     private List<TillRow> _status = [];
     private List<TillTotals> _totals = [];
@@ -84,13 +85,14 @@
 
     protected override async Task OnInitializedAsync()
     {
+        var cancel = Context.CancelIfGone();
         _day = DateOnly.TryParse(Day, out var day) ? day : UkTime.Today;
         // Store codes are 10 characters at most, and a longer one would be cut to fit.
         if (Store.Length > 10)
             return;
-        _totals = (await Cash.DayAsync(Store, _day)).ToList();
-        _refunds = (await Report.RefundTotalsAsync(Store, _day)).ToList();
-        _status = (await Report.TillsAsync(Store)).ToList();
+        _totals = (await Cash.DayAsync(Store, _day, cancel)).ToList();
+        _refunds = (await Report.RefundTotalsAsync(Store, _day, cancel)).ToList();
+        _status = (await Report.TillsAsync(Store, cancel)).ToList();
         _tills = _status.Select(t => t.Till).Union(_totals.Select(t => t.Till)).Order().ToList();
     }
 

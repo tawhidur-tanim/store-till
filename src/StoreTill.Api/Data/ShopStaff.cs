@@ -7,15 +7,15 @@ namespace StoreTill.Api.Data;
 /// <summary>Who can use the tills in each store.</summary>
 public class ShopStaff(DatabaseSettings settings)
 {
-    public async Task<IEnumerable<StaffMember>> ListAsync(string store)
+    public async Task<IEnumerable<StaffMember>> ListAsync(string store, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        return await db.QueryAsync<StaffMember>("""
+        return await db.ReadAsync<StaffMember>("""
             select number as Number, name as Name, manager as Manager, pin_hash as PinHash
             from dbo.shop_staff
             where store = @store and left_at is null
             order by number
-            """, new { store = Sql.Ansi(store) });
+            """, new { store = Sql.Ansi(store) }, cancel);
     }
 
     /// <summary>The highest number given out so far, leavers included.</summary>

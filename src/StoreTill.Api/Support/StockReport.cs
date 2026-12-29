@@ -56,15 +56,15 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
     private const string Matches = " (@search is null or p.name like @like escape '\\' or p.barcode = @code) ";
 
     /// <summary>One page of a shop's items, those to count again first, with how many items there are in all.</summary>
-    public async Task<(List<(StockRow Item, string? Recount)> Rows, int Total)> PageAsync(string store, string? search, int page)
+    public async Task<(List<(StockRow Item, string? Recount)> Rows, int Total)> PageAsync(string store, string? search, int page, CancellationToken cancel = default)
     {
-        var recount = (await stock.ToRecountAsync(store)).GroupBy(r => r.Barcode)
+        var recount = (await stock.ToRecountAsync(store, cancel)).GroupBy(r => r.Barcode)
             .ToDictionary(g => g.Key, g => string.Join(". ", g.Select(r => r.Why)));
         // Sent as one value, as there can be more of them than a query takes parameters.
         var values = Values(store, search, new { first = JsonSerializer.Serialize(recount.Keys), skip = (page - 1) * PageSize, PageSize });
         await using var db = new SqlConnection(settings.ConnectionString);
-        var total = await db.ExecuteScalarAsync<int>($"select count(*) from dbo.products as p where {Matches}", values);
-        var rows = await db.QueryAsync<StockRow>(WithWho($"""
+        var total = (await db.ReadAsync<int>($"select count(*) from dbo.products as p where {Matches}", values, cancel)).Single();
+        var rows = await db.ReadAsync<StockRow>(WithWho($"""
             select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, s.counted_at as CountedAt,
                    case when p.barcode in (select barcode from openjson(@first) with (barcode varchar(20) '$')) then 0 else 1 end as Later
             from dbo.products as p
@@ -72,36 +72,36 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
             where {Matches}
             order by Later, p.name, p.barcode
             offset @skip rows fetch next @PageSize rows only
-            """, "i.Later, i.Name, i.Barcode"), values);
+            """, "i.Later, i.Name, i.Barcode"), values, cancel);
         return (rows.Select(r => (r, recount.GetValueOrDefault(r.Barcode))).ToList(), total);
     }
 
     /// <summary>The first items that match, for choosing what to count or what was delivered.</summary>
-    public async Task<(List<StockRow> Rows, int Total)> FindAsync(string store, string? search, int most)
+    public async Task<(List<StockRow> Rows, int Total)> FindAsync(string store, string? search, int most, CancellationToken cancel = default)
     {
         var values = Values(store, search, new { most });
         await using var db = new SqlConnection(settings.ConnectionString);
-        var total = await db.ExecuteScalarAsync<int>($"select count(*) from dbo.products as p where {Matches}", values);
-        var rows = await db.QueryAsync<StockRow>(
-            WithWho($"{Items} where {Matches} order by p.name, p.barcode offset 0 rows fetch next @most rows only", "i.Name, i.Barcode"), values);
+        var total = (await db.ReadAsync<int>($"select count(*) from dbo.products as p where {Matches}", values, cancel)).Single();
+        var rows = await db.ReadAsync<StockRow>(
+            WithWho($"{Items} where {Matches} order by p.name, p.barcode offset 0 rows fetch next @most rows only", "i.Name, i.Barcode"), values, cancel);
         return (rows.ToList(), total);
     }
 
-    public async Task<List<StockRow>> ItemsAsync(string store, IEnumerable<string> barcodes)
+    public async Task<List<StockRow>> ItemsAsync(string store, IEnumerable<string> barcodes, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         // Read as varchar, like the column. Compared as nvarchar, the index on it isn't used.
-        return (await db.QueryAsync<StockRow>(WithWho($"""
+        return await db.ReadAsync<StockRow>(WithWho($"""
             {Items}
             where p.barcode in (select barcode from openjson(@barcodes) with (barcode varchar(20) '$'))
-            """, "i.Name, i.Barcode"), new { store = Sql.Ansi(store), barcodes = JsonSerializer.Serialize(barcodes) })).ToList();
+            """, "i.Name, i.Barcode"), new { store = Sql.Ansi(store), barcodes = JsonSerializer.Serialize(barcodes) }, cancel);
     }
 
     /// <summary>The counted items that will run out before an order would be expected to last, soonest first.</summary>
-    public async Task<List<LowStock>> LowAsync(string store, DateOnly today)
+    public async Task<List<LowStock>> LowAsync(string store, DateOnly today, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        var sold = await db.QueryAsync<LowStock>("""
+        var sold = await db.ReadAsync<LowStock>("""
             select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, sum(d.quantity) as Sold
             from dbo.stock as s
             join dbo.products as p on p.barcode = s.barcode
@@ -109,16 +109,15 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
             where s.store = @store and d.trading_day between cast(@from as date) and cast(@to as date)
             group by p.barcode, p.name, s.quantity
             having sum(d.quantity) > 0
-            """, new { store = Sql.Ansi(store), from = today.AddDays(1 - SalesDays).ToDateTime(default), to = today.ToDateTime(default) });
+            """, new { store = Sql.Ansi(store), from = today.AddDays(1 - SalesDays).ToDateTime(default), to = today.ToDateTime(default) }, cancel);
         return sold.Where(i => i.Order > 0).OrderBy(i => i.DaysLeft).ThenBy(i => i.Name).ToList();
     }
 
-    public async Task<BookedDelivery?> DeliveryAsync(string store, string note)
+    public async Task<BookedDelivery?> DeliveryAsync(string store, string note, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        return await db.QuerySingleOrDefaultAsync<BookedDelivery>(
-            "select form_id as FormId, saved_at as SavedAt, who as Who from dbo.deliveries where store = @store and note = @note",
-            new { store = Sql.Ansi(store), note });
+        return (await db.ReadAsync<BookedDelivery>(
+            "select form_id as FormId, saved_at as SavedAt, who as Who from dbo.deliveries where store = @store and note = @note", new { store = Sql.Ansi(store), note }, cancel)).SingleOrDefault();
     }
 
     private static DynamicParameters Values(string store, string? search, object more)
@@ -136,10 +135,10 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
     /// The last days of an item, newest first, worked out again from the sales, counts and deliveries.
     /// It follows the same rules as dbo.stock, so today ends on the number kept there.
     /// </summary>
-    public async Task<List<StockDay>> HistoryAsync(string store, string barcode, DateOnly today)
+    public async Task<List<StockDay>> HistoryAsync(string store, string barcode, DateOnly today, CancellationToken cancel = default)
     {
         var first = today.AddDays(1 - HistoryDays);
-        var events = await EventsAsync(store, barcode, first.ToDateTime(default).ToUtc());
+        var events = await EventsAsync(store, barcode, first.ToDateTime(default).ToUtc(), cancel);
         var days = new List<StockDay>();
         long? onHand = null;
         var next = 0;
@@ -180,10 +179,10 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
     }
 
     // In the order they happened. A count comes after anything at the same moment, because it already saw it.
-    private async Task<List<StockEvent>> EventsAsync(string store, string barcode, DateTime from)
+    private async Task<List<StockEvent>> EventsAsync(string store, string barcode, DateTime from, CancellationToken cancel)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        return (await db.QueryAsync<StockEvent>("""
+        return await db.ReadAsync<StockEvent>("""
             -- From the last count before the first day shown, if there is one.
             declare @since datetime2(3) = coalesce(
                 (select max(l.counted_at)
@@ -235,6 +234,6 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
             from events
             where at >= @since
             order by at, counted, saved_at
-            """, new { store = Sql.Ansi(store), barcode = new DbString { Value = barcode, IsAnsi = true, Length = 20 }, from })).ToList();
+            """, new { store = Sql.Ansi(store), barcode = new DbString { Value = barcode, IsAnsi = true, Length = 20 }, from }, cancel);
     }
 }

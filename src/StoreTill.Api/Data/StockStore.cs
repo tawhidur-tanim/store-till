@@ -126,10 +126,10 @@ public class StockStore(DatabaseSettings settings) : IStockStore
             throw new ArgumentException("Times before 2020 are not accepted.");
     }
 
-    public async Task<List<Recount>> ToRecountAsync(string store)
+    public async Task<List<Recount>> ToRecountAsync(string store, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        return (await db.QueryAsync<Recount>("""
+        return await db.ReadAsync<Recount>("""
             select barcode as Barcode, 'Below zero' as Why
             from dbo.stock
             where store = @store and quantity < 0
@@ -149,6 +149,6 @@ public class StockStore(DatabaseSettings settings) : IStockStore
               -- A damaged one couldn't have added to the stock anyway.
               and (e.restock is null or e.restock = 1)
             order by Barcode, Why
-            """, new { store = Sql.Ansi(store) })).ToList();
+            """, new { store = Sql.Ansi(store) }, cancel);
     }
 }

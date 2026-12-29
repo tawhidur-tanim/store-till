@@ -117,7 +117,7 @@ public class LoadTests(SqlServer sql)
     {
         await new History(sql.ConnectionString).LoadAsync(new DateOnly(2021, 5, 1), 1, 1);
 
-        var names = (await new SaleStore(sql.Db).ProductsAsync()).ToDictionary(p => p.Barcode, p => p.Name);
+        var names = (await new SaleStore(sql.Db).ProductsAsync(TestContext.Current.CancellationToken)).ToDictionary(p => p.Barcode, p => p.Name);
 
         Assert.All(Shop.Products, p => Assert.Equal(p.Name, names[p.Barcode]));
     }
@@ -131,14 +131,14 @@ public class LoadTests(SqlServer sql)
         // Like a database loaded before the tool added its tills.
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("delete from dbo.tills where store like '0[0-5][0-9][0-9]' and key_hash is null and code_hash is null");
-        var before = await report.CountAsync(null);
+        var before = await report.CountAsync(null, TestContext.Current.CancellationToken);
 
         await history.LoadAsync(new DateOnly(2021, 4, 1), 1, 1);
 
-        Assert.Equal("Not set up", (await report.TillAsync("0500", 5))!.Problem);
-        Assert.Equal(before, await report.CountAsync(null));
+        Assert.Equal("Not set up", (await report.TillAsync("0500", 5, TestContext.Current.CancellationToken))!.Problem);
+        Assert.Equal(before, await report.CountAsync(null, TestContext.Current.CancellationToken));
         // A till somebody made a code for is still waiting to be set up.
         await sql.Tills.NewCodeAsync("0500", 5, "test");
-        Assert.Equal(before + 1, await report.CountAsync(null));
+        Assert.Equal(before + 1, await report.CountAsync(null, TestContext.Current.CancellationToken));
     }
 }

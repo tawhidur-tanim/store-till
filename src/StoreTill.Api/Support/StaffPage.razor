@@ -53,6 +53,7 @@
 </AuthorizeView>
 
 @code {
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
     private List<StaffMember> _staff = [];
     private (int Number, string Pin)? _new;
     private int _last;
@@ -67,7 +68,7 @@
     {
         // Store codes are 10 characters at most, and a longer one would be cut to fit.
         _exists = Store.Length <= 10 && await Tills.HasStoreAsync(Store);
-        _staff = (await Staff.ListAsync(Store)).ToList();
+        _staff = (await Staff.ListAsync(Store, Context.CancelIfGone())).ToList();
         _last = await Staff.LastNumberAsync(Store);
     }
 

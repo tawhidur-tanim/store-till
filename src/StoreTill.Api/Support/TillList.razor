@@ -45,6 +45,7 @@ else
 }
 
 @code {
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
     private List<TillRow> _tills = [];
     private int _count;
 
@@ -52,9 +53,10 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        var cancel = Context.CancelIfGone();
         if (string.IsNullOrWhiteSpace(Store))
             Store = null;
-        _tills = (await Report.TillsAsync(Store)).ToList();
-        _count = await Report.CountAsync(Store);
+        _tills = (await Report.TillsAsync(Store, cancel)).ToList();
+        _count = await Report.CountAsync(Store, cancel);
     }
 }
