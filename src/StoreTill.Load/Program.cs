@@ -5,7 +5,7 @@ using StoreTill.Load;
 
 // history <days> <sales per till>    fills the database with past sales
 // receipts <searches>                finds random receipts and times it
-// outage <tills> <sales per till>    every till reconnects at once with waiting sales, then checks what arrived
+// outage <tills> <sales per till>    every till reconnects at once with waiting sales, then checks what arrived and the stock
 // timings                            times the sales report with and without the daily totals
 var connectionString = Environment.GetEnvironmentVariable("STORE_TILL_LOAD_DB")
     ?? "Server=localhost;Database=store_till_load;Integrated Security=True;TrustServerCertificate=True";

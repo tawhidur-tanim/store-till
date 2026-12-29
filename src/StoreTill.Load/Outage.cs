@@ -14,14 +14,18 @@ namespace StoreTill.Load;
 /// <summary>
 /// Plays many tills coming back online together. It uses the till's own code and its own SQLite files.
 /// 1 reply in 20 is lost on the way back. 1 till in 10 also loses its first reply and is restarted before it can try again.
-/// Afterwards it compares every sale on the tills with what SQL Server has.
+/// Every shop counts its stock before the sales. Afterwards it compares every sale on the tills with what SQL Server has,
+/// and the stock and daily totals with what the tills sold.
 /// </summary>
 public class Outage(string connectionString, Uri api)
 {
     // The day after the history ends. Each run uses its own store codes, so runs don't mix.
     private static readonly DateOnly Day = new(2026, 12, 25);
+    private const int Counted = 10_000;
     private readonly string _run = Random.Shared.Next(1000, 9999).ToString();
     private readonly ConcurrentBag<double> _times = [];
+    // What the tills sold of each item. Damaged refunds come off the takings but don't go back on the shelf.
+    private readonly ConcurrentDictionary<(string Store, string Barcode), (long Sold, decimal Amount, long OffShelf)> _sold = new();
     private int _busy, _timeouts, _errors, _lost, _restarts;
 
     public async Task<bool> RunAsync(int tills, int salesPerTill)
@@ -37,8 +41,14 @@ public class Outage(string connectionString, Uri api)
             {
                 var sales = new LocalSales(stores[i].File).SaveAll(new Shop(i).Day(stores[i].Store, stores[i].Till, Day, salesPerTill));
                 foreach (var sale in sales)
+                {
                     expected[sale.Id] = Describe(sale).GetHashCode();
+                    Add(sale);
+                }
             });
+
+            Console.WriteLine("Counting the stock in each shop...");
+            await CountStockAsync(stores.Select(s => s.Store).Distinct());
 
             var keys = await MakeKeysAsync(stores.Select(s => (s.Store, s.Till)));
 
@@ -52,7 +62,8 @@ public class Outage(string connectionString, Uri api)
             Console.WriteLine($"All tills empty after {seconds:N1} s, {expected.Count / seconds:N0} sales a second.");
             Console.WriteLine($"Batches saved: {times.Count:N0}. Middle time {times[times.Count / 2]:N0} ms, slowest 1 in 20 over {times[(int)(times.Count * 0.95)]:N0} ms.");
             Console.WriteLine($"Told to wait: {_busy:N0}. Timed out: {_timeouts:N0}. Other errors: {_errors:N0}. Replies lost on purpose: {_lost:N0}. Tills restarted: {_restarts:N0}.");
-            return await CheckAsync(expected);
+            var sales = await CheckAsync(expected);
+            return await CheckStockAsync(stores.Select(s => s.Store).Distinct().ToList()) && sales;
         }
         finally
         {
@@ -102,6 +113,49 @@ public class Outage(string connectionString, Uri api)
         response.EnsureSuccessStatusCode();
     }
 
+    private void Add(Sale sale)
+    {
+        foreach (var line in sale.Lines)
+        {
+            var offShelf = sale.RefundOf is null || sale.Restock == true ? line.Quantity : 0;
+            _sold.AddOrUpdate((sale.Store, line.Barcode), (line.Quantity, line.LineTotal, offShelf),
+                (_, sum) => (sum.Sold + line.Quantity, sum.Amount + line.LineTotal, sum.OffShelf + offShelf));
+        }
+    }
+
+    /// <summary>Every product in every shop, counted just before the day's sales.</summary>
+    private async Task CountStockAsync(IEnumerable<string> stores)
+    {
+        var stock = new StockStore(new DatabaseSettings(connectionString));
+        var lines = Shop.Products.Select(p => new CountLine(p.Barcode, Counted, Day.ToDateTime(default))).ToList();
+        foreach (var store in stores)
+            await stock.CountAsync(Guid.NewGuid(), store, lines, "Load tool");
+    }
+
+    private async Task<bool> CheckStockAsync(List<string> stores)
+    {
+        await using var db = new SqlConnection(connectionString);
+        var run = new { day = Day.ToDateTime(default), run = new DbString { Value = _run + "-%", IsAnsi = true, Length = 10 } };
+
+        var stock = (await db.QueryAsync<(string Store, string Barcode, long Quantity)>(
+                "select store, barcode, quantity from dbo.stock where store like @run", run, commandTimeout: 300))
+            .ToDictionary(r => (r.Store, r.Barcode), r => r.Quantity);
+        var wrong = (from store in stores
+                     from product in Shop.Products
+                     let key = (store, product.Barcode)
+                     where !stock.TryGetValue(key, out var onHand) || onHand != Counted - _sold.GetValueOrDefault(key).OffShelf
+                     select key).Count();
+        Console.WriteLine($"Stock: {stock.Count:N0} items counted before the sales, {wrong:N0} wrong afterwards.");
+
+        var totals = (await db.QueryAsync<(string Store, string Barcode, long Quantity, decimal Amount)>(
+                "select store, barcode, quantity, amount from dbo.daily_items where store like @run and trading_day = @day", run, commandTimeout: 300))
+            .ToList();
+        var wrongTotals = totals.Count(t => !_sold.TryGetValue((t.Store, t.Barcode), out var sum) || (sum.Sold, sum.Amount) != (t.Quantity, t.Amount))
+            + Math.Abs(_sold.Count - totals.Count);
+        Console.WriteLine($"Daily totals: {totals.Count:N0} rows, {wrongTotals:N0} wrong.");
+        return wrong == 0 && stock.Count == stores.Count * Shop.Products.Count && wrongTotals == 0;
+    }
+
     /// <summary>Gives each till a key without going through 2,500 codes.</summary>
     private async Task<List<TillKey>> MakeKeysAsync(IEnumerable<(string Store, int Till)> tills)
     {
@@ -123,7 +177,7 @@ public class Outage(string connectionString, Uri api)
     // Everything about a sale in one line, written the same way by CheckAsync, so any change shows up.
     // SQL Server rounds the time to a millisecond, and the 5,000 ticks do the same here.
     private static string Describe(Sale s) =>
-        $"{s.Store} {s.Till} {s.Receipt} {s.TradingDay:yyyy-MM-dd} {s.SoldAt.UtcDateTime.AddTicks(5_000):HH:mm:ss.fff} {s.Payment} {s.Total:0.00} {s.RefundOf} "
+        $"{s.Store} {s.Till} {s.Receipt} {s.TradingDay:yyyy-MM-dd} {s.SoldAt.UtcDateTime.AddTicks(5_000):HH:mm:ss.fff} {s.Payment} {s.Total:0.00} {s.RefundOf} {(s.Restock is { } back ? back ? "1" : "0" : "")} "
         + string.Join(",", s.Lines.Select(l => $"{l.Barcode} {l.Name} {l.Quantity} {l.UnitPrice:0.00}"));
 
     private async Task<bool> CheckAsync(ConcurrentDictionary<Guid, int> expected)
@@ -132,7 +186,7 @@ public class Outage(string connectionString, Uri api)
         var run = new { day = Day.ToDateTime(default), run = new DbString { Value = _run + "-%", IsAnsi = true, Length = 10 } };
         var stored = db.QueryUnbufferedAsync<(Guid Id, string Text)>("""
             select s.id, concat(s.store, ' ', s.till, ' ', s.receipt, ' ', convert(char(10), s.trading_day, 23), ' ', convert(char(12), cast(s.sold_at as time(3)), 114), ' ',
-                                s.payment, ' ', s.total, ' ', lower(s.refund_of), ' ',
+                                s.payment, ' ', s.total, ' ', lower(s.refund_of), ' ', s.restock, ' ',
                                 (select string_agg(concat(l.barcode, ' ', l.name, ' ', l.quantity, ' ', l.unit_price), ',') within group (order by l.line_number)
                                  from dbo.sale_lines as l
                                  where l.trading_day = s.trading_day and l.sale_id = s.id))

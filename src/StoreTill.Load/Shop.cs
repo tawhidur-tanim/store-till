@@ -25,7 +25,8 @@ public class Shop(int seed)
             // About 1 in 30 is a refund of something sold on this till today.
             if (sales.Count > 0 && _random.Next(30) == 0 && sales[_random.Next(sales.Count)] is { RefundOf: null } earlier
                 && earlier.LeftToRefund(sales) is [var line, ..])
-                sales.Add(earlier.Refund(line, till, earlier.Payment, at));
+                // Most go back on the shelf and the rest are damaged.
+                sales.Add(earlier.Refund(line, till, earlier.Payment, at) with { Restock = sales.Count % 4 != 0 });
             else
                 sales.Add(NewSale(store, till, day, at, payment));
         }
