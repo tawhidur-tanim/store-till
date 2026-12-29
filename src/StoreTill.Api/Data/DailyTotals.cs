@@ -6,6 +6,9 @@ namespace StoreTill.Api.Data;
 
 public class DailyTotals(DatabaseSettings settings) : IDailyTotals
 {
+    /// <summary>What saving a batch adds to the sales, for the load tool to time.</summary>
+    public const string Added = Sql.AddToDailyItems;
+
     /// <summary>Every shop and day that had sales arrive in the last week, however old the day is.</summary>
     public async Task CheckAsync(Action<TotalFix> fixedOne, CancellationToken stop = default)
     {

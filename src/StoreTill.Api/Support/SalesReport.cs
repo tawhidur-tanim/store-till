@@ -13,13 +13,16 @@ public record HourSales(int Hour, decimal Amount);
 /// <summary>Sales over a range of days, read from the daily totals. No store means every store.</summary>
 public class SalesReport(DatabaseSettings settings)
 {
+    /// <summary>Where the totals are read from. The load tool puts the sales themselves here, to time the difference.</summary>
+    public string Totals { get; init; } = "dbo.daily_items";
+
     private static string Where(string? store) =>
         (store is null ? "" : "store = @store and ") + "trading_day between cast(@from as date) and cast(@to as date)";
 
     /// <summary>The days that had sales, with refunds taken off.</summary>
     public Task<List<DaySales>> DaysAsync(string? store, DateOnly from, DateOnly to) => QueryAsync<DaySales>($"""
         select cast(trading_day as datetime2) as Day, sum(quantity) as Quantity, sum(amount) as Amount
-        from dbo.daily_items
+        from {Totals} as totals
         where {Where(store)}
         group by trading_day
         order by trading_day
@@ -36,7 +39,7 @@ public class SalesReport(DatabaseSettings settings)
         with sold as
         (
             select barcode, sum(quantity) as quantity, sum(amount) as amount
-            from dbo.daily_items
+            from {Totals} as totals
             where {Where(store)}
             group by barcode
         ),
@@ -54,7 +57,7 @@ public class SalesReport(DatabaseSettings settings)
 
     public Task<List<ShopSales>> ShopsAsync(DateOnly from, DateOnly to) => QueryAsync<ShopSales>($"""
         select store as Store, sum(quantity) as Quantity, sum(amount) as Amount
-        from dbo.daily_items
+        from {Totals} as totals
         where {Where(null)}
         group by store
         order by sum(amount) desc, store
