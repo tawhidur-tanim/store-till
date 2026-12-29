@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using StoreTill.Client;
 
@@ -14,7 +15,7 @@ public class TillLog(string path) : ITillLog
         {
             if (File.Exists(path) && new FileInfo(path).Length > FullAt)
                 File.Move(path, path + ".old", overwrite: true);
-            File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}");
+            File.AppendAllText(path, $"{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} {text}{Environment.NewLine}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

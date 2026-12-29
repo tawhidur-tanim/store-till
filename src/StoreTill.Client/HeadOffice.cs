@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -16,7 +17,13 @@ public class HeadOfficeBusyException(TimeSpan wait) : Exception("Head office is 
 public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
 {
     private const int BatchSize = 200;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+    private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(10);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+        // Otherwise {} from something that isn't head office would pass for a key.
+        RespectRequiredConstructorParameters = true
+    };
 
     public static readonly string Version = typeof(HeadOffice).Assembly.GetName().Version!.ToString(3);
 
@@ -109,9 +116,15 @@ public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge && IsFromApi(response))
             return null;
         if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
-            throw new HeadOfficeBusyException(response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(10));
+        {
+            var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(10);
+            throw new HeadOfficeBusyException(wait < LongestWait ? wait : LongestWait);
+        }
         response.EnsureSuccessStatusCode();
-        return await ReadAsync<List<SaleReply>>(response);
+        var replies = await ReadAsync<List<SaleReply>>(response);
+        // Head office answers for every sale. A sale with no answer would be sent again at once, for ever.
+        var answered = replies.Select(r => r.Id).ToHashSet();
+        return batch.All(s => answered.Contains(s.Id)) ? replies : throw NotHeadOffice();
     }
 
     public async Task RefreshProductsAsync()
@@ -133,5 +146,6 @@ public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
 
     public Task<List<CashClue>> CluesAsync(DateOnly day) => GetAsync<List<CashClue>>($"{Banking(day)}/clues");
 
-    private static string Banking(DateOnly day) => $"banking/{day:yyyy-MM-dd}";
+    // A till set to another calendar, such as Thailand's, must not ask for the year 2569.
+    private static string Banking(DateOnly day) => $"banking/{day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
 }

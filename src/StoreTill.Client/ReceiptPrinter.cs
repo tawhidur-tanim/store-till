@@ -19,7 +19,7 @@ public class ReceiptPrinter(string folder) : IReceiptPrinter
         try
         {
             Directory.CreateDirectory(folder);
-            File.WriteAllBytes(Path.Combine(folder, $"{sale.TradingDay:yyyyMMdd}-{sale.Store}-{sale.Till}-{sale.Receipt}.prn"), [.. Start, .. Clean(Letters.GetBytes(Text(sale, servedBy, zone))), .. FeedAndCut]);
+            File.WriteAllBytes(Path.Combine(folder, $"{sale.TradingDay.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}-{sale.Store}-{sale.Till}-{sale.Receipt}.prn"), [.. Start, .. Clean(Letters.GetBytes(Text(sale, servedBy, zone))), .. FeedAndCut]);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
