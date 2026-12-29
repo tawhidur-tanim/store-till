@@ -4,12 +4,16 @@ using Microsoft.Data.Sqlite;
 
 namespace StoreTill.Client;
 
+/// <summary>The colour of the status light. The words beside it say what is going on.</summary>
+public enum Health { Good, Warning, Bad }
+
 /// <summary>Sends waiting sales to head office and shows whether the till is online.</summary>
 public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider clock) : ObservableObject
 {
     private static readonly TimeSpan CheckInEvery = TimeSpan.FromMinutes(5);
 
     [ObservableProperty] private string _status = "Connecting";
+    [ObservableProperty] private Health _health = Health.Warning;
     [ObservableProperty] private bool _keyRefused;
     private Task _running = Task.CompletedTask;
     // Timestamps, because waits timed by the date would stretch when someone corrects a fast clock.
@@ -42,6 +46,7 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
         catch (SqliteException)
         {
             Wait = TimeSpan.FromSeconds(10);
+            Health = Health.Bad;
             Status = "This till can't use its disk. Call support.";
         }
     }
@@ -77,7 +82,7 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
             }
             Wait = TimeSpan.FromSeconds(10);
             KeyRefused = false;
-            Show("Online");
+            Show("Online", Health.Good);
         }
         catch (HeadOfficeBusyException e)
         {
@@ -94,7 +99,7 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
                 null or < HttpStatusCode.BadRequest => "Offline",
                 HttpStatusCode.Unauthorized => "Head office has blocked this till or changed its key",
                 _ => "Head office has a problem"
-            });
+            }, KeyRefused ? Health.Bad : Health.Warning);
         }
     }
 
@@ -112,10 +117,12 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
         }
     }
 
-    private void Show(string state)
+    private void Show(string state, Health health = Health.Warning)
     {
         var waiting = sales.Count("Waiting");
         var refused = sales.Count("Refused");
+        // Green only when nothing is left behind.
+        Health = waiting + refused > 0 && health == Health.Good ? Health.Warning : health;
         Status = state
             + (waiting > 0 ? $", {waiting} waiting to upload" : "")
             + (refused > 0 ? $", {refused} refused by head office" : "");

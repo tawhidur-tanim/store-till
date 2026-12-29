@@ -20,7 +20,6 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        Theme.Apply(this, dark: false);
         // Otherwise the app would end when the set-up window closes.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
@@ -34,6 +33,9 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        var theme = new ThemeViewModel(Path.Combine(folder, "theme.txt"));
+        Theme.Apply(this, theme.Dark);
+        theme.PropertyChanged += (_, _) => Theme.Apply(this, theme.Dark);
         var log = new TillLog(Path.Combine(folder, "till.log"));
         DispatcherUnhandledException += (_, problem) => log.Write($"Crashed: {problem.Exception}");
         _keyFile = new KeyFile(Path.Combine(folder, "till.key"));
@@ -78,7 +80,7 @@ public partial class App : Application
             if (change.PropertyName == nameof(Sync.Status))
                 log.Write(till.Sync.Status);
         };
-        MainWindow = new MainWindow { DataContext = till };
+        MainWindow = new MainWindow(theme) { DataContext = till };
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         MainWindow.Show();
 

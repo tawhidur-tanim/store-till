@@ -7,10 +7,16 @@ namespace StoreTill.Desktop;
 
 public partial class MainWindow : Window
 {
-    public MainWindow() => InitializeComponent();
+    public MainWindow(ThemeViewModel theme)
+    {
+        InitializeComponent();
+        ThemeButton.DataContext = theme;
+    }
 
     // A scanner types into whatever has the focus, so it has to go back to the barcode box after each click.
     private void BackToBarcode(object sender, RoutedEventArgs e) => BarcodeBox.Focus();
+
+    private void BackToWork(object sender, RoutedEventArgs e) => (Till.SignIn.SignedIn ? BarcodeBox : NumberBox).Focus();
 
     private TillViewModel Till => (TillViewModel)DataContext;
 

@@ -92,6 +92,29 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
+    public async Task The_status_light_is_green_only_when_nothing_is_left_behind()
+    {
+        var (till, _) = await OpenAsync("T48");
+        Assert.Equal(Health.Warning, till.Sync.Health);
+        await till.Sync.RunAsync();
+        Assert.Equal(Health.Good, till.Sync.Health);
+
+        _network = NetworkState.Down;
+        await SellAsync(till);
+        await till.Sync.RunAsync();
+        Assert.Equal(Health.Warning, till.Sync.Health);
+
+        _network = NetworkState.Up;
+        await till.Sync.RunAsync();
+        Assert.Equal(Health.Good, till.Sync.Health);
+
+        await sql.Tills.BlockAsync("T48", 1, "test");
+        await SellAsync(till);
+        await till.Sync.RunAsync();
+        Assert.Equal(Health.Bad, till.Sync.Health);
+    }
+
+    [Fact]
     public async Task A_refused_sale_does_not_hold_up_the_next_one()
     {
         var (till, sales) = await OpenAsync("T3");
