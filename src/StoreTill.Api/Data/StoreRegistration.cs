@@ -12,6 +12,7 @@ public static class StoreRegistration
             .AddSingleton<ISaleStore, SaleStore>()
             .AddSingleton<IRefundStore, RefundStore>()
             .AddSingleton<ICashStore, CashStore>()
+            .AddSingleton<IStockStore, StockStore>()
             .AddSingleton<Tills>()
             .AddSingleton<ShopStaff>()
             .AddSingleton<DailyTotals>()

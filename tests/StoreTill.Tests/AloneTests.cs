@@ -82,11 +82,13 @@ public class AloneTests(SqlServer sql)
 
         var first = database.SaveRefundAsync(refund);
         await Task.Delay(1000, Cancel);
-        await new SaleStore(sql.Db).SaveSalesAsync([sale]);
+        // The sale waits for the store's lock, which the refund holds.
+        var arriving = new SaleStore(sql.Db).SaveSalesAsync([sale]);
         var second = database.SaveRefundAsync(refund);
         await Task.Delay(1000, Cancel);
+        Assert.False(arriving.IsCompleted);
         await hold.CommitAsync(Cancel);
-        await Task.WhenAll(first, second);
+        await Task.WhenAll(first, arriving, second);
 
         Assert.Equal(1, await db.ExecuteScalarAsync<int>("""
             select (select count(*) from dbo.sales where id = @Id) + (select count(*) from dbo.refund_exceptions where id = @Id)

@@ -20,29 +20,16 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
     {
         if (refunds.Count == 0)
             return [];
-        for (var attempt = 1; ; attempt++)
+        return await Sql.InStoresAsync(settings, refunds.Select(r => r.Store), async (db, transaction) =>
         {
-            try
-            {
-                await using var db = new SqlConnection(settings.ConnectionString);
-                await db.OpenAsync();
-                await using var transaction = (SqlTransaction)await db.BeginTransactionAsync();
-                foreach (var store in refunds.Select(r => r.Store).Distinct().Order())
-                    await Sql.LockStoreAsync(db, store, transaction);
-                var replies = new List<SaleReply>();
-                foreach (var refund in refunds)
-                    replies.Add(await SaveOrKeepRefundAsync(db, refund, transaction));
-                var stored = refunds.Where((_, i) => replies[i].Result == SaleResult.Stored).ToList();
-                if (stored.Count > 0)
-                    await AddToTotalsAsync(db, stored, transaction);
-                await transaction.CommitAsync();
-                return replies;
-            }
-            catch (SqlException e) when (e.Number == Sql.Deadlock && attempt < 5)
-            {
-                await Task.Delay(Random.Shared.Next(20, 100) * attempt);
-            }
-        }
+            var replies = new List<SaleReply>();
+            foreach (var refund in refunds)
+                replies.Add(await SaveOrKeepRefundAsync(db, refund, transaction));
+            var stored = refunds.Where((_, i) => replies[i].Result == SaleResult.Stored).ToList();
+            if (stored.Count > 0)
+                await AddToTotalsAsync(db, stored, transaction);
+            return replies;
+        });
     }
 
     private static Task AddToTotalsAsync(SqlConnection db, List<Sale> refunds, SqlTransaction transaction) => db.ExecuteAsync($"""

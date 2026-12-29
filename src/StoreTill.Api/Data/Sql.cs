@@ -36,14 +36,41 @@ internal static class Sql
             values (sold.store, sold.trading_day, sold.barcode, sold.quantity, sold.amount);
         """;
 
+    /// <summary>
+    /// Runs the work in one transaction, holding the shop's lock, so one shop's sales and stock change one at a time.
+    /// Every path takes the lock first and then the tables in the same order. See Stock in docs/spec.md.
+    /// If SQL Server stops it because of a deadlock, or another copy got in first, it is done again.
+    /// </summary>
+    public static async Task<T> InStoresAsync<T>(DatabaseSettings settings, IEnumerable<string> stores, Func<SqlConnection, SqlTransaction, Task<T>> work)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await using var db = new SqlConnection(settings.ConnectionString);
+                await db.OpenAsync();
+                await using var transaction = (SqlTransaction)await db.BeginTransactionAsync();
+                foreach (var store in stores.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
+                    await LockStoreAsync(db, store, transaction);
+                var result = await work(db, transaction);
+                await transaction.CommitAsync();
+                return result;
+            }
+            catch (SqlException e) when (e.Number is DuplicateKey or Deadlock && attempt < 5)
+            {
+                await Task.Delay(Random.Shared.Next(20, 100) * attempt);
+            }
+        }
+    }
+
     /// <summary>Held until the transaction ends.</summary>
-    public static async Task LockStoreAsync(SqlConnection db, string store, SqlTransaction transaction)
+    private static async Task LockStoreAsync(SqlConnection db, string store, SqlTransaction transaction)
     {
         var result = await db.ExecuteScalarAsync<int>("""
             declare @result int;
             exec @result = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockTimeout = 5000;
             select @result;
-            """, new { resource = $"store-{store}" }, transaction);
+            """, new { resource = $"store-{store.TrimEnd().ToUpperInvariant()}" }, transaction);
         if (result < 0)
             throw new StoreBusyException();
     }

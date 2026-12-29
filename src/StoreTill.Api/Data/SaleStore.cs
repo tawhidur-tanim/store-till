@@ -20,54 +20,39 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
     {
         if (sales.Count == 0)
             return [];
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                await using var db = new SqlConnection(settings.ConnectionString);
-                return (await db.QueryAsync<(Guid Id, string Result)>($"""
-                    set xact_abort on;
-                    declare @new table (id uniqueidentifier not null primary key);
+        return await Sql.InStoresAsync(settings, sales.Select(x => x.Store), async (db, transaction) =>
+            (await db.QueryAsync<(Guid Id, string Result)>($"""
+                set xact_abort on;
+                declare @new table (id uniqueidentifier not null primary key);
 
-                    begin transaction;
+                insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, sold_by, receipt)
+                output inserted.id into @new
+                select id, store, till, trading_day, sold_at, payment, total, sold_by, receipt
+                from @sales as sent
+                where not exists (select 1 from dbo.sales as s where s.id = sent.id);
 
-                    insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, sold_by, receipt)
-                    output inserted.id into @new
-                    select id, store, till, trading_day, sold_at, payment, total, sold_by, receipt
-                    from @sales as sent
-                    where not exists (select 1 from dbo.sales as s where s.id = sent.id);
+                insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
+                select s.trading_day, l.sale_id, l.line_number, l.barcode, l.name, l.quantity, l.unit_price
+                from @lines as l
+                join @new as n on n.id = l.sale_id
+                join @sales as s on s.id = l.sale_id;
 
-                    insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
-                    select s.trading_day, l.sale_id, l.line_number, l.barcode, l.name, l.quantity, l.unit_price
-                    from @lines as l
-                    join @new as n on n.id = l.sale_id
-                    join @sales as s on s.id = l.sale_id;
+                {Sql.AddToDailyItems}
 
-                    {Sql.AddToDailyItems}
-
-                    commit;
-
-                    select sent.id,
-                           case when n.id is not null then 'Stored'
-                                when s.refund_of is null and s.store = sent.store and s.till = sent.till and s.trading_day = sent.trading_day
-                                     and s.payment = sent.payment and s.total = sent.total then 'AlreadyStored'
-                                else 'DifferentSale'
-                           end
-                    from @sales as sent
-                    join dbo.sales as s on s.id = sent.id
-                    left join @new as n on n.id = sent.id;
-                    """, new
-                    {
-                        sales = Sql.SaleRows(sales).AsTableValuedParameter("dbo.sale_rows_3"),
-                        lines = Sql.LineRows(sales).AsTableValuedParameter("dbo.sale_line_rows")
-                    })).Select(r => new SaleReply(r.Id, Enum.Parse<SaleResult>(r.Result))).ToList();
-            }
-            // Another copy of the batch got in first. On the next try its sales are already there.
-            catch (SqlException e) when (e.Number is Sql.DuplicateKey or Sql.Deadlock && attempt < 5)
-            {
-                await Task.Delay(Random.Shared.Next(20, 100) * attempt);
-            }
-        }
+                select sent.id,
+                       case when n.id is not null then 'Stored'
+                            when s.refund_of is null and s.store = sent.store and s.till = sent.till and s.trading_day = sent.trading_day
+                                 and s.payment = sent.payment and s.total = sent.total then 'AlreadyStored'
+                            else 'DifferentSale'
+                       end
+                from @sales as sent
+                join dbo.sales as s on s.id = sent.id
+                left join @new as n on n.id = sent.id;
+                """, new
+                {
+                    sales = Sql.SaleRows(sales).AsTableValuedParameter("dbo.sale_rows_3"),
+                    lines = Sql.LineRows(sales).AsTableValuedParameter("dbo.sale_line_rows")
+                }, transaction)).Select(r => new SaleReply(r.Id, Enum.Parse<SaleResult>(r.Result))).ToList());
     }
 
     /// <summary>Notes why sales were refused, for support. One sent again is only noted once.</summary>
