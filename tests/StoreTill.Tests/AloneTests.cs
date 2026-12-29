@@ -2,6 +2,7 @@ using System.Net;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api;
+using StoreTill.Api.Data;
 using StoreTill.Core;
 
 namespace StoreTill.Tests;
@@ -45,7 +46,7 @@ public class AloneTests(SqlServer sql)
     {
         var sale = new Sale(Guid.NewGuid(), "W3", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow);
-        var database = new SalesDatabase(sql.ConnectionString);
+        var database = new RefundStore(sql.Db);
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);
         // Stops the first copy after it has found no sale, before its exception is written.
@@ -54,7 +55,7 @@ public class AloneTests(SqlServer sql)
 
         var first = database.SaveRefundAsync(refund);
         await Task.Delay(1000, Cancel);
-        await database.SaveSalesAsync([sale]);
+        await new SaleStore(sql.Db).SaveSalesAsync([sale]);
         var second = database.SaveRefundAsync(refund);
         await Task.Delay(1000, Cancel);
         await hold.CommitAsync(Cancel);
@@ -69,8 +70,8 @@ public class AloneTests(SqlServer sql)
     public async Task A_refund_picked_to_end_a_deadlock_is_tried_again()
     {
         var sale = new Sale(Guid.NewGuid(), "W2", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
-        var database = new SalesDatabase(sql.ConnectionString);
-        await database.SaveSalesAsync([sale]);
+        var database = new RefundStore(sql.Db);
+        await new SaleStore(sql.Db).SaveSalesAsync([sale]);
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);
         await db.ExecuteAsync("set deadlock_priority high");
@@ -94,7 +95,7 @@ public class AloneTests(SqlServer sql)
         await master.OpenAsync(Cancel);
         await master.ExecuteAsync("alter database store_till_test set read_committed_snapshot off with rollback immediate");
         SqlConnection.ClearAllPools();
-        var database = new SalesDatabase(sql.ConnectionString);
+        var database = new DatabaseSetup(sql.Db);
 
         await using (var someone = new SqlConnection(sql.ConnectionString))
         {

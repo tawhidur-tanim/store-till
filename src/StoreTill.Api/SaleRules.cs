@@ -4,6 +4,8 @@ namespace StoreTill.Api;
 
 public static class SaleRules
 {
+    public const string UsedId = "A different sale already has this id.";
+
     public static bool IsMoney(decimal amount) => amount == decimal.Round(amount, 2) && Math.Abs(amount) < 10_000_000;
 
     /// <summary>Returns what is wrong with the sale, or null if it can be stored.</summary>

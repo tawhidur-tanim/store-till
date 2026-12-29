@@ -1,6 +1,7 @@
 using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api;
+using StoreTill.Api.Data;
 using StoreTill.Api.Support;
 using StoreTill.Load;
 
@@ -39,7 +40,7 @@ public class LoadTests(SqlServer sql)
     {
         await new History(sql.ConnectionString).LoadAsync(new DateOnly(2021, 5, 1), 1, 1);
 
-        var names = (await new SalesDatabase(sql.ConnectionString).ProductsAsync()).ToDictionary(p => p.Barcode, p => p.Name);
+        var names = (await new SaleStore(sql.Db).ProductsAsync()).ToDictionary(p => p.Barcode, p => p.Name);
 
         Assert.All(Shop.Products, p => Assert.Equal(p.Name, names[p.Barcode]));
     }
@@ -48,7 +49,7 @@ public class LoadTests(SqlServer sql)
     public async Task History_tills_can_be_opened_without_filling_the_problem_list()
     {
         var history = new History(sql.ConnectionString);
-        var report = new TillReport(sql.ConnectionString);
+        var report = new TillReport(sql.Db);
         await history.LoadAsync(new DateOnly(2021, 4, 1), 1, 1);
         // Like a database loaded before the tool added its tills.
         await using var db = new SqlConnection(sql.ConnectionString);

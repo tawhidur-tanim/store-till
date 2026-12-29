@@ -5,7 +5,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Dapper;
 using Microsoft.Data.SqlClient;
-using StoreTill.Api;
+using StoreTill.Api.Data;
 using StoreTill.Client;
 using StoreTill.Core;
 

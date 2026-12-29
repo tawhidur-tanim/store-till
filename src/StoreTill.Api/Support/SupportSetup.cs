@@ -35,7 +35,7 @@ public static class SupportSetup
         builder.Services.AddAuthorizationBuilder().AddPolicy(Policy, p =>
             p.AddAuthenticationSchemes(IdentityConstants.ApplicationScheme).RequireRole("Support", "Admin"));
 
-        builder.Services.AddSingleton(new TillReport(connectionString));
+        builder.Services.AddSingleton<TillReport>();
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddRazorComponents();
     }

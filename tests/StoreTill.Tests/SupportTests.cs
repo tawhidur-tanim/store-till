@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api;
+using StoreTill.Api.Data;
 using StoreTill.Api.Support;
 using StoreTill.Core;
 
@@ -99,7 +100,7 @@ public partial class SupportTests(SqlServer sql)
     public async Task Removing_or_blocking_twice_does_no_harm()
     {
         await sql.KeyAsync("S11", 1);
-        var staff = new ShopStaff(sql.ConnectionString);
+        var staff = new ShopStaff(sql.Db);
         await staff.AddAsync("S11", "Ann", false, "test", 100);
         var admin = await SignInAsync("Admin");
 
@@ -114,7 +115,7 @@ public partial class SupportTests(SqlServer sql)
         }
 
         Assert.Empty(await staff.ListAsync("S11"));
-        Assert.Single(await new TillReport(sql.ConnectionString).EventsAsync("S11", 1), e => e.What == "Blocked");
+        Assert.Single(await new TillReport(sql.Db).EventsAsync("S11", 1), e => e.What == "Blocked");
     }
 
     [Fact]
@@ -237,9 +238,9 @@ public partial class SupportTests(SqlServer sql)
         // A different sale with an id that is taken stays on the list.
         await SendAsync(other with { Payment = PaymentMethod.Card });
 
-        var refused = await new TillReport(sql.ConnectionString).RefusedAsync("S20", 1);
+        var refused = await new TillReport(sql.Db).RefusedAsync("S20", 1);
 
-        Assert.Equal(SalesDatabase.UsedId, Assert.Single(refused).Reason);
+        Assert.Equal(SaleRules.UsedId, Assert.Single(refused).Reason);
     }
 
     [Fact]
@@ -258,13 +259,13 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_demo_receipt_can_be_found_and_says_who_served()
     {
-        var staff = new ShopStaff(sql.ConnectionString);
+        var staff = new ShopStaff(sql.Db);
         foreach (var (name, manager) in new[] { ("Alex", true), ("Sam", false) })
             await staff.AddAsync("0116", name, manager, "test", await staff.LastNumberAsync("0116"));
         await using var db = new SqlConnection(sql.ConnectionString);
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), Cancel);
         await db.ExecuteAsync(script.Replace("sysutcdatetime() at", "cast('2026-06-15T18:00:00' as datetime2) at"));
-        var report = new TillReport(sql.ConnectionString);
+        var report = new TillReport(sql.Db);
         var day = new DateOnly(2026, 6, 15);
 
         var first = (await report.ReceiptAsync("0116", 1, day, 1001))!.Value.Sale;
@@ -417,7 +418,7 @@ public partial class SupportTests(SqlServer sql)
         Assert.Equal(18, count);
         Assert.Equal(DateTime.Parse(lastSale).AddHours(-1), last);
         // The cash check the README describes still works.
-        var sales = new SalesDatabase(sql.ConnectionString);
+        var sales = new CashStore(sql.Db);
         var date = DateOnly.FromDateTime(DateTime.Parse(now));
         var cash = Assert.Single(await sales.DayAsync("0116", date)).Cash;
         await sales.CountAsync("0116", date, 1, new CashCount(cash - 28, "Sam"));
@@ -428,7 +429,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_till_whose_clock_is_more_than_five_minutes_out_is_shown()
     {
-        var report = new TillReport(sql.ConnectionString);
+        var report = new TillReport(sql.Db);
         async Task<string?> SendAsync(int till, object status)
         {
             using var api = await sql.TillClientAsync("S17", till);
@@ -483,7 +484,7 @@ public partial class SupportTests(SqlServer sql)
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(hour, -1, sysutcdatetime()) where store = 'S14' and till = 4");
 
-        var tills = await new TillReport(sql.ConnectionString).TillsAsync("S14");
+        var tills = await new TillReport(sql.Db).TillsAsync("S14");
 
         Assert.Equal([(4, "Not heard from"), (3, "Sales waiting"), (1, "Sales refused"), (2, null)], tills.Select(t => (t.Till, t.Problem)));
     }
@@ -531,13 +532,13 @@ public partial class SupportTests(SqlServer sql)
 
         await SendFormAsync(admin, "/support/stores/S13/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"));
 
-        Assert.Empty(await new ShopStaff(sql.ConnectionString).ListAsync("S13"));
+        Assert.Empty(await new ShopStaff(sql.Db).ListAsync("S13"));
     }
 
     [Fact]
     public async Task Shop_staff_added_at_once_get_different_numbers_and_a_leavers_number_is_not_used_again()
     {
-        var staff = new ShopStaff(sql.ConnectionString);
+        var staff = new ShopStaff(sql.Db);
         var both = await Task.WhenAll(staff.AddAsync("S9", "Ann", false, "test", 100), staff.AddAsync("S9", "Bea", false, "test", 100));
         Assert.Equal(101, Assert.Single(both, b => b is not null)!.Value.Number);
         await staff.RemoveAsync("S9", 101, "test");

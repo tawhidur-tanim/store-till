@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api;
+using StoreTill.Api.Data;
 using StoreTill.Api.Support;
 using StoreTill.Core;
 using StoreTill.Tests;
@@ -24,7 +25,7 @@ public sealed class SqlServer : IAsyncLifetime
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     private const string Database = "store_till_test";
     private readonly ConcurrentDictionary<(string, int), Lazy<Task<TillKey>>> _keys = new();
-    private WebApplicationFactory<SalesDatabase> _app = null!;
+    private WebApplicationFactory<DatabaseSetup> _app = null!;
 
     public string ConnectionString { get; } = Connection(Database);
 
@@ -46,8 +47,8 @@ public sealed class SqlServer : IAsyncLifetime
                     drop database {Database};
                 end
                 """);
-        await new SalesDatabase(ConnectionString).CreateAsync();
-        _app = new WebApplicationFactory<SalesDatabase>().WithWebHostBuilder(host =>
+        await new DatabaseSetup(Db).CreateAsync();
+        _app = new WebApplicationFactory<DatabaseSetup>().WithWebHostBuilder(host =>
         {
             host.UseEnvironment("Testing");
             host.UseSetting("ConnectionStrings:StoreTill", ConnectionString);
@@ -57,9 +58,11 @@ public sealed class SqlServer : IAsyncLifetime
     }
 
     /// <summary>Another copy of the API, with one setting changed.</summary>
-    public WebApplicationFactory<SalesDatabase> With(string setting, string value) => _app.WithWebHostBuilder(host => host.UseSetting(setting, value));
+    public WebApplicationFactory<DatabaseSetup> With(string setting, string value) => _app.WithWebHostBuilder(host => host.UseSetting(setting, value));
 
-    public Tills Tills { get; } = new(Connection(Database));
+    public DatabaseSettings Db { get; } = new(Connection(Database));
+
+    public Tills Tills { get; } = new(new DatabaseSettings(Connection(Database)));
 
     /// <summary>A client with no key.</summary>
     public HttpClient Client(params DelegatingHandler[] handlers) => _app.CreateDefaultClient(handlers);

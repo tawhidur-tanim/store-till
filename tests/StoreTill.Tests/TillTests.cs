@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using StoreTill.Api.Support;
 using StoreTill.Client;
 using StoreTill.Core;
+using StoreTill.Api.Data;
 
 namespace StoreTill.Tests;
 
@@ -501,7 +502,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
         await till.Sync.RunAsync();
 
-        Assert.Equal("Clock wrong", (await new TillReport(sql.ConnectionString).TillAsync("T40", 1))!.Problem);
+        Assert.Equal("Clock wrong", (await new TillReport(sql.Db).TillAsync("T40", 1))!.Problem);
     }
 
     [Fact]
@@ -664,7 +665,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         sales.ReplaceProducts([new Product(TShirt, "White T-shirt", 8m)]);
         _network = NetworkState.SalesFail;
         await SellAsync(till);
-        var row = Assert.Single(await new TillReport(sql.ConnectionString).TillsAsync("T19"));
+        var row = Assert.Single(await new TillReport(sql.Db).TillsAsync("T19"));
         Assert.Equal(1, row.Waiting);
     }
 
@@ -820,7 +821,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
         var sale = Assert.Single(sales.Recent(Today));
         await (await sql.TillClientAsync("T23")).PostAsJsonAsync("sales", new[] { sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.Now) }, TestContext.Current.CancellationToken);
-        var report = new TillReport(sql.ConnectionString);
+        var report = new TillReport(sql.Db);
         var found = await report.ReceiptAsync("T23", 1, Today, 1);
         Assert.Equal((sale.Id, 8m), (found!.Value.Sale.Id, found.Value.Sale.Total));
         Assert.Equal(1, Assert.Single(found.Value.Lines).Returned);
@@ -847,7 +848,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         foreach (var sent in new[] { sale, first, second })
             (await api.PostAsJsonAsync("sales", new[] { sent }, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
-        var report = new TillReport(sql.ConnectionString);
+        var report = new TillReport(sql.Db);
         Assert.Null((await report.ReceiptAsync("T26", 1, Today, 2))!.Value.Sale.Problem);
         var refused = (await report.ReceiptAsync("T26", 1, Today, 3))!.Value.Sale;
         Assert.Equal((second.Id, -8m, 1), (refused.Id, refused.Total, refused.Found));

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using StoreTill.Api;
+using StoreTill.Api.Data;
 using StoreTill.Api.Support;
 using StoreTill.Core;
 
@@ -22,11 +23,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 builder.Services.AddProblemDetails();
 var connectionString = builder.Configuration.GetConnectionString("StoreTill")
     ?? throw new InvalidOperationException("Set the StoreTill connection string.");
-var tills = new Tills(connectionString);
-builder.Services.AddSingleton(new SalesDatabase(connectionString));
-builder.Services.AddSingleton(tills);
-var shopStaff = new ShopStaff(connectionString);
-builder.Services.AddSingleton(shopStaff);
+builder.Services.AddStores(connectionString);
 
 // Everything needs a till's key unless it says otherwise.
 builder.Services.AddAuthentication(TillSignIn.Name).AddScheme<AuthenticationSchemeOptions, TillSignIn>(TillSignIn.Name, null);
@@ -62,6 +59,8 @@ builder.Services.AddRateLimiter(o =>
 });
 
 var app = builder.Build();
+var tills = app.Services.GetRequiredService<Tills>();
+var shopStaff = app.Services.GetRequiredService<ShopStaff>();
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     StatusCodeSelector = e => e is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError
@@ -74,12 +73,12 @@ app.UseRateLimiter();
 app.UseAntiforgery();
 
 if (app.Environment.IsDevelopment())
-    await app.Services.GetRequiredService<SalesDatabase>().CreateAsync();
+    await app.Services.GetRequiredService<DatabaseSetup>().CreateAsync();
 
 // StoreTill.Api update-database    run this before a new version of the API starts
 if (args is ["update-database"])
 {
-    await app.Services.GetRequiredService<SalesDatabase>().CreateAsync();
+    await app.Services.GetRequiredService<DatabaseSetup>().CreateAsync();
     return;
 }
 // StoreTill.Api code 0116 1    prints a code that enrols till 1 in store 0116
@@ -136,12 +135,12 @@ app.MapPut("/tills/status", async (TillStatus status, ClaimsPrincipal user) =>
     return Results.NoContent();
 });
 
-app.MapGet("/products", (SalesDatabase db) => db.ProductsAsync());
+app.MapGet("/products", (ISaleStore sales) => sales.ProductsAsync());
 
 app.MapGet("/staff", (ShopStaff staff, ClaimsPrincipal user) => staff.ListAsync(user.Store()));
 
 // Up to 500 sales at a time. Each one gets its own answer, so a bad sale doesn't hold up the rest.
-app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db, ClaimsPrincipal user) =>
+app.MapPost("/sales", async (List<Sale> sales, ISaleStore saleStore, IRefundStore refundStore, ClaimsPrincipal user) =>
 {
     if (sales.Count is 0 or > 500 || sales.Contains(null!) || sales.DistinctBy(s => s.Id).Count() != sales.Count)
         return Results.Problem("Send 1 to 500 different sales.", statusCode: StatusCodes.Status400BadRequest);
@@ -152,12 +151,12 @@ app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db, ClaimsPrincipal
     var good = checks[null].ToList();
 
     // Sales first, because a refund can be in the same batch as its sale.
-    replies.AddRange(await db.SaveSalesAsync(good.Where(s => s.RefundOf is null).ToList()));
+    replies.AddRange(await saleStore.SaveSalesAsync(good.Where(s => s.RefundOf is null).ToList()));
     foreach (var refund in good.Where(s => s.RefundOf is not null))
-        replies.Add(await db.SaveRefundAsync(refund));
+        replies.Add(await refundStore.SaveRefundAsync(refund));
     var refused = replies.Where(r => !r.IsKept).ToList();
     if (refused.Count > 0)
-        await db.KeepRefusedAsync(user.Store(), user.Till(), refused.Select(r => (sales.Single(s => s.Id == r.Id), r.Problem ?? SalesDatabase.UsedId)));
+        await saleStore.KeepRefusedAsync(user.Store(), user.Till(), refused.Select(r => (sales.Single(s => s.Id == r.Id), r.Problem ?? SaleRules.UsedId)));
     return Results.Ok(replies);
 }).RequireRateLimiting("arriving").AddEndpointFilter(async (context, next) =>
 {
@@ -179,19 +178,19 @@ app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db, ClaimsPrincipal
 });
 
 // A till sees the cash of its own store, and counts only its own.
-app.MapGet("/banking/{day}", (DateOnly day, SalesDatabase db, ClaimsPrincipal user) => db.DayAsync(user.Store(), day));
+app.MapGet("/banking/{day}", (DateOnly day, ICashStore cash, ClaimsPrincipal user) => cash.DayAsync(user.Store(), day));
 
-app.MapPut("/banking/{day}", async (DateOnly day, CashCount count, SalesDatabase db, ClaimsPrincipal user) =>
+app.MapPut("/banking/{day}", async (DateOnly day, CashCount count, ICashStore cash, ClaimsPrincipal user) =>
 {
     if (count.Counted < 0 || !SaleRules.IsMoney(count.Counted) || string.IsNullOrWhiteSpace(count.CountedBy)
         || count.CountedBy.Length > 100 || !Sale.IsSensible(day))
         return Results.Problem("Give the day, cash counted and who counted it.", statusCode: StatusCodes.Status400BadRequest);
-    await db.CountAsync(user.Store(), day, user.Till(), count);
+    await cash.CountAsync(user.Store(), day, user.Till(), count);
     return Results.NoContent();
 });
 
-app.MapGet("/banking/{day}/clues", async (DateOnly day, SalesDatabase db, ClaimsPrincipal user) =>
-    await db.ExplainAsync(user.Store(), day, (await db.DayAsync(user.Store(), day)).SingleOrDefault(t => t.Till == user.Till())));
+app.MapGet("/banking/{day}/clues", async (DateOnly day, ICashStore cash, ClaimsPrincipal user) =>
+    await cash.ExplainAsync(user.Store(), day, (await cash.DayAsync(user.Store(), day)).SingleOrDefault(t => t.Till == user.Till())));
 
 app.MapSupportDesk();
 

@@ -1,6 +1,6 @@
 @page "/support/stores/{Store}/day"
 @inject TillReport Report
-@inject SalesDatabase Sales
+@inject ICashStore Cash
 
 <PageTitle>Store @Store, end of day</PageTitle>
 <h1>Store @Store, end of day</h1>
@@ -88,7 +88,7 @@
         // Store codes are 10 characters at most, and a longer one would be cut to fit.
         if (Store.Length > 10)
             return;
-        _totals = (await Sales.DayAsync(Store, _day)).ToList();
+        _totals = (await Cash.DayAsync(Store, _day)).ToList();
         _refunds = (await Report.RefundTotalsAsync(Store, _day)).ToList();
         _status = (await Report.TillsAsync(Store)).ToList();
         _tills = _status.Select(t => t.Till).Union(_totals.Select(t => t.Till)).Order().ToList();

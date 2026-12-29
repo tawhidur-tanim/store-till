@@ -1,7 +1,7 @@
 @page "/support/tills/{Store}/{Till:int}"
 @inject TillReport Report
 @inject Tills Tills
-@inject SalesDatabase Sales
+@inject ICashStore Cash
 @inject NavigationManager Navigation
 
 <PageTitle>Store @Store, till @Till</PageTitle>
@@ -181,8 +181,8 @@ else
         _till = await Report.TillAsync(Store, Till);
         if (_till is null)
             return;
-        _totals = (await Sales.DayAsync(Store, _day)).SingleOrDefault(t => t.Till == Till);
-        _clues = await Sales.ExplainAsync(Store, _day, _totals);
+        _totals = (await Cash.DayAsync(Store, _day)).SingleOrDefault(t => t.Till == Till);
+        _clues = await Cash.ExplainAsync(Store, _day, _totals);
         _ahead = await Report.DatedAheadAsync(Store, Till, _day);
         _refunds = (await Report.RefundsAsync(Store, Till, _day)).ToList();
         // The printed number starts with the store and till. Either form will do.

@@ -1,6 +1,6 @@
 using Dapper;
 using Microsoft.Data.SqlClient;
-using StoreTill.Api;
+using StoreTill.Api.Data;
 using StoreTill.Load;
 
 // history <days> <sales per till>    fills the database with past sales
@@ -51,5 +51,5 @@ async Task CreateDatabaseAsync()
             end
             """, new { name, data = Path.Combine(folder, name + ".mdf"), log = Path.Combine(folder, name + "_log.ldf") }, commandTimeout: 300);
     }
-    await new SalesDatabase(connectionString).CreateAsync();
+    await new DatabaseSetup(new DatabaseSettings(connectionString)).CreateAsync();
 }

@@ -1,5 +1,6 @@
 using Dapper;
 using Microsoft.Data.SqlClient;
+using StoreTill.Api.Data;
 
 namespace StoreTill.Api.Support;
 
@@ -12,7 +13,7 @@ public record RefusedRow(int? Receipt, DateTime TradingDay, decimal? Total, stri
 public record TillEvent(long Id, DateTime At, string What, string Who);
 
 /// <summary>What support needs to know about the tills.</summary>
-public class TillReport(string connectionString)
+public class TillReport(DatabaseSettings settings)
 {
     // Tills report every five minutes, so three missed reports means something is wrong.
     // A till sends 200 sales at a time, so only a few should ever be waiting. 100 is hours of selling that haven't arrived.
@@ -37,7 +38,7 @@ public class TillReport(string connectionString)
     /// <summary>One store's tills, or without a store the first 100 that have a problem.</summary>
     public async Task<IEnumerable<TillRow>> TillsAsync(string? store)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         return await db.QueryAsync<TillRow>($"""
             select top 100 *
             {Listed}
@@ -48,19 +49,19 @@ public class TillReport(string connectionString)
     /// <summary>How many tills the list would have if it wasn't cut.</summary>
     public async Task<int> CountAsync(string? store)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ExecuteScalarAsync<int>($"select count(*) {Listed}", new { store = Store(store) });
     }
 
     public async Task<TillRow?> TillAsync(string store, int till)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         return await db.QuerySingleOrDefaultAsync<TillRow>($"{Rows} where store = @store and till = @till", new { store = Store(store), till });
     }
 
     public async Task<IEnumerable<TillEvent>> EventsAsync(string store, int till)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         return await db.QueryAsync<TillEvent>("""
             select top 20 e.id as Id, e.at as At, e.what as What, e.who as Who
             from dbo.till_events as e
@@ -73,7 +74,7 @@ public class TillReport(string connectionString)
     /// <summary>Sales and refunds of that day which the till dated more than 5 minutes after head office got them.</summary>
     public async Task<int> DatedAheadAsync(string store, int till, DateOnly day)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ExecuteScalarAsync<int>("""
             select count(*)
             from (select store, till, trading_day, sold_at, received_at from dbo.sales
@@ -89,7 +90,7 @@ public class TillReport(string connectionString)
     /// </summary>
     public async Task<IEnumerable<RefusedRow>> RefusedAsync(string store, int till)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         return await db.QueryAsync<RefusedRow>("""
             select top 20 receipt as Receipt, cast(trading_day as datetime2) as TradingDay, total as Total, reason as Reason
             from dbo.refused_sales as r
@@ -97,13 +98,13 @@ public class TillReport(string connectionString)
               and (reason = @usedId
                    or (not exists (select 1 from dbo.sales where id = r.id) and not exists (select 1 from dbo.refund_exceptions where id = r.id)))
             order by refused_at desc, receipt desc
-            """, new { store = Store(store), till, usedId = SalesDatabase.UsedId });
+            """, new { store = Store(store), till, usedId = SaleRules.UsedId });
     }
 
     /// <summary>The day's refunds, with who approved them. A problem means the till paid one out that head office could not accept.</summary>
     public async Task<IEnumerable<RefundRow>> RefundsAsync(string store, int till, DateOnly day)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         return await db.QueryAsync<RefundRow>("""
             select r.sold_at as SoldAt, r.payment as Payment, r.total as Total, seller.name as SoldBy, approver.name as ApprovedBy, r.problem as Problem
             from (select store, till, trading_day, sold_at, payment, total, sold_by, approved_by, null as problem
@@ -125,7 +126,7 @@ public class TillReport(string connectionString)
     /// </summary>
     public async Task<IEnumerable<RefundTotal>> RefundTotalsAsync(string store, DateOnly day)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         return await db.QueryAsync<RefundTotal>("""
             select till as Till, count(*) as Number, -sum(total) as Value,
                    sum(kept) as Kept, -sum(case when kept = 1 then total else 0 end) as KeptValue
@@ -143,7 +144,7 @@ public class TillReport(string connectionString)
     /// <summary>The sale on a receipt, and how many of each item have come back since.</summary>
     public async Task<(ReceiptRow Sale, List<ReceiptLine> Lines)?> ReceiptAsync(string store, int till, DateOnly day, int receipt)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         // A till whose file was replaced starts its numbers again, so there can be more than one. The newest wins.
         var sale = await db.QueryFirstOrDefaultAsync<ReceiptRow>("""
             select s.id as Id, s.sold_at as SoldAt, s.payment as Payment, s.total as Total, seller.name as SoldBy,

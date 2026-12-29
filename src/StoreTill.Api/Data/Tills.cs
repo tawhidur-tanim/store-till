@@ -4,18 +4,18 @@ using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Core;
 
-namespace StoreTill.Api;
+namespace StoreTill.Api.Data;
 
 /// <summary>Which tills there are, and their keys.</summary>
-public class Tills(string connectionString)
+public class Tills(DatabaseSettings settings)
 {
     // No 0, O, 1 or I, because someone in the shop types it in.
     private const string CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     public async Task<bool> HasStoreAsync(string store)
     {
-        await using var db = new SqlConnection(connectionString);
-        return await db.ExecuteScalarAsync<int>("select count(*) from dbo.tills where store = @store", new { store = Ansi(store) }) > 0;
+        await using var db = new SqlConnection(settings.ConnectionString);
+        return await db.ExecuteScalarAsync<int>("select count(*) from dbo.tills where store = @store", new { store = Sql.Ansi(store) }) > 0;
     }
 
     /// <summary>Makes a code that enrols this till once, within a day.</summary>
@@ -25,7 +25,7 @@ public class Tills(string connectionString)
     public async Task<string?> NewCodeAsync(string store, int till, string who, long? after)
     {
         var code = RandomNumberGenerator.GetString(CodeLetters, 10);
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         var made = await db.ExecuteScalarAsync<bool>("""
             set xact_abort on;
             begin transaction;
@@ -48,7 +48,7 @@ public class Tills(string connectionString)
             where @made = 1;
             commit;
             select @made;
-            """, new { store = Ansi(store), till, hash = Hash(code), who, after });
+            """, new { store = Sql.Ansi(store), till, hash = Hash(code), who, after });
         return made ? code : null;
     }
 
@@ -57,7 +57,7 @@ public class Tills(string connectionString)
     public async Task<TillKey?> EnrolAsync(string code, string? store = null, int? till = null)
     {
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         return await db.QuerySingleOrDefaultAsync<TillKey>("""
             set xact_abort on;
             declare @used table (till_id int);
@@ -78,13 +78,13 @@ public class Tills(string connectionString)
             select id as Id, store as Store, till as Till, @key as [Key]
             from dbo.tills
             where id in (select till_id from @used);
-            """, new { code = Hash(code.Trim().ToUpperInvariant()), hash = Hash(key), key, store = Ansi(store), till });
+            """, new { code = Hash(code.Trim().ToUpperInvariant()), hash = Hash(key), key, store = Sql.Ansi(store), till });
     }
 
     /// <summary>Returns the till's store and number if the key is right and the till isn't blocked.</summary>
     public async Task<(string Store, int Till)?> CheckAsync(int id, string key)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         var row = await db.QuerySingleOrDefaultAsync<(string Store, int Till, byte[]? KeyHash)>(
             "select store, till, key_hash from dbo.tills where id = @id and blocked_at is null", new { id });
         return row.KeyHash is not null && CryptographicOperations.FixedTimeEquals(row.KeyHash, Hash(key)) ? (row.Store, row.Till) : null;
@@ -93,7 +93,7 @@ public class Tills(string connectionString)
     /// <summary>For a lost or stolen till. A code not used yet stops working too.</summary>
     public async Task BlockAsync(string store, int till, string who)
     {
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         await db.ExecuteAsync("""
             set xact_abort on;
             begin transaction;
@@ -109,21 +109,19 @@ public class Tills(string connectionString)
             select id, 'Blocked', @who
             from @blocked;
             commit;
-            """, new { store = Ansi(store), till, who });
+            """, new { store = Sql.Ansi(store), till, who });
     }
 
     public async Task SeenAsync(string store, int till, TillStatus status)
     {
         int? ahead = status.Time is { } time ? (int)Math.Clamp((time - DateTimeOffset.UtcNow).TotalSeconds, int.MinValue, int.MaxValue) : null;
-        await using var db = new SqlConnection(connectionString);
+        await using var db = new SqlConnection(settings.ConnectionString);
         await db.ExecuteAsync("""
             update dbo.tills
             set last_seen_at = sysutcdatetime(), version = @Version, waiting = @Waiting, refused = @Refused, clock_ahead = @ahead
             where store = @store and till = @till
-            """, new { store = Ansi(store), till, status.Version, status.Waiting, status.Refused, ahead });
+            """, new { store = Sql.Ansi(store), till, status.Version, status.Waiting, status.Refused, ahead });
     }
 
     public static byte[] Hash(string text) => SHA256.HashData(Encoding.UTF8.GetBytes(text));
-
-    private static DbString Ansi(string? value) => new() { Value = value, IsAnsi = true, Length = 10 };
 }

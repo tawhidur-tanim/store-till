@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Dapper;
 using Microsoft.Data.SqlClient;
+using StoreTill.Api.Data;
 using StoreTill.Api.Support;
 
 namespace StoreTill.Load;
@@ -20,7 +21,7 @@ public class Receipts(string connectionString)
             Console.WriteLine("There is no history to search. Load some with: history <days> <sales per till>");
             return false;
         }
-        var report = new TillReport(connectionString);
+        var report = new TillReport(new DatabaseSettings(connectionString));
         // The first hundred are a warm-up.
         foreach (var p in picked.Take(100))
             await report.ReceiptAsync(p.Store, p.Till, DateOnly.FromDateTime(p.Day), p.Receipt);
