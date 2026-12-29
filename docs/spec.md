@@ -33,7 +33,7 @@ Refunds head office couldn't accept are not in it. The hours and the refund tota
 
 ## Stock
 
-One row for each shop and item: the last count and everything after it. Until an item is counted it has no row and shows "Not counted yet".
+One row for each shop and item: the last count and everything after it. Until an item is counted it has no row and shows "Not counted yet". A sale changes it in the same transaction that saves the sale, so a sale sent twice comes off once. A till never refuses a sale over stock, so it can go below zero. There is no list of stock changes: they can be read back from the sales, counts and deliveries.
 
 **After the count.** A sale or refund happened at the earlier of the till's time and the time head office received it. It changes stock only if that is later than the time the item was counted. At the same time or earlier, the count already saw it. A delivery changes stock only if it arrived later than the count. A count replaces an item's count only if it was made at the same time or later.
 
@@ -53,6 +53,8 @@ One row for each shop and item: the last count and everything after it. Until an
 | The same refund accepted later | yes | As a refund, using the time it first arrived |
 | Count | yes | Sets it to the number counted, less sales and plus deliveries and returns after that time |
 | Delivery | yes | Adds it if it arrived after the count. A delivery note is booked once for a shop |
+
+A big batch is saved in parts of at most 200 sales or 2,000 lines, each holding the lock by itself, so one till can't keep the rest of its shop waiting. A real batch is one part.
 
 The nightly check and `fill-totals` don't take the shop's lock. They only lock `daily_items`, and read sales without locking them.
 
@@ -91,7 +93,7 @@ The till numbers its sales 1, 2, 3 and prints the store, till and number on each
 | Reply lost | The till sends the batch again, and nothing is stored twice |
 | Disk full | The sale is not shown as paid |
 | Till's disk dies | Unsent sales are lost. Support can see when the till last made contact and how many sales were waiting. |
-| Wrong clock | The till won't sell or refund while its year is before 2020. Support shows "Clock wrong" when a till's clock is more than 5 minutes out, and counts a day's sales dated more than 5 minutes ahead |
+| Wrong clock | The till won't sell or refund while its year is before 2020. Support shows "Clock wrong" when a till's clock is more than 5 minutes out, and counts a day's sales dated more than 5 minutes ahead. Stock goes by the earlier of the till's time and head office's, so a slow till clock can leave a sale out of stock that should come off |
 | Receipt printer | The sale is safe and the receipt can be printed again |
 
 Database changes are numbered scripts that add new things before old ones are removed, so old tills keep working. The API supports the current version of the till and the one before.
@@ -122,13 +124,11 @@ The load tool uses the till's own code for sending, waiting and trying again.
 7. Support desk in Blazor: tills that need help, receipt search, cash differences and the end of day page
 8. PowerShell script that collects a till's log, version and disk space
 9. Sales report, with a table of daily totals and a nightly check
+10. Stock kept right with every sale, refund, count and delivery. There are no pages for it yet
 
 ## Planned next
 
-In this order:
-
-1. Stock: the number on hand for each shop and item, from the last count plus everything after it
-2. Stock page, stock counts, deliveries, and low stock with suggested orders
+Stock page, stock counts, deliveries, and low stock with suggested orders.
 
 If there is time after that: VAT on receipts, deploying to Azure, and a one-screen Android app to look up a receipt.
 

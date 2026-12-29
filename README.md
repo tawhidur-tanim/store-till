@@ -16,6 +16,7 @@ C#, WPF, ASP.NET Core, Blazor, SQL Server and SQLite. The shops, sales and mista
 - Shop staff sign in with a number and PIN, even offline. A refund needs a manager.
 - Support staff sign in to a web page that shows which tills need help and why a till's cash is wrong, adds up a shop's day, and finds a sale by its receipt number.
 - A sales report shows one shop or all of them by day and hour, with the best and worst sellers.
+- Stock comes off as sales arrive, once a shop has counted an item. A sale made before the count changes nothing, even if it arrives afterwards. A refund asks if the item goes back on the shelf or is damaged. There are no stock pages yet.
 - Receipts are written as ESC/POS, the commands most receipt printers use. There is no real printer here, so each one goes to a file.
 - Two refunds of the same item can't both be accepted, even if they arrive together.
 
@@ -38,13 +39,15 @@ Both are wired up with the built-in dependency injection, so the quick tests can
 
 | Test | Result |
 |---|---|
-| Load 100 days of history, 20 million sales | 8 minutes |
-| 2,500 tills come back online together with 600,000 waiting sales | All in after 63 seconds |
+| Load 100 days of history, 20 million sales, with their daily totals | 15 minutes |
+| 2,500 tills come back online together with 600,000 waiting sales | All in after 83 seconds |
 | Lost, stored twice or changed on the way | None |
 | Find a receipt among 20 million sales, 1,000 random searches | 95% under 2 ms |
 | Add up one day's cash for all 2,500 tills | About 0.12 seconds |
 
-In the second test, 1 reply in 20 was lost on purpose and 250 tills were restarted. Afterwards every sale on the tills was compared with SQL Server.
+In the second test, 1 reply in 20 was lost on purpose and 250 tills were restarted. Afterwards every sale on the tills was compared with SQL Server. Each shop had counted 200 items first, and all 100,000 stock numbers and daily totals matched what the tills sold.
+
+Keeping daily totals and stock slows this down. Run back to back on one database, the code from before them took 70 and 82 seconds, and the code with them 88 and 102, about a quarter longer.
 
 The sales report reads a table of daily totals, one row for each shop, day and item. Without it, it would read every sale. Middle of 20 runs on 22 million sales:
 
