@@ -15,6 +15,7 @@ C#, WPF, ASP.NET Core, Blazor, SQL Server and SQLite. The shops, sales and mista
 - Each till has its own key, so one stolen till can be blocked without touching the others.
 - Shop staff sign in with a number and PIN, even offline. A refund needs a manager.
 - Support staff sign in to a web page that shows which tills need help and why a till's cash is wrong, adds up a shop's day, and finds a sale by its receipt number.
+- A sales report shows one shop or all of them by day and hour, with the best and worst sellers.
 - Receipts are written as ESC/POS, the commands most receipt printers use. There is no real printer here, so each one goes to a file.
 - Two refunds of the same item can't both be accepted, even if they arrive together.
 
@@ -45,6 +46,17 @@ Both are wired up with the built-in dependency injection, so the quick tests can
 
 In the second test, 1 reply in 20 was lost on purpose and 250 tills were restarted. Afterwards every sale on the tills was compared with SQL Server.
 
+The sales report reads a table of daily totals, one row for each shop, day and item. Without it, it would read every sale. Middle of 20 runs on 22 million sales:
+
+| Report query | Reading every sale | With daily totals |
+|---|---|---|
+| Best and worst sellers, one shop, 30 days | 315 ms | 5 ms |
+| Best and worst sellers, one shop, 100 days | 1.5 s | 16 ms |
+| Best and worst sellers, all shops, 30 days | 2.3 s | 0.6 s |
+| Best and worst sellers, all shops, 100 days | 8.9 s | 1.1 s |
+
+The table takes 293 MB and adds about 4 ms to saving 200 sales. The page for all shops runs three queries of 0.6 to 0.8 seconds each, so for 30 days they add up to about 2 seconds. The page itself wasn't timed. Filling the table from the old sales took about 2 minutes.
+
 ## Two problems it found
 
 **Refunds blocked each other.** Two refunds arriving together each waited for the other, and SQL Server had to stop one. Now the refunds of one store are saved one at a time, and readers no longer wait for writers.
@@ -60,6 +72,12 @@ You need Windows, .NET 9 and SQL Server on localhost.
 ```
 
 This builds everything, creates the `store_till` database, adds a made-up day and opens the till. The first time, type in the set-up code it prints, then sign in with one of the two staff numbers and PINs. Barcodes to try: 5000000000017 and 5000000000024. On the cash check, enter 28 pounds less than the expected cash it prints.
+
+On a database that already has sales, `fill-totals` adds them to the daily totals. It is run once, after `update-database`, when the new API is already running, so no sales are missed:
+
+```powershell
+dotnet run --no-build --project src/StoreTill.Api -- fill-totals
+```
 
 While the till is open, press O in the PowerShell window to take head office offline. The till keeps selling. Press O again and the waiting sales go up.
 

@@ -10,13 +10,26 @@ A made-up retailer with 500 shops and 2,500 tills. The tills must keep selling w
 | Head office API | Takes batches of sales from all tills. Slows tills down when it is busy, instead of falling over. | ASP.NET Core |
 | Database | Keeps every sale and answers support's questions quickly | SQL Server 2019 |
 | Load tool | Creates history, plays 2,500 tills at once and checks nothing was lost | C# console |
-| Support desk | Shows which tills need help, finds a receipt, explains cash differences and adds up a shop's day | Blazor |
+| Support desk | Shows which tills need help, finds a receipt, explains cash differences, adds up a shop's day and reports sales | Blazor |
 
 ## How it is put together
 
-In the API, endpoints check the request, services hold the rules and stores run the SQL. The support page's reports have their own SQL in `TillReport`. In the till, the window binds to view models, which use the local store, head office and the printer through interfaces.
+In the API, endpoints check the request, services hold the rules and stores run the SQL. The support page's reports have their own SQL in `TillReport` and `SalesReport`. In the till, the window binds to view models, which use the local store, head office and the printer through interfaces.
 
 `tests/StoreTill.UnitTests` tests the services and view models with fakes (`dotnet test tests/StoreTill.UnitTests`). `tests/StoreTill.Tests` runs everything against a real SQL Server.
+
+## Sales report
+
+Sales for one shop or all of them, between two dates up to a year apart: the totals, each day, the best and worst sellers, the shops in order, and one shop's day by the hour.
+
+Adding up every sale is too slow for that, so `dbo.daily_items` keeps what each shop sold of each item each day, with refunds taken off. It is kept right like this:
+
+- It is added to in the same transaction as the sales and refunds, only for those that were really new.
+- A save locks the rows it is about to change, or the gap where they will go, so two tills can't both add the first sale of an item.
+- At 2 in the morning the API compares it with the sales, for every shop and day that had sales arrive in the last week, puts right what is wrong and logs it. `check-totals` does the same from the command line.
+- `fill-totals` adds the sales that were there before the table. It does a day at a time, and uploads wait while that day is added.
+
+Refunds head office couldn't accept are not in it. The hours and the refund total come from the sales themselves.
 
 ## Rules
 
@@ -83,14 +96,14 @@ The load tool uses the till's own code for sending, waiting and trying again.
 6. Receipts: ESC/POS printer commands, written to a file
 7. Support desk in Blazor: tills that need help, receipt search, cash differences and the end of day page
 8. PowerShell script that collects a till's log, version and disk space
+9. Sales report, with a table of daily totals and a nightly check
 
 ## Planned next
 
 In this order:
 
-1. Sales report: sales by shop, day and hour, with best and worst sellers and simple bar charts. A small table of daily totals keeps it fast.
-2. Stock: the number on hand for each shop and item, from the last count plus everything after it
-3. Stock page, stock counts, deliveries, and low stock with suggested orders
+1. Stock: the number on hand for each shop and item, from the last count plus everything after it
+2. Stock page, stock counts, deliveries, and low stock with suggested orders
 
 If there is time after that: VAT on receipts, deploying to Azure, and a one-screen Android app to look up a receipt.
 
