@@ -27,6 +27,12 @@ public static class Commands
                 Console.WriteLine(wrong == 0 ? "The daily totals are right." : $"Put right {wrong} daily totals.");
                 break;
 
+            // StoreTill.Api fill-totals    adds sales from before the daily totals to them. Uploads wait while each day is added.
+            case ["fill-totals"]:
+                var days = await app.Services.GetRequiredService<DailyTotals>().FillAsync(day => Console.WriteLine($"{day:dd MMM yyyy}"));
+                Console.WriteLine($"Filled the daily totals for {days} days.");
+                break;
+
             // StoreTill.Api code 0116 1    prints a code that enrols till 1 in store 0116
             case ["code", { Length: > 0 and <= 10 } store, var till] when int.TryParse(till, out var number) && number > 0:
                 Console.WriteLine(await tills.NewCodeAsync(store, number, "Command line"));
@@ -55,7 +61,7 @@ public static class Commands
                 Answer(removed, message);
                 break;
 
-            case ["code" or "person" or "staff" or "remove-staff" or "update-database" or "check-totals", ..]:
+            case ["code" or "person" or "staff" or "remove-staff" or "update-database" or "check-totals" or "fill-totals", ..]:
                 Answer(false, "The command is wrong. See the README.");
                 break;
 

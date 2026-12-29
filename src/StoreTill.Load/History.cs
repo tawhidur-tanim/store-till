@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api;
+using StoreTill.Api.Data;
 using StoreTill.Core;
 
 namespace StoreTill.Load;
@@ -159,6 +160,7 @@ public class History(string connectionString)
             await CopyAsync(transaction, "dbo.sale_lines", lines);
             await CopyAsync(transaction, "dbo.cash_counts", counts);
             await CopyAsync(transaction, "dbo.planted_mistakes", mistakes);
+            await DailyTotals.FillDayAsync(db, transaction, date);
             await transaction.CommitAsync();
         }
         finally

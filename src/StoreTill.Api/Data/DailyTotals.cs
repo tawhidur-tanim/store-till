@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Dapper;
 using Microsoft.Data.SqlClient;
 
@@ -52,4 +53,44 @@ public class DailyTotals(DatabaseSettings settings) : IDailyTotals
                 fixedOne(new TotalFix(store, day, rows));
         }
     }
+
+    /// <summary>
+    /// Adds up the sales that were there before the daily totals. Each day is replaced in one transaction,
+    /// so it can be stopped and run again.
+    /// </summary>
+    public async Task<int> FillAsync(Action<DateTime>? filled = null)
+    {
+        await using var db = new SqlConnection(settings.ConnectionString);
+        await db.OpenAsync();
+        var days = (await db.QueryAsync<DateTime>("select distinct trading_day from dbo.sales order by trading_day", commandTimeout: 600)).ToList();
+        foreach (var day in days)
+        {
+            await using var transaction = await db.BeginTransactionAsync();
+            await FillDayAsync(db, transaction, day);
+            await transaction.CommitAsync();
+            filled?.Invoke(day);
+        }
+        return days.Count;
+    }
+
+    /// <summary>
+    /// Sales can arrive meanwhile: the whole table is locked first, so they wait until the transaction ends
+    /// and are then added on top.
+    /// </summary>
+    public static Task FillDayAsync(SqlConnection db, DbTransaction transaction, DateTime day) => db.ExecuteAsync("""
+        -- On its own, so the lock is held before the next statement looks at which shops sold that day.
+        select top (1) store from dbo.daily_items with (tablockx, holdlock);
+
+        delete d
+        from dbo.daily_items as d
+        where d.trading_day = cast(@day as date)
+          and d.store in (select store from dbo.sales where trading_day = cast(@day as date));
+
+        insert into dbo.daily_items (store, trading_day, barcode, quantity, amount)
+        select s.store, s.trading_day, l.barcode, sum(cast(l.quantity as bigint)), sum(l.quantity * l.unit_price)
+        from dbo.sales as s
+        join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
+        where s.trading_day = cast(@day as date)
+        group by s.store, s.trading_day, l.barcode;
+        """, new { day }, transaction, commandTimeout: 600);
 }

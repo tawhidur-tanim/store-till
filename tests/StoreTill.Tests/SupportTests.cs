@@ -275,6 +275,9 @@ public partial class SupportTests(SqlServer sql)
         Assert.Equal("Sam", first.SoldBy);
         Assert.True(first.SoldAt < last.SoldAt);
         Assert.Equal(("Sam", "Alex"), (refund.SoldBy, refund.ApprovedBy));
+        var fixes = new List<TotalFix>();
+        await new DailyTotals(sql.Db).CheckAsync(fixes.Add, Cancel);
+        Assert.DoesNotContain(fixes, f => f.Store == "0116");
     }
 
     [Fact]

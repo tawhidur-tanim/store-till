@@ -57,6 +57,18 @@ begin
     from @day as d
     join dbo.products as p on p.barcode = d.barcode;
 
+    merge dbo.daily_items with (holdlock) as t
+    using (select d.barcode, sum(cast(d.quantity as bigint)) as quantity, sum(d.quantity * p.price) as amount
+           from @day as d
+           join dbo.products as p on p.barcode = d.barcode
+           group by d.barcode) as sold
+    on t.store = '0116' and t.trading_day = @today and t.barcode = sold.barcode
+    when matched then
+        update set quantity += sold.quantity, amount += sold.amount
+    when not matched then
+        insert (store, trading_day, barcode, quantity, amount)
+        values ('0116', @today, sold.barcode, sold.quantity, sold.amount);
+
     commit;
 end
 
