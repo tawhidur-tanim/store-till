@@ -20,6 +20,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Theme.Apply(this, dark: false);
         // Otherwise the app would end when the set-up window closes.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 

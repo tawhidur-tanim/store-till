@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="clr-namespace:StoreTill.Core;assembly=StoreTill.Core"
         Title="{Binding Title}" Width="1080" Height="660" MinWidth="900" MinHeight="540"
-        FontSize="16" Language="en-GB" FocusManager.FocusedElement="{Binding ElementName=NumberBox}">
+        Style="{StaticResource Page}" Language="en-GB" FocusManager.FocusedElement="{Binding ElementName=NumberBox}">
     <DockPanel Margin="16">
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <TextBlock Text="{Binding Sync.Status}" VerticalAlignment="Center" />
@@ -43,7 +43,7 @@
                             </DockPanel>
                             <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" TextWrapping="Wrap" Margin="0,12,0,0"
                                        AutomationProperties.LiveSetting="Polite" />
-                            <ListView ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" PreviewMouseLeftButtonUp="BackToBarcode" AutomationProperties.Name="Items in this sale">
+                            <ListView ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" PreviewMouseLeftButtonUp="BackToBarcode" AutomationProperties.Name="Items in this sale" ItemContainerStyle="{StaticResource ColumnRow}">
                                 <ListView.View>
                                     <GridView>
                                         <GridViewColumn Header="Item" Width="300" DisplayMemberBinding="{Binding Name}" />
@@ -73,7 +73,7 @@
                             <ColumnDefinition />
                             <ColumnDefinition Width="400" />
                         </Grid.ColumnDefinitions>
-                        <ListView Margin="0,0,20,0" ItemsSource="{Binding Sales}" SelectedItem="{Binding SelectedSale}" AutomationProperties.Name="Sales on this till">
+                        <ListView Margin="0,0,20,0" ItemsSource="{Binding Sales}" SelectedItem="{Binding SelectedSale}" AutomationProperties.Name="Sales on this till" ItemContainerStyle="{StaticResource ColumnRow}">
                             <ListView.View>
                                 <GridView>
                                     <GridViewColumn Header="Sold" Width="160" DisplayMemberBinding="{Binding Time}" />
@@ -96,7 +96,7 @@
                                 <Button Content="Refund one in cash" Padding="0,12" HorizontalAlignment="Stretch" Click="ClearManagerPin"
                                         Command="{Binding RefundCommand}" CommandParameter="{x:Static core:PaymentMethod.Cash}" />
                             </StackPanel>
-                            <ListView ItemsSource="{Binding SelectedSale.Left}" SelectedItem="{Binding SelectedItem}" AutomationProperties.Name="Items left to refund">
+                            <ListView ItemsSource="{Binding SelectedSale.Left}" SelectedItem="{Binding SelectedItem}" AutomationProperties.Name="Items left to refund" ItemContainerStyle="{StaticResource ColumnRow}">
                                 <ListView.View>
                                     <GridView>
                                         <GridViewColumn Header="Item" Width="200" DisplayMemberBinding="{Binding Name}" />
@@ -120,7 +120,7 @@
                         </StackPanel>
                         <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" FontSize="20" TextWrapping="Wrap" Margin="0,0,0,12"
                                    AutomationProperties.LiveSetting="Polite" />
-                        <ListView ItemsSource="{Binding Clues}" AutomationProperties.Name="What would explain it">
+                        <ListView ItemsSource="{Binding Clues}" AutomationProperties.Name="What would explain it" ItemContainerStyle="{StaticResource ColumnRow}">
                             <ListView.View>
                                 <GridView>
                                     <GridViewColumn Header="Time" Width="70" DisplayMemberBinding="{Binding Time}" />
