@@ -114,12 +114,13 @@ public class Tills(string connectionString)
 
     public async Task SeenAsync(string store, int till, TillStatus status)
     {
+        int? ahead = status.Time is { } time ? (int)Math.Clamp((time - DateTimeOffset.UtcNow).TotalSeconds, int.MinValue, int.MaxValue) : null;
         await using var db = new SqlConnection(connectionString);
         await db.ExecuteAsync("""
             update dbo.tills
-            set last_seen_at = sysutcdatetime(), version = @Version, waiting = @Waiting, refused = @Refused
+            set last_seen_at = sysutcdatetime(), version = @Version, waiting = @Waiting, refused = @Refused, clock_ahead = @ahead
             where store = @store and till = @till
-            """, new { store = Ansi(store), till, status.Version, status.Waiting, status.Refused });
+            """, new { store = Ansi(store), till, status.Version, status.Waiting, status.Refused, ahead });
     }
 
     public static byte[] Hash(string text) => SHA256.HashData(Encoding.UTF8.GetBytes(text));

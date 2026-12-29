@@ -108,6 +108,10 @@ else
         }
     </p>
 }
+@if (_ahead > 0)
+{
+    <p>Dated more than 5 minutes after head office got them: @_ahead. The till's clock was fast.</p>
+}
 @if (_clues.Count > 0)
 {
     <p>Any one of these would explain it:</p>
@@ -156,6 +160,7 @@ else
     private (ReceiptRow Sale, List<ReceiptLine> Lines)? _receipt;
     private DateOnly _day;
     private int _number;
+    private int _ahead;
     private string? _code;
     private bool _changed;
 
@@ -178,6 +183,7 @@ else
             return;
         _totals = (await Sales.DayAsync(Store, _day)).SingleOrDefault(t => t.Till == Till);
         _clues = await Sales.ExplainAsync(Store, _day, _totals);
+        _ahead = await Report.DatedAheadAsync(Store, Till, _day);
         _refunds = (await Report.RefundsAsync(Store, Till, _day)).ToList();
         // The printed number starts with the store and till. Either form will do.
         var typed = Receipt?.Trim() ?? "";

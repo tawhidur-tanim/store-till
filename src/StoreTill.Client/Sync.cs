@@ -72,7 +72,7 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
             {
                 await headOffice.RefreshProductsAsync();
                 await headOffice.RefreshStaffAsync();
-                await headOffice.SendStatusAsync();
+                await headOffice.SendStatusAsync(clock.GetUtcNow());
                 _checkedInAt = clock.GetTimestamp();
             }
             Wait = TimeSpan.FromSeconds(10);
@@ -104,7 +104,7 @@ public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider 
     {
         try
         {
-            await headOffice.SendStatusAsync();
+            await headOffice.SendStatusAsync(clock.GetUtcNow());
         }
         catch (Exception e) when (HeadOffice.IsNetworkProblem(e))
         {

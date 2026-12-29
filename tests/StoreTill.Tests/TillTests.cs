@@ -393,6 +393,18 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
+    public async Task The_till_tells_head_office_what_time_it_thinks_it_is()
+    {
+        var clock = new Clock();
+        clock.Now = clock.Now.AddMinutes(10);
+        var (till, _) = await OpenAsync("T40", clock);
+
+        await till.Sync.RunAsync();
+
+        Assert.Equal("Clock wrong", (await new TillReport(sql.ConnectionString).TillAsync("T40", 1))!.Problem);
+    }
+
+    [Fact]
     public async Task A_short_till_points_to_the_card_sale_entered_as_cash()
     {
         var (till, _) = await OpenAsync("T7");

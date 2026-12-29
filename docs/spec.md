@@ -20,7 +20,7 @@ A made-up retailer with 500 shops and 2,500 tills. The tills must keep selling w
 4. Head office never accepts a refund for more than was sold, even if two arrive together. If a till already paid one out offline, it is kept as an exception, counted in that till's cash and shown to support with the reason and amount.
 5. One bad sale doesn't hold up the good ones around it. If a whole batch is rejected as invalid (400), the till sends its sales one at a time and sets the bad one aside. Support sees why head office refused a sale it could read.
 6. When head office is busy, the till says so, keeps selling, and waits as long as it is told plus a random few seconds.
-7. Every five minutes a till reports its version and how many sales are waiting or were refused.
+7. Every five minutes a till reports its version, its time and how many sales are waiting or were refused.
 8. A till can only send its own sales, and only sees its own store's cash. Head office takes the store and till from the key, not from what the till says.
 
 ## Signing in
@@ -47,7 +47,7 @@ The till numbers its sales 1, 2, 3 and prints the store, till and number on each
 | Reply lost | The till sends the batch again, and nothing is stored twice |
 | Disk full | The sale is not shown as paid |
 | Till's disk dies | Unsent sales are lost. Support can see when the till last made contact and how many sales were waiting. |
-| Wrong clock | The till won't sell or refund while its year is before 2020. Head office flags sales dated more than 5 minutes ahead |
+| Wrong clock | The till won't sell or refund while its year is before 2020. Support shows "Clock wrong" when a till's clock is more than 5 minutes out, and counts a day's sales dated more than 5 minutes ahead |
 | Receipt printer | The sale is safe and the receipt can be printed again |
 
 Database changes are numbered scripts that add new things before old ones are removed, so old tills keep working. The API supports the current version of the till and the one before.

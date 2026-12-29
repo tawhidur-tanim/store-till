@@ -39,9 +39,9 @@ public class HeadOffice(HttpClient http, LocalSales sales)
     // Only the API answers with a problem document. An error from anything in between says nothing about what was sent.
     private static bool IsFromApi(HttpResponseMessage response) => response.Content.Headers.ContentType?.MediaType == "application/problem+json";
 
-    public async Task SendStatusAsync()
+    public async Task SendStatusAsync(DateTimeOffset time)
     {
-        using var response = await http.PutAsJsonAsync("tills/status", new TillStatus(Version, sales.Count("Waiting"), sales.Count("Refused")), Json);
+        using var response = await http.PutAsJsonAsync("tills/status", new TillStatus(Version, sales.Count("Waiting"), sales.Count("Refused"), time), Json);
         response.EnsureSuccessStatusCode();
     }
 

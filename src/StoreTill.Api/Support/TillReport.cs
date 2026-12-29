@@ -21,6 +21,7 @@ public class TillReport(string connectionString)
                     when blocked_at is not null then 'Blocked'
                     when last_seen_at is null or last_seen_at < dateadd(minute, -15, sysutcdatetime()) then 'Not heard from'
                     when waiting >= 100 then 'Sales waiting'
+                    when clock_ahead not between -300 and 300 then 'Clock wrong'
                     when refused > 0 then 'Sales refused'
                end as Problem,
                last_seen_at as LastSeen, version as Version, waiting as Waiting, refused as Refused
@@ -35,7 +36,7 @@ public class TillReport(string connectionString)
         return await db.QueryAsync<TillRow>($"""
             select top 100 *
             {Listed}
-            order by case Problem when 'Not heard from' then 1 when 'Sales waiting' then 2 when 'Sales refused' then 3 when 'Blocked' then 4 else 5 end, Store, Till
+            order by case Problem when 'Not heard from' then 1 when 'Sales waiting' then 2 when 'Clock wrong' then 3 when 'Sales refused' then 4 when 'Blocked' then 5 else 6 end, Store, Till
             """, new { store = Store(store) });
     }
 
@@ -62,6 +63,19 @@ public class TillReport(string connectionString)
             where t.store = @store and t.till = @till
             order by e.id desc
             """, new { store = Store(store), till });
+    }
+
+    /// <summary>Sales and refunds of that day which the till dated more than 5 minutes after head office got them.</summary>
+    public async Task<int> DatedAheadAsync(string store, int till, DateOnly day)
+    {
+        await using var db = new SqlConnection(connectionString);
+        return await db.ExecuteScalarAsync<int>("""
+            select count(*)
+            from (select store, till, trading_day, sold_at, received_at from dbo.sales
+                  union all
+                  select store, till, trading_day, sold_at, received_at from dbo.refund_exceptions) as s
+            where trading_day = cast(@day as date) and store = @store and till = @till and sold_at > dateadd(minute, 5, received_at)
+            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd") });
     }
 
     /// <summary>

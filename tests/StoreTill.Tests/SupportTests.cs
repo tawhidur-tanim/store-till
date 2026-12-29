@@ -281,6 +281,40 @@ public partial class SupportTests(SqlServer sql)
         Assert.Equal((-28m, false), (totals.Difference, totals.SoldSinceCount));
     }
 
+    [Fact]
+    public async Task A_till_whose_clock_is_more_than_five_minutes_out_is_shown()
+    {
+        var report = new TillReport(sql.ConnectionString);
+        async Task<string?> SendAsync(int till, object status)
+        {
+            using var api = await sql.TillClientAsync("S17", till);
+            (await api.PutAsJsonAsync("tills/status", status, Cancel)).EnsureSuccessStatusCode();
+            return (await report.TillAsync("S17", till))!.Problem;
+        }
+        object At(int minutes) => new { version = "1.0.0", waiting = 0, refused = 0, time = DateTimeOffset.UtcNow.AddMinutes(minutes) };
+
+        Assert.Equal("Clock wrong", await SendAsync(1, At(10)));
+        Assert.Equal("Clock wrong", await SendAsync(2, At(-10)));
+        Assert.Null(await SendAsync(3, At(2)));
+        // An older till doesn't send the time.
+        Assert.Null(await SendAsync(4, new { version = "1.0.0", waiting = 0, refused = 0 }));
+    }
+
+    [Fact]
+    public async Task The_till_page_counts_sales_dated_after_they_arrived()
+    {
+        using var api = await sql.TillClientAsync("S18");
+        Sale Sale(int minutes) => new(Guid.NewGuid(), "S18", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow.AddMinutes(minutes), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        await api.PostAsJsonAsync("sales", new[] { Sale(10), Sale(2), Sale(-60) }, Cancel);
+        // A refund that is kept as an exception, because its sale isn't here.
+        var unknown = Sale(10);
+        await api.PostAsJsonAsync("sales", new[] { unknown.Refund(unknown.Lines[0], 1, PaymentMethod.Cash, unknown.SoldAt) with { TradingDay = unknown.TradingDay } }, Cancel);
+
+        var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S18/1?day=2026-12-24", Cancel));
+
+        Assert.Contains("Dated more than 5 minutes after head office got them: 2.", page);
+    }
+
     [Theory]
     [InlineData("abc")]
     [InlineData("")]
