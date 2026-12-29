@@ -23,13 +23,19 @@ public class History(string connectionString)
         await PrepareAsync();
         // Puts back any keys missing after a load that was stopped halfway.
         await RunAsync(CreateIdIndex);
+        // A day is saved all at once or not at all, so the days already there can be skipped.
+        var dates = new List<DateOnly>();
         await using (var db = new SqlConnection(connectionString))
-            if (await db.ExecuteScalarAsync<int>("select count(*) from (select top 1 1 as x from dbo.sales where trading_day between @first and @last) as s",
-                    new { first = lastDay.AddDays(1 - days).ToDateTime(default), last = lastDay.ToDateTime(default) }) > 0)
-                throw new InvalidOperationException("Some of these days are already loaded.");
+            foreach (var day in Enumerable.Range(0, days).Select(d => lastDay.AddDays(d - days + 1)))
+                if (!await db.ExecuteScalarAsync<bool>("select cast(case when exists (select 1 from dbo.sales where trading_day = cast(@day as date)) then 1 else 0 end as bit)",
+                        new { day = day.ToString("yyyy-MM-dd") }))
+                    dates.Add(day);
+        if (dates.Count < days)
+            Console.WriteLine($"Skipping {days - dates.Count} days that already have sales.");
+        if (dates.Count == 0)
+            return;
         var watch = Stopwatch.StartNew();
         long loaded = 0;
-        var dates = Enumerable.Range(0, days).Select(d => lastDay.AddDays(d - days + 1));
 
         await RunAsync(DropIdIndex);
         try
