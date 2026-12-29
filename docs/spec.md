@@ -10,7 +10,7 @@ A made-up retailer with 500 shops and 2,500 tills. The tills must keep selling w
 | Head office API | Takes batches of sales from all tills. Slows tills down when it is busy, instead of falling over. | ASP.NET Core |
 | Database | Keeps every sale and answers support's questions quickly | SQL Server 2019 |
 | Load tool | Creates history, plays 2,500 tills at once and checks nothing was lost | C# console |
-| Support desk | Shows which tills need help, finds a receipt and explains cash differences | Blazor |
+| Support desk | Shows which tills need help, finds a receipt, explains cash differences and adds up a shop's day | Blazor |
 
 ## Rules
 
@@ -75,17 +75,16 @@ The load tool uses the till's own code for sending, waiting and trying again.
 4. Azure DevOps pipeline: every push to main builds and runs all tests against SQL Server
 5. Load tool: history, then the outage test
 6. Receipts: ESC/POS printer commands, written to a file
-7. Support desk in Blazor: tills that need help, receipt search and cash differences
+7. Support desk in Blazor: tills that need help, receipt search, cash differences and the end of day page
 8. PowerShell script that collects a till's log, version and disk space
 
 ## Planned next
 
 In this order:
 
-1. End of day page: every till in a shop, with cash, card, refunds and what was counted
-2. Sales report: sales by shop, day and hour, with best and worst sellers and simple bar charts. A small table of daily totals keeps it fast.
-3. Stock: the number on hand for each shop and item, from the last count plus everything after it
-4. Stock page, stock counts, deliveries, and low stock with suggested orders
+1. Sales report: sales by shop, day and hour, with best and worst sellers and simple bar charts. A small table of daily totals keeps it fast.
+2. Stock: the number on hand for each shop and item, from the last count plus everything after it
+3. Stock page, stock counts, deliveries, and low stock with suggested orders
 
 If there is time after that: VAT on receipts, deploying to Azure, and a one-screen Android app to look up a receipt.
 

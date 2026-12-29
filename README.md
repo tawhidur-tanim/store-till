@@ -14,7 +14,7 @@ C#, WPF, ASP.NET Core, Blazor, SQL Server and SQLite. The shops, sales and mista
 - When too many tills send at once, the API tells some of them to wait instead of slowing down for everyone.
 - Each till has its own key, so one stolen till can be blocked without touching the others.
 - Shop staff sign in with a number and PIN, even offline. A refund needs a manager.
-- Support staff sign in to a web page that shows which tills need help and why a till's cash is wrong, and finds a sale by its receipt number.
+- Support staff sign in to a web page that shows which tills need help and why a till's cash is wrong, adds up a shop's day, and finds a sale by its receipt number.
 - Receipts are written as ESC/POS, the commands most receipt printers use. There is no real printer here, so each one goes to a file.
 - Two refunds of the same item can't both be accepted, even if they arrive together.
 
