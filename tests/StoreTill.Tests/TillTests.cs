@@ -169,6 +169,29 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
+    public async Task The_cash_result_says_if_it_matches_is_short_or_is_over()
+    {
+        var (till, _) = await OpenAsync("T50");
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        async Task<CashResult> CountAsync(string cash)
+        {
+            till.Cash.CountedCash = cash;
+            await till.Cash.CheckCommand.ExecuteAsync(null);
+            return till.Cash.Result;
+        }
+
+        Assert.Equal(CashResult.Short, await CountAsync("5"));
+        Assert.Equal(CashResult.Over, await CountAsync("9"));
+        Assert.Equal(CashResult.Matches, await CountAsync("8"));
+        Assert.Equal(CashResult.None, await CountAsync("abc"));
+
+        await CountAsync("8");
+        till.Cash.Day = till.Cash.Day!.Value.AddDays(-1);
+        Assert.Equal(CashResult.None, till.Cash.Result);
+    }
+
+    [Fact]
     public async Task A_refused_sale_does_not_hold_up_the_next_one()
     {
         var (till, sales) = await OpenAsync("T3");

@@ -37,14 +37,14 @@
                     </Ellipse>
                     <TextBlock Grid.Column="1" Text="{Binding Sync.Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                 </Grid>
-                <Button Grid.Column="2" Content="Enter a new code" Margin="16,0,0,0" Click="EnterCode"
+                <Button Grid.Column="2" Content="Enter a new code" Margin="16,0,0,0" VerticalAlignment="Center" Click="EnterCode"
                         Visibility="{Binding Sync.KeyRefused, Converter={StaticResource ShowIf}}" />
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Visibility="{Binding SignIn.SignedIn, Converter={StaticResource ShowIf}}">
                     <TextBlock Text="{Binding SignIn.User.Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="24,0,0,0" />
-                    <Button Content="Sign out" Margin="12,0,0,0" Click="SignOut" Command="{Binding SignOutCommand}" />
+                    <Button Content="Sign out" Margin="12,0,0,0" VerticalAlignment="Center" Click="SignOut" Command="{Binding SignOutCommand}" />
                 </StackPanel>
                 <Button x:Name="ThemeButton" Grid.Column="4" Content="{Binding Other}" Command="{Binding ToggleCommand}" Click="BackToWork"
-                        Margin="12,0,0,0" MinWidth="72" ToolTip="Change between light and dark" />
+                        Margin="12,0,0,0" MinWidth="72" VerticalAlignment="Center" ToolTip="Change between light and dark" />
             </Grid>
         </Border>
 
@@ -143,11 +143,84 @@
                                         <Button Content="Print _last receipt again" Padding="12,6" Click="BackToBarcode" Command="{Binding PrintAgainCommand}" />
                                     </DockPanel>
                                 </StackPanel>
-                                <ListView ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" PreviewMouseLeftButtonUp="BackToBarcode" AutomationProperties.Name="Items in this sale"
+                                <Grid>
+                                    <ListView ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" PreviewMouseLeftButtonUp="BackToBarcode" AutomationProperties.Name="Items in this sale"
+                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource ReceiptRow}">
+                                        <ListView.View>
+                                            <GridView>
+                                                <GridViewColumn Header="Qty" Width="44" DisplayMemberBinding="{Binding Quantity}" />
+                                                <GridViewColumn Header="Item" Width="200">
+                                                    <GridViewColumn.CellTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                                        </DataTemplate>
+                                                    </GridViewColumn.CellTemplate>
+                                                </GridViewColumn>
+                                                <GridViewColumn Header="Total" Width="86" DisplayMemberBinding="{Binding LineTotal, Mode=OneWay, StringFormat=C}" />
+                                            </GridView>
+                                        </ListView.View>
+                                    </ListView>
+                                    <TextBlock Text="No items yet" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Lines.Count}" Value="0">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <TabItem x:Name="RefundTab" Header="Refund">
+                    <Grid Margin="4,12,4,0" DataContext="{Binding Refunds}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="390" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,16,0">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="Sales on this till" Style="{StaticResource Heading}" />
+                                <ListView ItemsSource="{Binding Sales}" SelectedItem="{Binding SelectedSale}" AutomationProperties.Name="Sales on this till"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource ColumnRow}">
+                                    <ListView.View>
+                                        <GridView>
+                                            <GridViewColumn Header="Sold" Width="170" DisplayMemberBinding="{Binding Time}" />
+                                            <GridViewColumn Header="Paid by" Width="110" DisplayMemberBinding="{Binding Paid}" />
+                                            <GridViewColumn Header="Total" Width="100" DisplayMemberBinding="{Binding Total, StringFormat=C}" />
+                                        </GridView>
+                                    </ListView.View>
+                                </ListView>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource Card}" Padding="12">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="Items left to refund" Style="{StaticResource Heading}" />
+                                <StackPanel DockPanel.Dock="Bottom">
+                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="4,8" AutomationProperties.LiveSetting="Polite" />
+                                    <DockPanel Margin="4,0,0,10">
+                                        <Label Content="_Manager" Target="{Binding ElementName=ManagerBox}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox x:Name="ManagerBox" MaxLength="4" Width="90" Text="{Binding ManagerNumber, UpdateSourceTrigger=PropertyChanged}" />
+                                        <Label Content="P_IN" Target="{Binding ElementName=ManagerPinBox}" VerticalAlignment="Center" Margin="16,0,8,0" />
+                                        <PasswordBox x:Name="ManagerPinBox" Width="110" HorizontalAlignment="Left" MaxLength="6" PasswordChanged="ManagerPinChanged" />
+                                    </DockPanel>
+                                    <UniformGrid Columns="2" Margin="-4,0">
+                                        <Button Content="Refund one to card" Style="{StaticResource Pay}" FontSize="16" Padding="4" Click="ClearManagerPin"
+                                                Command="{Binding RefundCommand}" CommandParameter="{x:Static core:PaymentMethod.Card}" />
+                                        <Button Content="Refund one in cash" Style="{StaticResource Pay}" FontSize="16" Padding="4" Click="ClearManagerPin"
+                                                Command="{Binding RefundCommand}" CommandParameter="{x:Static core:PaymentMethod.Cash}" />
+                                    </UniformGrid>
+                                </StackPanel>
+                                <ListView ItemsSource="{Binding SelectedSale.Left}" SelectedItem="{Binding SelectedItem}" AutomationProperties.Name="Items left to refund"
                                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource ReceiptRow}">
                                     <ListView.View>
                                         <GridView>
-                                            <GridViewColumn Header="Qty" Width="44" DisplayMemberBinding="{Binding Quantity}" />
                                             <GridViewColumn Header="Item" Width="200">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate>
@@ -155,7 +228,8 @@
                                                     </DataTemplate>
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
-                                            <GridViewColumn Header="Total" Width="86" DisplayMemberBinding="{Binding LineTotal, Mode=OneWay, StringFormat=C}" />
+                                            <GridViewColumn Header="Left" Width="56" DisplayMemberBinding="{Binding Quantity}" />
+                                            <GridViewColumn Header="Price" Width="86" DisplayMemberBinding="{Binding UnitPrice, StringFormat=C}" />
                                         </GridView>
                                     </ListView.View>
                                 </ListView>
@@ -164,75 +238,93 @@
                     </Grid>
                 </TabItem>
 
-                <TabItem x:Name="RefundTab" Header="Refund">
-                    <Grid Margin="12" DataContext="{Binding Refunds}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition />
-                            <ColumnDefinition Width="400" />
-                        </Grid.ColumnDefinitions>
-                        <ListView Margin="0,0,20,0" ItemsSource="{Binding Sales}" SelectedItem="{Binding SelectedSale}" AutomationProperties.Name="Sales on this till" ItemContainerStyle="{StaticResource ColumnRow}">
-                            <ListView.View>
-                                <GridView>
-                                    <GridViewColumn Header="Sold" Width="160" DisplayMemberBinding="{Binding Time}" />
-                                    <GridViewColumn Header="Paid by" Width="100" DisplayMemberBinding="{Binding Paid}" />
-                                    <GridViewColumn Header="Total" Width="100" DisplayMemberBinding="{Binding Total, StringFormat=C}" />
-                                </GridView>
-                            </ListView.View>
-                        </ListView>
-                        <DockPanel Grid.Column="1">
-                            <StackPanel DockPanel.Dock="Bottom">
-                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,12" AutomationProperties.LiveSetting="Polite" />
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                    <Label Content="_Manager" Target="{Binding ElementName=ManagerBox}" VerticalAlignment="Center" />
-                                    <TextBox x:Name="ManagerBox" MaxLength="4" Width="80" Text="{Binding ManagerNumber, UpdateSourceTrigger=PropertyChanged}" />
-                                    <Label Content="P_IN" Target="{Binding ElementName=ManagerPinBox}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                                    <PasswordBox x:Name="ManagerPinBox" Width="100" MaxLength="6" Padding="6" PasswordChanged="ManagerPinChanged" />
-                                </StackPanel>
-                                <Button Content="Refund one to card" Padding="0,12" Margin="0,0,0,8" HorizontalAlignment="Stretch" Click="ClearManagerPin"
-                                        Command="{Binding RefundCommand}" CommandParameter="{x:Static core:PaymentMethod.Card}" />
-                                <Button Content="Refund one in cash" Padding="0,12" HorizontalAlignment="Stretch" Click="ClearManagerPin"
-                                        Command="{Binding RefundCommand}" CommandParameter="{x:Static core:PaymentMethod.Cash}" />
+                <TabItem x:Name="CashTab" Header="Cash check">
+                    <DockPanel Margin="4,12,4,0" DataContext="{Binding Cash}">
+                        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+                            <StackPanel Orientation="Horizontal">
+                                <Label Content="Cash _in the till" Target="{Binding ElementName=CountedBox}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBox x:Name="CountedBox" Width="140" FontSize="20" Text="{Binding CountedCash, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,24,0" />
+                                <Label Content="_Day" Target="{Binding ElementName=DayBox}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="4,0" Margin="0,0,24,0">
+                                    <DatePicker x:Name="DayBox" Width="150" SelectedDate="{Binding Day}" VerticalAlignment="Center" />
+                                </Border>
+                                <Button Content="Check cash" Style="{StaticResource Pay}" Height="48" FontSize="17" Padding="28,8" Margin="0" Command="{Binding CheckCommand}" />
                             </StackPanel>
-                            <ListView ItemsSource="{Binding SelectedSale.Left}" SelectedItem="{Binding SelectedItem}" AutomationProperties.Name="Items left to refund" ItemContainerStyle="{StaticResource ColumnRow}">
+                        </Border>
+                        <!-- The colour repeats what the message says. -->
+                        <Border DockPanel.Dock="Top" CornerRadius="12" Padding="16,12" Margin="0,0,0,12" Background="{DynamicResource Surface}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+                                    <Setter Property="BorderThickness" Value="1" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Result}" Value="Matches">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Good}" />
+                                            <Setter Property="BorderThickness" Value="8,2,2,2" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Result}" Value="Short">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Bad}" />
+                                            <Setter Property="BorderThickness" Value="8,2,2,2" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Result}" Value="Over">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Warn}" />
+                                            <Setter Property="BorderThickness" Value="8,2,2,2" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding Message}" FontSize="20" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Result}" Value="Matches">
+                                                <Setter Property="Foreground" Value="{DynamicResource Good}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Result}" Value="Short">
+                                                <Setter Property="Foreground" Value="{DynamicResource Bad}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Result}" Value="Over">
+                                                <Setter Property="Foreground" Value="{DynamicResource Warn}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Border>
+                        <Border Padding="12">
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Clues.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <ListView ItemsSource="{Binding Clues}" AutomationProperties.Name="What would explain it"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource ColumnRow}">
                                 <ListView.View>
                                     <GridView>
-                                        <GridViewColumn Header="Item" Width="200" DisplayMemberBinding="{Binding Name}" />
-                                        <GridViewColumn Header="Left" Width="60" DisplayMemberBinding="{Binding Quantity}" />
-                                        <GridViewColumn Header="Price" Width="90" DisplayMemberBinding="{Binding UnitPrice, StringFormat=C}" />
+                                        <GridViewColumn Header="Time" Width="70" DisplayMemberBinding="{Binding Time}" />
+                                        <GridViewColumn Header="Amount" Width="90" DisplayMemberBinding="{Binding Amount}" />
+                                        <GridViewColumn Header="Items" Width="220">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Items}" TextWrapping="Wrap" />
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="What may have happened" Width="420">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" />
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
                                     </GridView>
                                 </ListView.View>
                             </ListView>
-                        </DockPanel>
-                    </Grid>
-                </TabItem>
-
-                <TabItem x:Name="CashTab" Header="Cash check">
-                    <DockPanel Margin="12" DataContext="{Binding Cash}">
-                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
-                            <Label Content="Cash _in the till" Target="{Binding ElementName=CountedBox}" VerticalAlignment="Center" />
-                            <TextBox x:Name="CountedBox" Width="130" Text="{Binding CountedCash, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,16,0" />
-                            <Label Content="_Day" Target="{Binding ElementName=DayBox}" VerticalAlignment="Center" />
-                            <DatePicker x:Name="DayBox" Width="150" SelectedDate="{Binding Day}" VerticalContentAlignment="Center" Margin="0,0,16,0" />
-                            <Button Content="Check cash" Padding="20,8" Command="{Binding CheckCommand}" />
-                        </StackPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" FontSize="20" TextWrapping="Wrap" Margin="0,0,0,12"
-                                   AutomationProperties.LiveSetting="Polite" />
-                        <ListView ItemsSource="{Binding Clues}" AutomationProperties.Name="What would explain it" ItemContainerStyle="{StaticResource ColumnRow}">
-                            <ListView.View>
-                                <GridView>
-                                    <GridViewColumn Header="Time" Width="70" DisplayMemberBinding="{Binding Time}" />
-                                    <GridViewColumn Header="Amount" Width="100" DisplayMemberBinding="{Binding Amount}" />
-                                    <GridViewColumn Header="Items" Width="200" DisplayMemberBinding="{Binding Items}" />
-                                    <GridViewColumn Header="What may have happened" Width="600">
-                                        <GridViewColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" />
-                                            </DataTemplate>
-                                        </GridViewColumn.CellTemplate>
-                                    </GridViewColumn>
-                                </GridView>
-                            </ListView.View>
-                        </ListView>
+                        </Border>
                     </DockPanel>
                 </TabItem>
             </TabControl>

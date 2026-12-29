@@ -9,6 +9,9 @@ namespace StoreTill.Client;
 
 public record ClueRow(string Time, string Amount, string Items, string Explanation);
 
+/// <summary>Colours the result. The message says the same in words.</summary>
+public enum CashResult { None, Matches, Short, Over }
+
 /// <summary>Compares the cash counted with the sales. If they differ, lists what would explain it.</summary>
 public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOffice, SignInViewModel signIn, Sync sync, TimeProvider clock) : ObservableObject
 {
@@ -17,6 +20,7 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
     // Cash is sometimes counted after midnight, so the day can be changed.
     [ObservableProperty] private DateTime? _day = clock.GetLocalNow().Date;
     [ObservableProperty] private string _message = Start;
+    [ObservableProperty] private CashResult _result;
 
     public ObservableCollection<ClueRow> Clues { get; } = [];
 
@@ -35,6 +39,7 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
     partial void OnDayChanged(DateTime? value)
     {
         Message = Start;
+        Result = CashResult.None;
         Clues.Clear();
     }
 
@@ -42,6 +47,7 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
     private async Task CheckAsync()
     {
         Clues.Clear();
+        Result = CashResult.None;
         if (Day is not { } chosen)
         {
             Message = "Choose the day.";
@@ -77,11 +83,13 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
             }
             if (difference == 0)
             {
+                Result = CashResult.Matches;
                 Message = "The cash matches the sales." + refused;
                 return;
             }
             foreach (var clue in clues)
                 Clues.Add(Row(clue));
+            Result = difference > 0 ? CashResult.Over : CashResult.Short;
             Message = $"The till is {Math.Abs(difference).Pounds()} {(difference > 0 ? "over" : "short")}. "
                 + (Clues.Count > 0 ? "Any one of these would explain it." : "No single sale or refund explains it. Count again.") + refused;
         }

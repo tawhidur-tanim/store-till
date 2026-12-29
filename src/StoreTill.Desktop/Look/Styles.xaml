@@ -129,8 +129,17 @@
         <Setter Property="Template" Value="{StaticResource InputBox}" />
     </Style>
 
+    <!-- The border round the date is drawn by the Border it sits in. The calendar stays light in both. -->
     <Style TargetType="DatePicker" BasedOn="{StaticResource Input}">
         <Setter Property="Padding" Value="4" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CalendarStyle">
+            <Setter.Value>
+                <Style TargetType="Calendar">
+                    <Setter Property="Foreground" Value="#1B1F24" />
+                </Style>
+            </Setter.Value>
+        </Setter>
     </Style>
     <Style TargetType="DatePickerTextBox">
         <Setter Property="Foreground" Value="{DynamicResource Text}" />
@@ -147,6 +156,12 @@
     <Style TargetType="Label">
         <Setter Property="Foreground" Value="{DynamicResource Muted}" />
         <Setter Property="Padding" Value="0,4" />
+    </Style>
+
+    <Style x:Key="Heading" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="4,0,0,8" />
     </Style>
 
     <Style TargetType="TabControl">
@@ -185,30 +200,10 @@
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
 
-    <ControlTemplate x:Key="RowBox" TargetType="ListViewItem">
-        <Border x:Name="Box" Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="{TemplateBinding Padding}">
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
-        </Border>
-        <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Soft}" />
-            </Trigger>
-            <Trigger Property="IsSelected" Value="True">
-                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Soft}" />
-                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}" />
-            </Trigger>
-        </ControlTemplate.Triggers>
-    </ControlTemplate>
-    <Style TargetType="ListViewItem">
-        <Setter Property="Foreground" Value="{DynamicResource Text}" />
-        <Setter Property="Padding" Value="8" />
-        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
-        <Setter Property="Template" Value="{StaticResource RowBox}" />
-    </Style>
-
     <!-- For lists with columns. -->
-    <Style x:Key="ColumnRow" TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+    <Style x:Key="ColumnRow" TargetType="ListViewItem">
+        <Setter Property="Foreground" Value="{DynamicResource Text}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="Padding" Value="4,10" />
         <Setter Property="Template">
@@ -274,23 +269,5 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-        <Style.Triggers>
-            <Trigger Property="Orientation" Value="Horizontal">
-                <Setter Property="Width" Value="Auto" />
-                <Setter Property="Height" Value="10" />
-                <Setter Property="MinHeight" Value="10" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ScrollBar">
-                            <Track x:Name="PART_Track">
-                                <Track.Thumb>
-                                    <Thumb Style="{StaticResource Thumb}" />
-                                </Track.Thumb>
-                            </Track>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Trigger>
-        </Style.Triggers>
     </Style>
 </ResourceDictionary>
