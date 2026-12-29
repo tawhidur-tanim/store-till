@@ -13,14 +13,19 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
     }
 
     /// <summary>
-    /// Stores new sales with their items in one transaction, and says what happened to each.
+    /// Stores new sales with their items, and says what happened to each.
     /// A till that never got our reply sends the batch again, and the sales already here are left alone.
     /// </summary>
     public async Task<List<SaleReply>> SaveSalesAsync(IReadOnlyCollection<Sale> sales)
     {
-        if (sales.Count == 0)
-            return [];
-        return await Sql.InStoresAsync(settings, sales.Select(x => x.Store), async (db, transaction) =>
+        var replies = new List<SaleReply>();
+        foreach (var part in Sql.Parts(sales))
+            replies.AddRange(await SavePartAsync(part));
+        return replies;
+    }
+
+    private Task<List<SaleReply>> SavePartAsync(List<Sale> sales) =>
+        Sql.InStoresAsync(settings, sales.Select(x => x.Store), async (db, transaction) =>
             (await db.QueryAsync<(Guid Id, string Result)>($"""
                 set xact_abort on;
                 declare @new table (id uniqueidentifier not null primary key, received_at datetime2(3) not null);
@@ -55,7 +60,6 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
                     sales = Sql.SaleRows(sales).AsTableValuedParameter("dbo.sale_rows_3"),
                     lines = Sql.LineRows(sales).AsTableValuedParameter("dbo.sale_line_rows")
                 }, transaction)).Select(r => new SaleReply(r.Id, Enum.Parse<SaleResult>(r.Result))).ToList());
-    }
 
     /// <summary>Notes why sales were refused, for support. One sent again is only noted once.</summary>
     public async Task KeepRefusedAsync(string store, int till, IEnumerable<(Sale Sale, string Reason)> refused)

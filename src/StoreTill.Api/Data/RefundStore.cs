@@ -14,13 +14,18 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
 
     /// <summary>
     /// Refunds are saved one at a time for each store, because each has to be checked against the ones before it.
-    /// A batch shares one lock and transaction, so the store isn't held up for each refund in turn.
+    /// A part of a batch shares one lock and transaction, so the store isn't held up for each refund in turn.
     /// </summary>
     public async Task<List<SaleReply>> SaveRefundsAsync(IReadOnlyCollection<Sale> refunds)
     {
-        if (refunds.Count == 0)
-            return [];
-        return await Sql.InStoresAsync(settings, refunds.Select(r => r.Store), async (db, transaction) =>
+        var replies = new List<SaleReply>();
+        foreach (var part in Sql.Parts(refunds))
+            replies.AddRange(await SavePartAsync(part));
+        return replies;
+    }
+
+    private Task<List<SaleReply>> SavePartAsync(List<Sale> refunds) =>
+        Sql.InStoresAsync(settings, refunds.Select(r => r.Store), async (db, transaction) =>
         {
             var replies = new List<SaleReply>();
             foreach (var refund in refunds)
@@ -30,7 +35,6 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
                 await AddToTotalsAsync(db, stored, transaction);
             return replies;
         });
-    }
 
     // Only what went back on the shelf goes back into stock. All of it comes off the daily totals.
     private static Task AddToTotalsAsync(SqlConnection db, List<Sale> refunds, SqlTransaction transaction) => db.ExecuteAsync($"""
@@ -76,10 +80,13 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
         if (kept > 0)
             await db.ExecuteAsync("""
                 insert into dbo.refund_exception_lines (id, line_number, barcode, quantity)
-                values (@Id, @LineNumber, @Barcode, @Quantity)
-                """, refund.Lines.Select((line, i) => new { refund.Id, LineNumber = i + 1, line.Barcode, line.Quantity }), transaction);
+                select sale_id, line_number, barcode, quantity from @lines
+                """, new { lines = Lines(refund) }, transaction);
         return new SaleReply(refund.Id, SaleResult.KeptAsException, problem);
     }
+
+    private static SqlMapper.ICustomQueryParameter Lines(Sale refund) =>
+        Sql.LineRows([refund]).AsTableValuedParameter("dbo.sale_line_rows");
 
     private const string Repeat = "Already stored.";
 
@@ -106,14 +113,11 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
             return await IsSameRefundAsync(db, "dbo.sales", refund, transaction) == true ? Repeat : SaleRules.UsedId;
         }
 
+        // All in one go, because the store's lock is held. A line at a time, one big refund would hold it for long.
         await db.ExecuteAsync("""
             insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
-            values (@TradingDay, @SaleId, @LineNumber, @Barcode, @Name, @Quantity, @UnitPrice)
-            """,
-            refund.Lines.Select((line, i) => new
-            {
-                TradingDay = refund.TradingDay.ToDateTime(default), SaleId = refund.Id, LineNumber = i + 1, line.Barcode, line.Name, line.Quantity, line.UnitPrice
-            }), transaction);
+            select @day, sale_id, line_number, barcode, name, quantity, unit_price from @lines
+            """, new { day = refund.TradingDay.ToDateTime(default), lines = Lines(refund) }, transaction);
 
         if (await RefundsTooMuchAsync(db, refund, transaction))
             return "It is for more than was sold.";

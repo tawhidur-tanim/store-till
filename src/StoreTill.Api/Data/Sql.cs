@@ -56,6 +56,28 @@ internal static class Sql
         """;
 
     /// <summary>
+    /// Splits a big batch, so a shop's lock is held for one part at a time and one till can't hold up the others for long.
+    /// A real batch of 200 sales is one part. Each part is saved by itself, and a batch sent again is safe.
+    /// </summary>
+    public static IEnumerable<List<Sale>> Parts(IEnumerable<Sale> sales)
+    {
+        var part = new List<Sale>();
+        var lines = 0;
+        foreach (var sale in sales)
+        {
+            if (part.Count == 200 || lines + sale.Lines.Count > 2_000)
+            {
+                yield return part;
+                (part, lines) = ([], 0);
+            }
+            part.Add(sale);
+            lines += sale.Lines.Count;
+        }
+        if (part.Count > 0)
+            yield return part;
+    }
+
+    /// <summary>
     /// Runs the work in one transaction, holding the shop's lock, so one shop's sales and stock change one at a time.
     /// Every path takes the lock first and then the tables in the same order. See Stock in docs/spec.md.
     /// If SQL Server stops it because of a deadlock, or another copy got in first, it is done again.
