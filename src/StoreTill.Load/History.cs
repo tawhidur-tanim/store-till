@@ -95,6 +95,17 @@ public class History(string connectionString)
             if not exists (select 1 from dbo.products where barcode = @Barcode)
                 insert into dbo.products (barcode, name, price) values (@Barcode, @Name, @Price)
             """, Shop.Products);
+
+        // Support can only open a till that is listed. These have no key, so nothing can send sales as them.
+        var tills =
+            from store in Enumerable.Range(1, Shop.Stores)
+            from till in Enumerable.Range(1, Shop.TillsPerStore)
+            select new { store = new DbString { Value = Shop.StoreCode(store), IsAnsi = true, Length = 10 }, till };
+        await db.ExecuteAsync("""
+            insert into dbo.tills (store, till)
+            select @store, @till
+            where not exists (select 1 from dbo.tills where store = @store and till = @till)
+            """, tills);
     }
 
     /// <summary>One day for every store, saved in one transaction.</summary>

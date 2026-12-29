@@ -1,5 +1,6 @@
 using Dapper;
 using Microsoft.Data.SqlClient;
+using StoreTill.Api.Support;
 using StoreTill.Load;
 
 namespace StoreTill.Tests;
@@ -19,5 +20,25 @@ public class LoadTests(SqlServer sql)
         await using var db = new SqlConnection(sql.ConnectionString);
         var days = await db.QueryAsync<int>("select count(*) from dbo.sales where trading_day in ('2021-03-01', '2021-03-02') group by trading_day");
         Assert.Equal([Shop.Stores * Shop.TillsPerStore, Shop.Stores * Shop.TillsPerStore], days);
+    }
+
+    [Fact]
+    public async Task History_tills_can_be_opened_without_filling_the_problem_list()
+    {
+        var history = new History(sql.ConnectionString);
+        var report = new TillReport(sql.ConnectionString);
+        await history.LoadAsync(new DateOnly(2021, 4, 1), 1, 1);
+        // Like a database loaded before the tool added its tills.
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("delete from dbo.tills where store like '0[0-5][0-9][0-9]' and key_hash is null and code_hash is null");
+        var before = await report.CountAsync(null);
+
+        await history.LoadAsync(new DateOnly(2021, 4, 1), 1, 1);
+
+        Assert.Equal("Not set up", (await report.TillAsync("0500", 5))!.Problem);
+        Assert.Equal(before, await report.CountAsync(null));
+        // A till somebody made a code for is still waiting to be set up.
+        await sql.Tills.NewCodeAsync("0500", 5, "test");
+        Assert.Equal(before + 1, await report.CountAsync(null));
     }
 }

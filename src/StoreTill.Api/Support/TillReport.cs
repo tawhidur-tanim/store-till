@@ -27,7 +27,11 @@ public class TillReport(string connectionString)
                last_seen_at as LastSeen, version as Version, waiting as Waiting, refused as Refused
         from dbo.tills
         """;
-    private const string Listed = $"from ({Rows}) as t where (@store is null and Problem is not null) or Store = @store";
+    // A till with no key and no code isn't waiting to be set up, like the ones the load tool adds. It is left off the problem list.
+    private const string Listed = $"""
+        from ({Rows} where @store is not null or key_hash is not null or code_hash is not null) as t
+        where (@store is null and Problem is not null) or Store = @store
+        """;
 
     /// <summary>One store's tills, or without a store the first 100 that have a problem.</summary>
     public async Task<IEnumerable<TillRow>> TillsAsync(string? store)
