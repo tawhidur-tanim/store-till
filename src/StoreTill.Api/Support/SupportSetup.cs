@@ -24,7 +24,8 @@ public static class SupportSetup
         builder.Services.AddAuthentication().AddIdentityCookies();
         builder.Services.ConfigureApplicationCookie(o =>
         {
-            o.LoginPath = o.AccessDeniedPath = "/support/login";
+            o.LoginPath = "/support/login";
+            o.AccessDeniedPath = "/support/admin-only";
             o.ExpireTimeSpan = TimeSpan.FromHours(8);
             o.SlidingExpiration = false;
             if (!builder.Environment.IsDevelopment())

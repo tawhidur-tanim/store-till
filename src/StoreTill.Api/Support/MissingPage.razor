@@ -1,0 +1,12 @@
+@* Any other address under /support. Without this it would be taken for a till's call, and refused in JSON. *@
+@page "/support/{*Address}"
+
+<PageTitle>No page here</PageTitle>
+<h1>There is no page here.</h1>
+
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = null!;
+    [Parameter] public string? Address { get; set; }
+
+    protected override void OnInitialized() => Context.Response.StatusCode = StatusCodes.Status404NotFound;
+}

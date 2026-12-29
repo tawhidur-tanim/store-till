@@ -49,7 +49,8 @@ builder.Services.AddRateLimiter(o =>
         : RateLimitPartition.GetNoLimiter(""));
     // Slows down anyone guessing codes or passwords, without holding up anyone else.
     o.AddPolicy("enrol", context => PerAddress(context, 20));
-    o.AddPolicy("sign-in", context => PerAddress(context, 60));
+    var signIns = builder.Configuration.GetValue("SignInsPerMinute", 60);
+    o.AddPolicy("sign-in", context => PerAddress(context, signIns));
 });
 
 var app = builder.Build();

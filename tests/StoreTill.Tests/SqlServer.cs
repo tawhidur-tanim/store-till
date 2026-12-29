@@ -54,6 +54,8 @@ public sealed class SqlServer : IAsyncLifetime
             host.UseSetting("ConnectionStrings:StoreTill", ConnectionString);
             // Many tests send far more at once from one till than a real till does.
             host.UseSetting("UploadsPerTill", "1000");
+            // The tests all sign in from one address.
+            host.UseSetting("SignInsPerMinute", "1000");
         });
     }
 

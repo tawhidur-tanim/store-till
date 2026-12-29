@@ -215,6 +215,66 @@ public partial class SupportTests
         Assert.Contains($"{Shirt}, 5", answer);
     }
 
+    [Fact]
+    public async Task An_address_with_no_page_says_so_once_signed_in()
+    {
+        var support = await StaffAsync("Support");
+        foreach (var address in new[] { "/support/stores/0116", "/support/tills/x/y", "/support/nothing" })
+        {
+            var answer = await support.GetAsync(address, Cancel);
+            Assert.Equal(HttpStatusCode.NotFound, answer.StatusCode);
+            Assert.Contains("There is no page here.", await answer.Content.ReadAsStringAsync(Cancel));
+
+            answer = await sql.Browser().GetAsync(address, Cancel);
+            Assert.Equal((HttpStatusCode.Redirect, "/support/login"), (answer.StatusCode, answer.Headers.Location!.AbsolutePath));
+        }
+
+        // Outside /support it's the till's API, which answers as before.
+        foreach (var address in new[] { "/nothing", "/supporting" })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await support.GetAsync(address, Cancel)).StatusCode);
+            var answer = await sql.Client().GetAsync(address, Cancel);
+            Assert.Equal((HttpStatusCode.Unauthorized, "application/problem+json"), (answer.StatusCode, answer.Content.Headers.ContentType?.MediaType));
+            Assert.Equal(HttpStatusCode.NotFound, (await (await sql.TillClientAsync("P10")).GetAsync(address, Cancel)).StatusCode);
+        }
+    }
+
+    [Theory]
+    [InlineData("count")]
+    [InlineData("delivery")]
+    public async Task Support_is_told_only_an_admin_can_do_this(string page)
+    {
+        await sql.KeyAsync("P11", 1);
+        var support = await StaffAsync("Support");
+
+        var sent = await support.GetAsync($"/support/stores/P11/stock/{page}", Cancel);
+        Assert.Equal("/support/admin-only", sent.Headers.Location!.AbsolutePath);
+        var answer = await support.GetAsync(sent.Headers.Location, Cancel);
+
+        Assert.Equal(HttpStatusCode.Forbidden, answer.StatusCode);
+        var html = await answer.Content.ReadAsStringAsync(Cancel);
+        Assert.Contains("Only an admin can do this.", html);
+        // Still signed in, with the menu.
+        Assert.Contains("Sign out", html);
+    }
+
+    [Fact]
+    public async Task An_account_with_no_role_is_not_sent_round_and_round()
+    {
+        var name = $"nobody{Guid.NewGuid():N}";
+        var password = await sql.AddStaffAsync(name, "Support");
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("delete r from dbo.AspNetUserRoles as r join dbo.AspNetUsers as u on u.Id = r.UserId where u.UserName = @name", new { name });
+        var browser = sql.Browser();
+        await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", name), ("Form.Password", password));
+
+        var sent = await browser.GetAsync("/support", Cancel);
+        var answer = await browser.GetAsync(sent.Headers.Location, Cancel);
+
+        Assert.Equal(HttpStatusCode.Forbidden, answer.StatusCode);
+        Assert.Contains("Only an admin can do this.", await answer.Content.ReadAsStringAsync(Cancel));
+    }
+
     // The clocks went back at 2am on 25 October 2026, so 01:30 came round at 00:30 and again at 01:30 UTC.
     [Theory]
     [InlineData("2026-10-25T00:45:00", "2026-10-25T00:30:00")]
