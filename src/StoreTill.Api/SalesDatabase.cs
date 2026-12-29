@@ -249,26 +249,30 @@ public class SalesDatabase(string connectionString)
     {
         await using var db = new SqlConnection(connectionString);
         // The full join keeps a till that was counted but sold nothing, and one that sold but was not counted.
+        // A till only counts once all its sales are uploaded, so cash that arrives after the count was taken after it.
+        // Both times are head office's, because a till's clock can be wrong.
         return await db.QueryAsync<TillTotals>("""
             select coalesce(s.till, c.till) as Till,
                    coalesce(s.sales, 0)     as Sales,
                    coalesce(s.cash, 0)      as Cash,
                    coalesce(s.card, 0)      as Card,
                    c.counted                as Counted,
-                   c.counted_by             as CountedBy
+                   c.counted_by             as CountedBy,
+                   cast(case when s.last_received > c.counted_at then 1 else 0 end as bit) as SoldSinceCount
             from (select till,
                          sum(case when refund_of is null then 1 else 0 end)    as sales,
                          sum(case when payment = 'Cash' then total else 0 end) as cash,
-                         sum(case when payment = 'Card' then total else 0 end) as card
-                  from (select till, payment, total, refund_of
+                         sum(case when payment = 'Card' then total else 0 end) as card,
+                         max(case when payment = 'Cash' then received_at end) as last_received
+                  from (select till, received_at, payment, total, refund_of
                         from dbo.sales
                         where store = @store and trading_day = cast(@day as date)
                         union all
-                        select till, payment, total, refund_of
+                        select till, received_at, payment, total, refund_of
                         from dbo.refund_exceptions
                         where store = @store and trading_day = cast(@day as date)) as entries
                   group by till) as s
-            full join (select till, counted, counted_by
+            full join (select till, counted, counted_by, counted_at
                        from dbo.cash_counts
                        where store = @store and trading_day = cast(@day as date)) as c on c.till = s.till
             order by Till
@@ -278,7 +282,7 @@ public class SalesDatabase(string connectionString)
     /// <summary>What could explain a till's difference. Empty if it wasn't counted or matches.</summary>
     public async Task<List<CashClue>> ExplainAsync(string store, DateOnly day, TillTotals? totals)
     {
-        if (totals?.Difference is not { } difference || difference == 0)
+        if (totals is not { SoldSinceCount: false, Difference: { } difference } || difference == 0)
             return [];
         var clues = await CluesAsync(store, day, totals.Till, difference);
         return clues.Concat(CountMistakes.Find(totals.Cash, totals.Counted!.Value)).ToList();

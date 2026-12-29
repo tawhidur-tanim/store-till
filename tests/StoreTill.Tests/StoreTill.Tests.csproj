@@ -4,6 +4,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="..\..\db\demo.sql" Link="demo.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\StoreTill.Api\StoreTill.Api.csproj" />
     <ProjectReference Include="..\..\src\StoreTill.Client\StoreTill.Client.csproj" />

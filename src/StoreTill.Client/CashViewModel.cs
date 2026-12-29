@@ -70,6 +70,11 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
             var difference = totals.Difference!.Value;
             var clues = difference == 0 ? [] : await headOffice.CluesAsync(day);
             var refused = sales.AnyRefused(day) ? " Head office refused some sales, so this may be wrong." : "";
+            if (totals.SoldSinceCount)
+            {
+                Message = TillTotals.CountAgain + refused;
+                return;
+            }
             if (difference == 0)
             {
                 Message = "The cash matches the sales." + refused;

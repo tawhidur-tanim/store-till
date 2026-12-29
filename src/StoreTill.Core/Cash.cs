@@ -3,8 +3,9 @@ namespace StoreTill.Core;
 public record CashCount(decimal Counted, string CountedBy);
 
 /// <summary>What one till took in a day, less refunds. Counted and Difference are empty until someone counts the cash.</summary>
-public record TillTotals(int Till, int Sales, decimal Cash, decimal Card, decimal? Counted, string? CountedBy)
+public record TillTotals(int Till, int Sales, decimal Cash, decimal Card, decimal? Counted, string? CountedBy, bool SoldSinceCount = false)
 {
+    public const string CountAgain = "Sales were made after this count. Count again.";
     public decimal? Difference => Counted - Cash;
 }
 

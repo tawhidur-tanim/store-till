@@ -77,7 +77,11 @@ else
 {
     <p>
         @_totals.Sales sales. After refunds: cash @_totals.Cash.ToString("C"), card @_totals.Card.ToString("C").
-        @if (_totals.Difference is { } difference)
+        @if (_totals.SoldSinceCount)
+        {
+            <text>Counted @_totals.Counted!.Value.ToString("C") by @_totals.CountedBy. @TillTotals.CountAgain</text>
+        }
+        else if (_totals.Difference is { } difference)
         {
             <text>Counted @_totals.Counted!.Value.ToString("C") by @_totals.CountedBy, @(difference == 0 ? "which matches" : $"{Math.Abs(difference):C} {(difference > 0 ? "over" : "short")}").</text>
         }

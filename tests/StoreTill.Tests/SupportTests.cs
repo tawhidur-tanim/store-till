@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using Dapper;
+using Microsoft.Data.SqlClient;
 using StoreTill.Api;
 using StoreTill.Api.Support;
 using StoreTill.Core;
@@ -127,6 +129,58 @@ public partial class SupportTests(SqlServer sql)
 
         Assert.Contains("£28.00 short", page);
         Assert.Contains("The customer may have paid by card.", page);
+    }
+
+    [Fact]
+    public async Task Sales_after_the_count_mean_counting_again_not_a_short_till()
+    {
+        using var api = await sql.TillClientAsync("S10");
+        var day = new DateOnly(2026, 12, 24);
+        Task SellAsync(PaymentMethod payment = PaymentMethod.Cash) => api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S10", 1, day, DateTimeOffset.UtcNow, payment, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
+        async Task<List<CashClue>> CluesAsync() => (await api.GetFromJsonAsync<List<CashClue>>("banking/2026-12-24/clues", SqlServer.Json, Cancel))!;
+        var support = await SignInAsync("Support");
+        async Task<string> PageAsync() => WebUtility.HtmlDecode(await support.GetStringAsync("/support/tills/S10/1?day=2026-12-24", Cancel));
+
+        await SellAsync();
+        await api.PutAsJsonAsync("banking/2026-12-24", new CashCount(0m, "Sam"), Cancel);
+        Assert.Contains("£28.00 short", await PageAsync());
+        Assert.NotEmpty(await CluesAsync());
+
+        await SellAsync(PaymentMethod.Card);
+        Assert.Contains("£28.00 short", await PageAsync());
+
+        await SellAsync();
+        var page = await PageAsync();
+        Assert.Contains("Sales were made after this count. Count again.", page);
+        Assert.DoesNotContain("short", page);
+        Assert.DoesNotContain("paid by card", page);
+        Assert.Empty(await CluesAsync());
+    }
+
+    [Theory]
+    [InlineData("2026-06-10T00:20:00", "2026-06-10T00:19:00")]
+    [InlineData("2026-06-11T09:00:00", "2026-06-11T08:59:00")]
+    [InlineData("2026-06-12T22:00:00", "2026-06-12T16:31:00")]
+    public async Task The_demo_day_has_no_sales_in_the_future(string now, string lastSale)
+    {
+        await using var db = new SqlConnection(sql.ConnectionString);
+        // The times are UTC, an hour behind the shop's in June. Each case is its own day.
+        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), Cancel);
+        var at = DateTime.Parse(now).AddHours(-1);
+        await db.ExecuteAsync(script.Replace("sysutcdatetime() at", $"cast('{at:s}' as datetime2) at"));
+
+        var (count, last) = await db.QuerySingleAsync<(int, DateTime)>(
+            "select count(*), max(sold_at) from dbo.sales where store = '0116' and trading_day = @day", new { day = DateTime.Parse(now).Date });
+
+        Assert.Equal(18, count);
+        Assert.Equal(DateTime.Parse(lastSale).AddHours(-1), last);
+        // The cash check the README describes still works.
+        var sales = new SalesDatabase(sql.ConnectionString);
+        var date = DateOnly.FromDateTime(DateTime.Parse(now));
+        var cash = Assert.Single(await sales.DayAsync("0116", date)).Cash;
+        await sales.CountAsync("0116", date, 1, new CashCount(cash - 28, "Sam"));
+        var totals = Assert.Single(await sales.DayAsync("0116", date));
+        Assert.Equal((-28m, false), (totals.Difference, totals.SoldSinceCount));
     }
 
     [Theory]

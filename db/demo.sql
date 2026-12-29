@@ -1,8 +1,14 @@
 -- One made-up day for store 0116, till 1. Does nothing if that till already has sales today.
--- The £28.00 cash sale at 14:12 was really paid by card, so the till is short.
+-- The £28.00 cash sale was really paid by card, so the till is short.
+-- Before 16:32 every time is moved back, so that no sale is in the future.
 set nocount on;
 
-if not exists (select 1 from dbo.sales where store = '0116' and till = 1 and trading_day = cast(getdate() as date))
+declare @now datetime2(0) = sysutcdatetime() at time zone 'UTC' at time zone 'GMT Standard Time';
+declare @today date = @now;
+declare @back int = datediff(minute, '16:32', cast(@now as time));
+if @back > 0 set @back = 0;
+
+if not exists (select 1 from dbo.sales where store = '0116' and till = 1 and trading_day = @today)
 begin
     declare @day table (id uniqueidentifier default newid(), sold time(0), payment varchar(10), barcode varchar(20), quantity int, refund_of time(0));
 
@@ -29,8 +35,11 @@ begin
     begin transaction;
 
     insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of)
-    select d.id, '0116', 1, cast(getdate() as date),
-           cast((cast(cast(getdate() as date) as datetime) + cast(d.sold as datetime))
+    select d.id, '0116', 1, @today,
+           cast(dateadd(minute,
+                        -- Not back past midnight, so the sales stay on today.
+                        case when datediff(minute, '00:00', d.sold) + @back > 0 then datediff(minute, '00:00', d.sold) + @back else 0 end,
+                        cast(@today as datetime2(0)))
                 at time zone 'GMT Standard Time' at time zone 'UTC' as datetime2(3)),
            d.payment, d.quantity * p.price, original.id
     from @day as d
@@ -38,7 +47,7 @@ begin
     left join @day as original on original.sold = d.refund_of;
 
     insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
-    select cast(getdate() as date), d.id, 1, d.barcode, p.name, d.quantity, p.price
+    select @today, d.id, 1, d.barcode, p.name, d.quantity, p.price
     from @day as d
     join dbo.products as p on p.barcode = d.barcode;
 
@@ -47,4 +56,4 @@ end
 
 select sum(case when payment = 'Cash' then total else 0 end) as cash_expected
 from dbo.sales
-where store = '0116' and till = 1 and trading_day = cast(getdate() as date);
+where store = '0116' and till = 1 and trading_day = @today;

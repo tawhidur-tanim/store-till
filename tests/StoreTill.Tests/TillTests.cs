@@ -18,10 +18,11 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     private NetworkState _network = NetworkState.Up;
     private string Receipts => _file + ".receipts";
 
-    private async Task<(TillViewModel Till, LocalSales Sales)> OpenAsync(string store, TimeProvider? clock = null)
+    private async Task<(TillViewModel Till, LocalSales Sales)> OpenAsync(string store, TimeProvider? clock = null, DelegatingHandler? between = null)
     {
         var sales = new LocalSales(_file);
-        var headOffice = new HeadOffice(sql.Client(new Network(() => _network)), sales);
+        var network = new Network(() => _network);
+        var headOffice = new HeadOffice(between is null ? sql.Client(network) : sql.Client(between, network), sales);
         headOffice.Use(await sql.KeyAsync(store, 1));
         return (SignedIn(new TillViewModel(store, 1, sales, headOffice, new ReceiptPrinter(Receipts), clock ?? TimeProvider.System), sales), sales);
     }
@@ -37,6 +38,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    private static DateTimeOffset Noon => new DateTimeOffset(DateTime.Today.AddHours(12)).ToUniversalTime();
 
     private static async Task SellAsync(TillViewModel till, PaymentMethod payment = PaymentMethod.Cash)
     {
@@ -274,6 +277,21 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.NotEqual("Till", request.Headers.Authorization?.Scheme);
     }
 
+    private sealed class AfterCount(Func<Task> happens) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            var response = await base.SendAsync(request, cancel);
+            if (request.Method == HttpMethod.Put && request.RequestUri!.AbsolutePath.StartsWith("/banking/"))
+            {
+                // Head office times are to the millisecond, and no real sale follows that closely.
+                await Task.Delay(20, cancel);
+                await happens();
+            }
+            return response;
+        }
+    }
+
     private sealed class Record(List<HttpRequestMessage> sent) : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
@@ -317,6 +335,61 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
         Assert.Equal("This sale is full. Take payment, then start a new one.", till.Message);
         Assert.Equal(200, till.Lines.Count);
+    }
+
+    [Fact]
+    public async Task A_sale_after_the_count_means_counting_again()
+    {
+        var other = await sql.TillClientAsync("T39");
+        var sale = new Sale(Guid.NewGuid(), "T39", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]);
+        // Sold while the count was on its way, so it reaches head office after the count does.
+        var (till, _) = await OpenAsync("T39", between: new AfterCount(() => other.PostAsJsonAsync("sales", new[] { sale })));
+        await till.Sync.RunAsync();
+
+        till.Cash.CountedCash = "0";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+
+        Assert.Equal("Sales were made after this count. Count again.", till.Cash.Message);
+        Assert.Empty(till.Cash.Clues);
+    }
+
+    [Fact]
+    public async Task A_fast_clock_does_not_ask_for_a_new_count_every_time()
+    {
+        var clock = new Clock();
+        // From noon, so that the sale can't be dated tomorrow.
+        clock.Now = Noon.AddMinutes(4);
+        var (till, _) = await OpenAsync("T46", clock);
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        clock.Pass(TimeSpan.FromMinutes(1));
+
+        till.Cash.CountedCash = "0";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+        Assert.StartsWith("The till is £8.00 short.", till.Cash.Message);
+
+        // Counted first, then another sale before anyone looks at head office.
+        clock.Pass(TimeSpan.FromMinutes(1));
+        await SellAsync(till);
+        await till.Sync.RunAsync();
+        Assert.True((await HeadOfficeTotalsAsync("T46")).SoldSinceCount);
+    }
+
+    [Fact]
+    public async Task A_clock_put_right_after_a_sale_does_not_ask_for_a_new_count()
+    {
+        var clock = new Clock();
+        clock.Now = Noon.AddHours(1);
+        var (till, _) = await OpenAsync("T47", clock);
+        await till.Sync.RunAsync();
+        await SellAsync(till);
+        await till.Sync.RunAsync();
+        clock.Now = clock.Now.AddHours(-1);
+
+        till.Cash.CountedCash = "0";
+        await till.Cash.CheckCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("The till is £8.00 short.", till.Cash.Message);
     }
 
     [Fact]
