@@ -301,8 +301,8 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("<th scope=\"row\">Tue 9 Jun</th><td aria-hidden=\"true\"><span style=\"width: 0%\"></span></td><td>£0.00</td>", page);
         Assert.Contains("<th scope=\"row\">Wed 10 Jun</th><td aria-hidden=\"true\"><span style=\"width: 100%\"></span></td><td>£46.00</td>", page);
         // Best first and worst first. product names come from the product list, and a barcode that isn't on it is shown as it is.
-        Assert.Contains("<td>s27-1</td><td>1</td><td>£40.00</td></tr><tr><td>s27-2</td><td>3</td><td>£6.00</td>", page);
-        Assert.Contains("<td>s27-2</td><td>3</td><td>£6.00</td></tr><tr><td>s27-1</td><td>1</td><td>£40.00</td>", page);
+        Assert.Contains("<td>s27-1</td><td class=\"number\">1</td><td class=\"number\">£40.00</td></tr><tr><td>s27-2</td><td class=\"number\">3</td><td class=\"number\">£6.00</td>", page);
+        Assert.Contains("<td>s27-2</td><td class=\"number\">3</td><td class=\"number\">£6.00</td></tr><tr><td>s27-1</td><td class=\"number\">1</td><td class=\"number\">£40.00</td>", page);
         // 08:30 UTC is 09:30 in London in June. The refund was made at the same time as the sale.
         Assert.Contains("<th scope=\"row\">09:00</th>", page);
         Assert.Contains("<td>£40.00</td></tr><tr><th scope=\"row\">14:00</th>", page);

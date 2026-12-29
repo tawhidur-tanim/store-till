@@ -55,7 +55,7 @@
                         <strong class="@(item.OnHand < 0 ? "warn" : null)">@item.OnHand</strong>
                     }
                 </td>
-                <td>@item.CountedAt?.ToUk().ToString("d MMM HH:mm")@(item.CountedBy is null ? "" : $", {item.CountedBy}")</td>
+                <td class="nowrap">@item.CountedAt?.ToUk().ToString("d MMM HH:mm")@(item.CountedBy is null ? "" : $", {item.CountedBy}")</td>
                 <td class="@(recount is null ? null : "warn")">@recount</td>
             </tr>
         }

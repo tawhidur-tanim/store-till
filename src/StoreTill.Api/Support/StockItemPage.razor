@@ -29,11 +29,12 @@ else
 }
 
 <h2>The last @StockReport.HistoryDays days</h2>
-<p class="muted">A count replaces the number, and already allows for what was sold before it. Damaged returns don't go back into stock.</p>
+<p class="muted">A count replaces the number, and already allows for what was sold before it. Damaged returns don't go back into stock. Days when nothing happened are left out.</p>
 <table>
     <thead><tr><th>Day</th><th class="number">Sold</th><th class="number">Back on shelf</th><th class="number">Delivered</th><th>Counted</th><th class="number">At the end of the day</th></tr></thead>
     <tbody>
-        @foreach (var day in _days)
+        @* Today is always there, to show the number as it stands. *@
+        @foreach (var day in _days.Where((d, i) => i == 0 || d.Sold + d.Back + d.Delivered > 0 || d.Counts.Count > 0))
         {
             <tr>
                 <td>@day.Day.ToString("ddd d MMM")</td>
