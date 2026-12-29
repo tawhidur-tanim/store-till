@@ -4,6 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace StoreTill.Api.Support;
 
+/// <summary>How adding or removing an account went. Problem is empty if it worked, and only adding gives a password.</summary>
+public record StaffChange(string? Password = null, string? Problem = null);
+
 /// <summary>Staff sign in with a name and password and get a cookie. Support can look, Admin can also set up and block tills.</summary>
 public static class SupportSetup
 {
@@ -49,11 +52,11 @@ public static class SupportSetup
         app.MapRazorComponents<Page>().RequireAuthorization(Policy);
     }
 
-    /// <summary>Makes an account and returns its password, which isn't kept anywhere else, or what went wrong.</summary>
-    public static async Task<(bool Worked, string Text)> AddStaffAsync(IServiceProvider services, string name, string role)
+    /// <summary>Makes an account. Its password isn't kept anywhere else.</summary>
+    public static async Task<StaffChange> AddStaffAsync(IServiceProvider services, string name, string role)
     {
         if (role is not ("Support" or "Admin"))
-            return (false, "The role must be Support or Admin.");
+            return new(Problem: "The role must be Support or Admin.");
         using var scope = services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
         var password = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", 16) + "a1A-";
@@ -61,17 +64,17 @@ public static class SupportSetup
         var result = await users.CreateAsync(user, password);
         if (result.Succeeded)
             result = await users.AddToRoleAsync(user, role);
-        return (result.Succeeded, result.Succeeded ? password : Problems(result));
+        return result.Succeeded ? new(password) : new(Problem: Problems(result));
     }
 
-    public static async Task<(bool Worked, string Text)> RemoveStaffAsync(IServiceProvider services, string name)
+    public static async Task<StaffChange> RemoveStaffAsync(IServiceProvider services, string name)
     {
         using var scope = services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
         if (await users.FindByNameAsync(name) is not { } user)
-            return (false, $"There is no account called {name}.");
+            return new(Problem: $"There is no account called {name}.");
         var result = await users.DeleteAsync(user);
-        return (result.Succeeded, result.Succeeded ? $"Removed {name}." : Problems(result));
+        return result.Succeeded ? new() : new(Problem: Problems(result));
     }
 
     private static string Problems(IdentityResult result) => string.Join(" ", result.Errors.Select(e => e.Description));

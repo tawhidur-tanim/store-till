@@ -41,7 +41,7 @@ public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
 
     public async Task SendStatusAsync(DateTimeOffset time)
     {
-        using var response = await http.PutAsJsonAsync("tills/status", new TillStatus(Version, sales.Count("Waiting"), sales.Count("Refused"), time), Json);
+        using var response = await http.PutAsJsonAsync("tills/status", new TillStatus(Version, sales.Count(SaleState.Waiting), sales.Count(SaleState.Refused), time), Json);
         response.EnsureSuccessStatusCode();
     }
 

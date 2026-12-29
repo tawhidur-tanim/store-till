@@ -82,8 +82,8 @@ public class LocalSales : ILocalSales
         transaction.Commit();
     }
 
-    public int Count(string state) =>
-        int.Parse(Query("select cast(count(*) as text) from sales where state = $state", ("$state", state))[0], CultureInfo.InvariantCulture);
+    public int Count(SaleState state) =>
+        int.Parse(Query("select cast(count(*) as text) from sales where state = $state", ("$state", state.ToString()))[0], CultureInfo.InvariantCulture);
 
     public bool AnyRefused(DateOnly day) =>
         Query("select id from sales where state = 'Refused' and json_extract(json, '$.TradingDay') = $day limit 1",

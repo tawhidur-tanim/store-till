@@ -52,13 +52,13 @@ public static class Commands
 
             // StoreTill.Api staff sam Admin    adds a head office account and prints its password once
             case ["staff", var name, var role]:
-                var (worked, text) = await SupportSetup.AddStaffAsync(app.Services, name, role);
-                Answer(worked, text);
+                var account = await SupportSetup.AddStaffAsync(app.Services, name, role);
+                Answer(account.Problem is null, account.Problem ?? account.Password!);
                 break;
 
             case ["remove-staff", var leaver]:
-                var (removed, message) = await SupportSetup.RemoveStaffAsync(app.Services, leaver);
-                Answer(removed, message);
+                var removal = await SupportSetup.RemoveStaffAsync(app.Services, leaver);
+                Answer(removal.Problem is null, removal.Problem ?? $"Removed {leaver}.");
                 break;
 
             case ["code" or "person" or "staff" or "remove-staff" or "update-database" or "check-totals" or "fill-totals", ..]:

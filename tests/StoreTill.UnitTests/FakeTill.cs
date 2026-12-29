@@ -35,11 +35,11 @@ public class FakeSales : ILocalSales
             Replies[reply.Id] = reply.Result;
     }
 
-    public int Count(string state) => state == "Waiting"
+    public int Count(SaleState state) => state == SaleState.Waiting
         ? Waiting(int.MaxValue).Count
         : Replies.Values.Count(r => r is SaleResult.Invalid or SaleResult.DifferentSale);
 
-    public bool AnyRefused(DateOnly day) => Count("Refused") > 0;
+    public bool AnyRefused(DateOnly day) => Count(SaleState.Refused) > 0;
     public Product? Find(string barcode) => barcode == Shirt.Barcode ? Shirt : null;
     public List<Product> BestSellers(DateOnly since, int most) => [Shirt];
     public List<Product> Search(string part, int most) => [];

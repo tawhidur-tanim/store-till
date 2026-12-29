@@ -73,8 +73,8 @@ public partial class SupportTests(SqlServer sql)
     public async Task A_leaver_cannot_sign_in()
     {
         var password = await sql.AddStaffAsync("leaver", "Admin");
-        Assert.True((await sql.RemoveStaffAsync("leaver")).Worked);
-        Assert.False((await sql.RemoveStaffAsync("leaver")).Worked);
+        Assert.Null((await sql.RemoveStaffAsync("leaver")).Problem);
+        Assert.NotNull((await sql.RemoveStaffAsync("leaver")).Problem);
         var answer = await SendFormAsync(sql.Browser(), "/support/login", "sign-in", ("Form.Name", "leaver"), ("Form.Password", password));
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
     }

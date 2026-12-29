@@ -72,9 +72,9 @@ public sealed class SqlServer : IAsyncLifetime
     /// <summary>Keeps cookies and doesn't follow redirects, so a test can see them.</summary>
     public HttpClient Browser() => _app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
 
-    public async Task<string> AddStaffAsync(string name, string role) => (await SupportSetup.AddStaffAsync(_app.Services, name, role)).Text;
+    public async Task<string> AddStaffAsync(string name, string role) => (await SupportSetup.AddStaffAsync(_app.Services, name, role)).Password!;
 
-    public Task<(bool Worked, string Text)> RemoveStaffAsync(string name) => SupportSetup.RemoveStaffAsync(_app.Services, name);
+    public Task<StaffChange> RemoveStaffAsync(string name) => SupportSetup.RemoveStaffAsync(_app.Services, name);
 
     /// <summary>Enrols the till once and uses the same key each time.</summary>
     public Task<TillKey> KeyAsync(string store, int till) => _keys.GetOrAdd((store, till), _ => new Lazy<Task<TillKey>>(async () =>

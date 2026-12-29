@@ -20,7 +20,7 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
     private long? _busyFrom, _checkedInAt, _warnedAt;
     private TimeSpan _busyFor;
 
-    public bool AllSent => sales.Count("Waiting") == 0;
+    public bool AllSent => sales.Count(SaleState.Waiting) == 0;
 
     /// <summary>How long to leave it before trying again.</summary>
     public TimeSpan Wait { get; private set; } = TimeSpan.FromSeconds(10);
@@ -119,8 +119,8 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
 
     private void Show(string state, Health health = Health.Warning)
     {
-        var waiting = sales.Count("Waiting");
-        var refused = sales.Count("Refused");
+        var waiting = sales.Count(SaleState.Waiting);
+        var refused = sales.Count(SaleState.Refused);
         // Green only when nothing is left behind.
         Health = waiting + refused > 0 && health == Health.Good ? Health.Warning : health;
         Status = state

@@ -61,14 +61,12 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
 
         // So that a refund which can't be accepted can be taken out again.
         await transaction.SaveAsync("refund");
-        var problem = await TrySaveRefundAsync(db, refund, transaction);
-        if (problem is null)
-            return new SaleReply(refund.Id, SaleResult.Stored);
+        var reply = await TrySaveRefundAsync(db, refund, transaction);
+        if (reply.Result == SaleResult.Stored)
+            return reply;
         await transaction.RollbackAsync("refund");
-        if (problem == Repeat)
-            return new SaleReply(refund.Id, SaleResult.AlreadyStored);
-        if (problem == SaleRules.UsedId)
-            return new SaleReply(refund.Id, SaleResult.DifferentSale, problem);
+        if (reply.Result != SaleResult.KeptAsException)
+            return reply;
 
         // Stock doesn't change, so the items are noted for the shop to count again.
         var kept = await db.ExecuteAsync("""
@@ -76,28 +74,26 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
             select @Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @Restock, @problem
             where not exists (select 1 from dbo.refund_exceptions where id = @Id)
               and not exists (select 1 from dbo.sales where id = @Id)
-            """, Sql.Row(refund, problem), transaction);
+            """, Sql.Row(refund, reply.Problem), transaction);
         if (kept > 0)
             await db.ExecuteAsync("""
                 insert into dbo.refund_exception_lines (id, line_number, barcode, quantity)
                 select sale_id, line_number, barcode, quantity from @lines
                 """, new { lines = Lines(refund) }, transaction);
-        return new SaleReply(refund.Id, SaleResult.KeptAsException, problem);
+        return reply;
     }
 
     private static SqlMapper.ICustomQueryParameter Lines(Sale refund) =>
         Sql.LineRows([refund]).AsTableValuedParameter("dbo.sale_line_rows");
 
-    private const string Repeat = "Already stored.";
-
-    /// <summary>Returns why the refund can't be saved, or null if it was.</summary>
-    private static async Task<string?> TrySaveRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
+    /// <summary>Saves the refund if it can. KeptAsException is for one that can't be accepted, with the reason.</summary>
+    private static async Task<SaleReply> TrySaveRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
     {
         if (await db.ExecuteScalarAsync<int>("""
                 select count(*) from dbo.sales
                 where id = @RefundOf and store = @Store and refund_of is null
                 """, Sql.Row(refund), transaction) == 0)
-            return "Its sale is not here.";
+            return new SaleReply(refund.Id, SaleResult.KeptAsException, "Its sale is not here.");
 
         try
         {
@@ -110,7 +106,9 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
         }
         catch (SqlException e) when (e.Number == Sql.DuplicateKey)
         {
-            return await IsSameRefundAsync(db, "dbo.sales", refund, transaction) == true ? Repeat : SaleRules.UsedId;
+            return await IsSameRefundAsync(db, "dbo.sales", refund, transaction) == true
+                ? new SaleReply(refund.Id, SaleResult.AlreadyStored)
+                : new SaleReply(refund.Id, SaleResult.DifferentSale, SaleRules.UsedId);
         }
 
         // All in one go, because the store's lock is held. A line at a time, one big refund would hold it for long.
@@ -120,11 +118,11 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
             """, new { day = refund.TradingDay.ToDateTime(default), lines = Lines(refund) }, transaction);
 
         if (await RefundsTooMuchAsync(db, refund, transaction))
-            return "It is for more than was sold.";
+            return new SaleReply(refund.Id, SaleResult.KeptAsException, "It is for more than was sold.");
 
         // It may have been kept as an exception before its sale arrived. Left there, it would count twice.
         await db.ExecuteAsync("delete from dbo.refund_exceptions where id = @Id", Sql.Row(refund), transaction);
-        return null;
+        return new SaleReply(refund.Id, SaleResult.Stored);
     }
 
     /// <summary>Adds up the sale and all its refunds, including this one. No item may end up below zero.</summary>
