@@ -11,6 +11,17 @@ namespace StoreTill.Tests;
 public class LoadTests(SqlServer sql)
 {
     [Fact]
+    public async Task Timing_receipts_without_any_history_says_so()
+    {
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("drop table if exists dbo.planted_mistakes");
+        var missing = new SqlConnectionStringBuilder(sql.ConnectionString) { InitialCatalog = "store_till_test_missing" };
+
+        Assert.False(await new Receipts(sql.ConnectionString).RunAsync(1));
+        Assert.False(await new Receipts(missing.ConnectionString).RunAsync(1));
+    }
+
+    [Fact]
     public async Task A_history_load_that_was_stopped_can_be_run_again()
     {
         var history = new History(sql.ConnectionString);

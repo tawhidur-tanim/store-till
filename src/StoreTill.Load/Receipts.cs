@@ -8,11 +8,18 @@ namespace StoreTill.Load;
 /// <summary>Times the support page's receipt search on random receipts.</summary>
 public class Receipts(string connectionString)
 {
+    private const int CannotOpenDatabase = 4060;
+
     private record Printed(DateTime Day, string Store, int Till, int Receipt);
 
-    public async Task RunAsync(int searches)
+    public async Task<bool> RunAsync(int searches)
     {
         var picked = await PickAsync(searches + 100);
+        if (picked.Count == 0)
+        {
+            Console.WriteLine("There is no history to search. Load some with: history <days> <sales per till>");
+            return false;
+        }
         var report = new TillReport(connectionString);
         // The first hundred are a warm-up.
         foreach (var p in picked.Take(100))
@@ -28,12 +35,24 @@ public class Receipts(string connectionString)
         }
         times.Sort();
         Console.WriteLine($"{times.Count:N0} searches. Middle {times[times.Count / 2]:N1} ms, 95% under {times[times.Count * 95 / 100]:N1} ms, slowest {times[^1]:N1} ms.");
+        return true;
     }
 
     /// <summary>Picks numbers without reading the sales themselves, so the search has to find them on its own.</summary>
     private async Task<List<Printed>> PickAsync(int count)
     {
         await using var db = new SqlConnection(connectionString);
+        // Before any history is loaded there is no table, or not even a database.
+        try
+        {
+            await db.OpenAsync();
+        }
+        catch (SqlException e) when (e.Number == CannotOpenDatabase)
+        {
+            return [];
+        }
+        if (await db.ExecuteScalarAsync<int?>("select object_id('dbo.planted_mistakes')") is null)
+            return [];
         // Every till has the same number of sales on a day, numbered from 1.
         var days = new List<(DateTime Day, int Last)>();
         foreach (var day in await db.QueryAsync<DateTime>("select distinct trading_day from dbo.planted_mistakes"))
@@ -42,7 +61,7 @@ public class Receipts(string connectionString)
                     new { day, store = Shop.StoreCode(1) }) is { } last)
                 days.Add((day, last));
         if (days.Count == 0)
-            throw new InvalidOperationException("Load some history first.");
+            return [];
         var random = new Random();
         return Enumerable.Range(0, count)
             .Select(_ => days[random.Next(days.Count)])

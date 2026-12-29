@@ -3,10 +3,15 @@ trigger:
   - main
 
 pool:
-  # Has .NET 9 and SQL Server LocalDB. The till needs Windows to build.
+  # Has SQL Server LocalDB. The till needs Windows to build.
   vmImage: windows-2022
 
 steps:
+  - task: UseDotNet@2
+    displayName: Install .NET
+    inputs:
+      useGlobalJson: true
+
   - pwsh: sqllocaldb start MSSQLLocalDB
     displayName: Start SQL Server
 

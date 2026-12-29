@@ -20,8 +20,7 @@ switch (args)
         await new History(connectionString).LoadAsync(new DateOnly(2026, 12, 24), int.Parse(days), int.Parse(salesPerTill));
         break;
     case ["receipts", var searches]:
-        await new Receipts(connectionString).RunAsync(int.Parse(searches));
-        break;
+        return await new Receipts(connectionString).RunAsync(int.Parse(searches)) ? 0 : 1;
     case ["outage", var tills, var salesPerTill]:
         var api = new Uri(Environment.GetEnvironmentVariable("STORE_TILL_API") ?? "http://localhost:5230/");
         return await new Outage(connectionString, api).RunAsync(int.Parse(tills), int.Parse(salesPerTill)) ? 0 : 2;
