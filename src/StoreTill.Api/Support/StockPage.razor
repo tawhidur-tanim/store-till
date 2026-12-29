@@ -10,6 +10,14 @@
     return;
 }
 <StockNav Store="@Store" Page="Stock" />
+@if (int.TryParse(Counted, out var counted))
+{
+    <p class="done" role="status">Saved the count of @(counted == 1 ? "1 item" : $"{counted} items").</p>
+}
+@if (Already is not null)
+{
+    <p class="done" role="status">That form had already been saved, so nothing changed.</p>
+}
 <form method="get" class="row">
     <label>Name or barcode <input type="search" name="q" value="@Q" maxlength="100" /></label>
     <button>Search</button>
@@ -66,6 +74,8 @@
 
     [Parameter] public string Store { get; set; } = "";
     [SupplyParameterFromQuery] private string? Q { get; set; }
+    [SupplyParameterFromQuery] private string? Counted { get; set; }
+    [SupplyParameterFromQuery] private string? Already { get; set; }
     [SupplyParameterFromQuery(Name = "page")] private string? PageNumber { get; set; }
 
     private int Pages => (_total + StockReport.PageSize - 1) / StockReport.PageSize;

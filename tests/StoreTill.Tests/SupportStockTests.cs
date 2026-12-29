@@ -13,7 +13,13 @@ public partial class SupportTests
     // Two of the demo products.
     private const string Shirt = "5000000000017", Jeans = "5000000000024";
 
+    private static readonly Dictionary<string, HttpClient> SignedIn = [];
+
     private StockStore Stock => new(sql.Db);
+
+    // One account of each role for all these tests, as only so many sign-ins a minute are allowed.
+    private async Task<HttpClient> StaffAsync(string role) =>
+        SignedIn.TryGetValue(role, out var browser) ? browser : SignedIn[role] = await SignInAsync(role);
 
     private static DateTime Ago(int minutes) => DateTime.UtcNow.AddMinutes(-minutes);
 
@@ -31,7 +37,7 @@ public partial class SupportTests
     public async Task The_stock_page_lists_items_to_count_again_first()
     {
         await sql.KeyAsync("P1", 1);
-        var support = await SignInAsync("Support");
+        var support = await StaffAsync("Support");
         var page = await TextAsync(support, "/support/stores/P1/stock");
         Assert.Contains("Not counted yet", page);
         Assert.DoesNotContain("warn", page);
@@ -119,4 +125,124 @@ public partial class SupportTests
             }
         }
     }
+
+    // The fields of the count and delivery forms, with a new id unless one is given.
+    private static (string, string)[] Form(string save, DateTime at, Guid? id = null, string lines = "", params (string, string)[] more) =>
+        [("form", $"{id ?? Guid.NewGuid()}"), ("at", at.ToUk().ToString("yyyy-MM-dd'T'HH:mm")), ("lines", lines), ("q", ""), ("do", save), .. more];
+
+    private static async Task<string> SentAsync(HttpClient browser, string page, string form, params (string, string)[] fields)
+    {
+        var answer = await SendFormAsync(browser, page, form, fields);
+        return answer.StatusCode == HttpStatusCode.Redirect
+            ? answer.Headers.Location!.OriginalString.Replace("https://localhost", "")
+            : Regex.Replace(WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Cancel)), @"\s+", " ");
+    }
+
+    private async Task<long?> OnHandAsync(string store, string barcode) =>
+        Assert.Single(await new StockReport(sql.Db, Stock).ItemsAsync(store, [barcode])).OnHand;
+
+    [Fact]
+    public async Task An_admin_counts_and_it_is_recorded_who_did()
+    {
+        await sql.KeyAsync("P3", 1);
+        var admin = await StaffAsync("Admin");
+        const string page = "/support/stores/P3/stock/count";
+        var id = Guid.NewGuid();
+        var count = Form("save", Ago(10), id, $"{Jeans}, 7\n\n", ($"n_{Shirt}", "12"), ("n_5000000000031", ""));
+
+        Assert.Equal("/support/stores/P3/stock?counted=2", await SentAsync(admin, page, "count", count));
+        Assert.Equal((12, 7), (await OnHandAsync("P3", Shirt), await OnHandAsync("P3", Jeans)));
+        Assert.Null(await OnHandAsync("P3", "5000000000031"));
+        Assert.Contains("Saved the count of 2 items.", await TextAsync(admin, "/support/stores/P3/stock?counted=2"));
+
+        // Sent twice.
+        await new SaleStore(sql.Db).SaveSalesAsync([Sold("P3", 2, Shirt, DateTime.UtcNow)]);
+        Assert.Equal("/support/stores/P3/stock?already=1", await SentAsync(admin, page, "count", count));
+        Assert.Equal(10, await OnHandAsync("P3", Shirt));
+        var row = Assert.Single(await new StockReport(sql.Db, Stock).ItemsAsync("P3", [Shirt]));
+        Assert.StartsWith("Admin", row.CountedBy);
+    }
+
+    [Fact]
+    public async Task A_count_with_something_wrong_saves_nothing_and_keeps_what_was_typed()
+    {
+        await sql.KeyAsync("P4", 1);
+        var admin = await StaffAsync("Admin");
+        const string page = "/support/stores/P4/stock/count";
+
+        var answer = await SentAsync(admin, page, "count",
+            Form("save", DateTime.UtcNow.AddHours(2), lines: $"{Jeans}, -1\n123, 4\n{Shirt}, 5", more: ($"n_{Shirt}", "100001")));
+
+        Assert.Contains("Nothing was saved.", answer);
+        Assert.Contains("That time hasn't happened yet.", answer);
+        Assert.Contains($"Barcode {Shirt}: give a whole number from 0 to 100,000.", answer);
+        Assert.Contains("Line 1: give a whole number", answer);
+        Assert.Contains("Line 2: there is no item with that barcode.", answer);
+        Assert.Contains("value=\"100001\"", answer);
+        Assert.Contains("123, 4", answer);
+        Assert.Null(await OnHandAsync("P4", Shirt));
+
+        Assert.Contains("Line 1: this item is entered twice.",
+            await SentAsync(admin, page, "count", Form("save", Ago(1), lines: $"{Shirt}, 5", more: ($"n_{Shirt}", "5"))));
+        Assert.Contains("Type a number for at least one item.", await SentAsync(admin, page, "count", Form("save", Ago(1))));
+        Assert.Contains("from 2020 on", await SentAsync(admin, page, "count", Form("save", new DateTime(2019, 6, 1, 12, 0, 0, DateTimeKind.Utc), lines: $"{Shirt}, 5")));
+        Assert.Contains("At most 500 items", await SentAsync(admin, page, "count", Form("save", Ago(1), lines: string.Join("\n", Enumerable.Repeat($"{Shirt}, 1", 501)))));
+
+        // Finding keeps what was typed and saves nothing.
+        answer = await SentAsync(admin, page, "count", [("form", $"{Guid.NewGuid()}"), ("at", "x"), ("lines", ""), ("q", "scarf"), ("do", "find"), ($"n_{Shirt}", "3")]);
+        Assert.Contains("Wool scarf", answer);
+        Assert.Contains("value=\"3\"", answer);
+        Assert.DoesNotContain("Nothing was saved.", answer);
+        Assert.Null(await OnHandAsync("P4", Shirt));
+    }
+
+    [Fact]
+    public async Task A_count_while_the_shop_is_busy_asks_to_press_save_again()
+    {
+        await sql.KeyAsync("P8", 1);
+        var admin = await StaffAsync("Admin");
+        const string page = "/support/stores/P8/stock/count";
+        Assert.Matches(@"name=""at"" value=""[\d-]+T\d\d:\d\d:\d\d"" min=""[^""]+"" step=""1""", await TextAsync(admin, page));
+
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.OpenAsync(Cancel);
+        await using var other = await db.BeginTransactionAsync(Cancel);
+        await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-P8', @LockMode = 'Exclusive'", transaction: other);
+
+        var answer = await SentAsync(admin, page, "count", Form("save", Ago(1), lines: $"{Shirt}, 5"));
+
+        Assert.Contains("The shop is busy. Press Save again.", answer);
+        Assert.Contains($"{Shirt}, 5", answer);
+    }
+
+    // The clocks went back at 2am on 25 October 2026, so 01:30 came round at 00:30 and again at 01:30 UTC.
+    [Theory]
+    [InlineData("2026-10-25T00:45:00", "2026-10-25T00:30:00")]
+    [InlineData("2026-10-25T03:00:00", "2026-10-25T01:30:00")]
+    public void A_time_in_the_hour_that_happens_twice_is_not_in_the_future(string now, string utc)
+    {
+        var (at, problem) = StockForm.Time("2026-10-25T01:30", DateTime.Parse(now));
+
+        Assert.Equal((DateTime.Parse(utc), null), (at, problem));
+    }
+
+    [Fact]
+    public async Task Support_cannot_count()
+    {
+        await sql.KeyAsync("P5", 1);
+        var support = await StaffAsync("Support");
+
+        Assert.Equal(HttpStatusCode.Redirect, (await support.GetAsync("/support/stores/P5/stock/count", Cancel)).StatusCode);
+        var answer = await support.PostAsync("/support/stores/P5/stock/count",
+            new FormUrlEncodedContent(Form("save", Ago(1), lines: $"{Shirt}, 5").Append(("_handler", "count")).Select(f => KeyValuePair.Create(f.Item1, f.Item2))), Cancel);
+        Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
+        Assert.Null(await OnHandAsync("P5", Shirt));
+        Assert.DoesNotContain("stock/count", await TextAsync(support, "/support/stores/P5/stock"));
+    }
+
+    [Theory]
+    [InlineData("2026-03-29T01:30", "That time was skipped when the clocks went forward.")]
+    [InlineData("2026-03-29T02:30", null)]
+    [InlineData("yesterday", "Give the date and time, from 2020 on.")]
+    public void A_typed_time_is_uk_time(string typed, string? problem) => Assert.Equal(problem, StockForm.Time(typed).Problem);
 }

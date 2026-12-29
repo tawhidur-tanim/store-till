@@ -1,0 +1,63 @@
+@page "/support/stores/{Store}/stock/count"
+@attribute [Authorize(Roles = "Admin")]
+@inherits EntryPage
+@inject IStockStore Stock
+
+<PageTitle>Count stock, store @Store</PageTitle>
+<h1>Count stock, store @Store</h1>
+@if (!Exists)
+{
+    <p>There are no tills in store @Store.</p>
+    return;
+}
+<StockNav Store="@Store" Page="Count" />
+@if (Problems.Count > 0)
+{
+    <div class="alert" role="alert">
+        <p>Nothing was saved.</p>
+        <ul>
+            @foreach (var problem in Problems)
+            {
+                <li>@problem</li>
+            }
+        </ul>
+    </div>
+}
+<AuthorizeView>
+<form method="post" @formname="count" @onsubmit="() => SaveAsync(context.User.Identity!.Name!)">
+    <AntiforgeryToken />
+    <input type="hidden" name="form" value="@FormId" />
+    <div class="row">
+        <label>Counted at, UK time <input type="datetime-local" name="at" value="@At" min="2020-01-01T00:00" step="1" /></label>
+    </div>
+    <p class="muted">Everything on this form counts as counted at this time, so set it to when you were at the shelf. Sales and deliveries after it are taken into account.</p>
+    <ItemEntry Rows="Rows" Boxes="Boxes" Total="Total" Search="@Search" Lines="@Lines" Heading="Counted" />
+    @* After the Find button, so Enter in a box finds and doesn't save. *@
+    <p><button name="do" value="save" class="main">Save count</button></p>
+</form>
+</AuthorizeView>
+
+@code {
+    private async Task SaveAsync(string who)
+    {
+        if (!Exists || !Saving)
+            return;
+        var (at, problem) = StockForm.Time(At);
+        if (problem is not null)
+            Problems.Add(problem);
+        var items = await ReadAsync(0);
+        if (Problems.Count > 0)
+            return;
+        bool saved;
+        try
+        {
+            saved = await Stock.CountAsync(FormId, Store, items.Select(i => new CountLine(i.Key, i.Value, at)).ToList(), who);
+        }
+        catch (StoreBusyException)
+        {
+            Problems.Add("The shop is busy. Press Save again.");
+            return;
+        }
+        Done(saved ? $"counted={items.Count}" : "already=1");
+    }
+}

@@ -10,5 +10,7 @@ public static class UkTime
     /// <summary>The other way. When the clocks go back, an hour happens twice and the later one is taken.</summary>
     public static DateTime ToUtc(this DateTime uk) => TimeZoneInfo.ConvertTimeToUtc(uk, Zone);
 
+    public static bool IsTwice(DateTime uk) => Zone.IsAmbiguousTime(uk);
+
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.ToUk());
 }

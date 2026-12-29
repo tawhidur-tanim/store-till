@@ -1,0 +1,43 @@
+@* Finding items and typing a number for each, for the count and delivery forms. All of it is part of one form,
+   so what was typed stays there while looking for more. *@
+<div class="row">
+    <label>Find items by name or barcode <input type="search" name="q" value="@Search" maxlength="100" /></label>
+    <button name="do" value="find">Find</button>
+</div>
+@if (Total > Rows.Count)
+{
+    <p class="muted">Showing @Rows.Count of @Total items. Search to find the others.</p>
+}
+@if (Rows.Count == 0)
+{
+    <p>No items match.</p>
+}
+else
+{
+    <table>
+        <thead><tr><th>Item</th><th>Barcode</th><th class="number">On hand</th><th>@Heading</th></tr></thead>
+        <tbody>
+            @foreach (var item in Rows)
+            {
+                <tr>
+                    <td>@item.Name</td>
+                    <td class="muted">@item.Barcode</td>
+                    <td class="number">@(item.OnHand?.ToString() ?? "Not counted yet")</td>
+                    <td><input name="n_@item.Barcode" value="@Boxes.GetValueOrDefault(item.Barcode)" inputmode="numeric" size="6" maxlength="6" aria-label="@Heading, @item.Name" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+<label class="wide">Or type or paste lines of barcode, number
+    <textarea name="lines" rows="4" maxlength="20000" placeholder="5000000000017, 12">@Lines</textarea>
+</label>
+
+@code {
+    [Parameter] public List<StockRow> Rows { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<string, string> Boxes { get; set; } = new Dictionary<string, string>();
+    [Parameter] public int Total { get; set; }
+    [Parameter] public string? Search { get; set; }
+    [Parameter] public string Lines { get; set; } = "";
+    [Parameter] public string Heading { get; set; } = "";
+}

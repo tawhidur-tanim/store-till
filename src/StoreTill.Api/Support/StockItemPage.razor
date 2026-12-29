@@ -20,6 +20,9 @@ else
     <p class="big"><strong class="@(_item.OnHand < 0 ? "warn" : null)">@_item.OnHand</strong> on hand</p>
     <p>Counted @_item.CountedAt!.Value.ToUk().ToString("d MMM HH:mm")@(_item.CountedBy is null ? "" : $" by {_item.CountedBy}").</p>
 }
+<AuthorizeView Roles="Admin">
+    <p><a href="/support/stores/@Uri.EscapeDataString(Store)/stock/count?item=@Uri.EscapeDataString(_item.Barcode)">Count this item</a></p>
+</AuthorizeView>
 @foreach (var recount in _recounts)
 {
     <p class="warn">Count it again: @(recount.Why == "Below zero" ? "the number is below zero" : recount.Why.ToLowerInvariant()).</p>
