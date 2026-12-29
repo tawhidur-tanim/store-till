@@ -92,6 +92,36 @@ public class LocalSales
         Query("select json from products where barcode = $barcode", ("$barcode", barcode))
             .Select(j => JsonSerializer.Deserialize<Product>(j)).FirstOrDefault();
 
+    /// <summary>What this till has sold most of since that day, filled up with other products by name.</summary>
+    public List<Product> BestSellers(DateOnly since, int most) =>
+        Query("""
+            select p.json
+            from products as p
+            left join (select sold.barcode, sold.quantity
+                       from (select json_extract(line.value, '$.Barcode') as barcode, sum(json_extract(line.value, '$.Quantity')) as quantity
+                             from (select json from sales order by number desc limit 5000) as s, json_each(s.json, '$.Lines') as line
+                             where json_extract(s.json, '$.RefundOf') is null and json_extract(s.json, '$.TradingDay') >= $since
+                             group by 1) as sold
+                       join products as named on named.barcode = sold.barcode
+                       order by sold.quantity desc, json_extract(named.json, '$.Name')
+                       limit $most) as sold on sold.barcode = p.barcode
+            order by sold.quantity desc, json_extract(p.json, '$.Name')
+            limit $most
+            """, ("$since", since.ToString("yyyy-MM-dd")), ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Product>(j)!);
+
+    /// <summary>Products with that in their name.</summary>
+    public List<Product> Search(string part, int most)
+    {
+        // So that % and _ are looked for like any other letter.
+        var like = part.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+        return Query("""
+            select json from products
+            where json_extract(json, '$.Name') like $like escape '\'
+            order by json_extract(json, '$.Name')
+            limit $most
+            """, ("$like", $"%{like}%"), ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Product>(j)!);
+    }
+
     public void ReplaceProducts(IEnumerable<Product> products)
     {
         using var db = Open();

@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 using StoreTill.Client;
 
@@ -16,6 +18,26 @@ public partial class MainWindow : Window
     // A scanner types into whatever has the focus, so it has to go back to the barcode box after each click.
     private void BackToBarcode(object sender, RoutedEventArgs e) => BarcodeBox.Focus();
 
+    // A name stays in the box after Enter or Add. Selected, the next scan or typing replaces it.
+    private void SelectName(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+            BarcodeBox.SelectAll();
+    }
+
+    // The click comes before the command, so this waits for it.
+    private void AddTyped(object sender, RoutedEventArgs e)
+    {
+        BarcodeBox.Focus();
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, BarcodeBox.SelectAll);
+    }
+
+    // As many tiles in a row as fit.
+    private void FitTiles(object sender, SizeChangedEventArgs e)
+    {
+        ((UniformGrid)sender).Columns = Math.Max(2, (int)(e.NewSize.Width / 140));
+    }
+
     private void BackToWork(object sender, RoutedEventArgs e) => (Till.SignIn.SignedIn ? BarcodeBox : NumberBox).Focus();
 
     private TillViewModel Till => (TillViewModel)DataContext;
@@ -30,6 +52,7 @@ public partial class MainWindow : Window
             return;
         }
         Tabs.SelectedItem = SellTab;
+        Till.ShowTilesCommand.Execute(null);
         FocusLater(BarcodeBox);
     }
 
@@ -65,6 +88,9 @@ public partial class MainWindow : Window
         else if (CashTab.IsSelected)
             till.Cash.OpenCommand.Execute(null);
         else
+        {
+            till.ShowTilesCommand.Execute(null);
             FocusLater(BarcodeBox);
+        }
     }
 }

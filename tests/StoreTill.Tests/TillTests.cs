@@ -115,6 +115,60 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
+    public async Task A_name_typed_shows_matches_to_press_and_scanning_works_as_before()
+    {
+        var (till, sales) = await OpenAsync("T49");
+        sales.ReplaceProducts([new(TShirt, "White T-shirt", 8m), new("5000000000024", "Slim jeans", 28m)]);
+        till.ShowTilesCommand.Execute(null);
+        Assert.Equal(["Slim jeans", "White T-shirt"], till.Tiles.Select(p => p.Name));
+
+        till.Barcode = "shirt";
+        var shirt = Assert.Single(till.Tiles);
+        till.ScanCommand.Execute(null);
+        Assert.Equal(("shirt", "Press an item to add it."), (till.Barcode, till.Message));
+
+        sales.ReplaceProducts([new(TShirt, "White T-shirt", 9m), new("5000000000024", "Slim jeans", 28m)]);
+        till.PressCommand.Execute(shirt);
+        Assert.Equal(("", 9m), (till.Barcode, till.Total));
+        Assert.Equal(2, till.Tiles.Count);
+
+        // Digits are a barcode, so the tiles stay as they are.
+        till.Tiles.Clear();
+        till.Barcode = "500000000002";
+        till.Barcode = "5000000000024";
+        Assert.Empty(till.Tiles);
+        till.ScanCommand.Execute(null);
+        Assert.Equal(37m, till.Total);
+    }
+
+    [Fact]
+    public async Task A_barcode_scanned_while_a_name_is_half_typed_still_adds_the_item()
+    {
+        var (till, sales) = await OpenAsync("T51");
+        sales.ReplaceProducts([new(TShirt, "White T-shirt", 8m), new("5000000000024", "Slim jeans", 28m)]);
+        till.ShowTilesCommand.Execute(null);
+
+        // One letter is not searched for yet.
+        till.Tiles.Clear();
+        till.Barcode = "s";
+        Assert.Empty(till.Tiles);
+
+        till.Barcode = "shi";
+        till.Barcode = "shi5000000000024";
+        till.ScanCommand.Execute(null);
+
+        Assert.Equal(("", 28m), (till.Barcode, till.Total));
+        Assert.Equal(2, till.Tiles.Count);
+
+        // A code that isn't listed must not sell the product whose barcode it ends in.
+        sales.ReplaceProducts([new("12345678", "Belt", 9m)]);
+        till.Barcode = "x9900012345678";
+        till.ScanCommand.Execute(null);
+
+        Assert.Equal(("x9900012345678 is not in the product list.", 28m), (till.Message, till.Total));
+    }
+
+    [Fact]
     public async Task A_refused_sale_does_not_hold_up_the_next_one()
     {
         var (till, sales) = await OpenAsync("T3");
