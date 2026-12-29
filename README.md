@@ -22,6 +22,15 @@ C#, WPF, ASP.NET Core, Blazor, SQL Server and SQLite. The shops, sales and mista
 
 The full plan is in [docs/spec.md](docs/spec.md).
 
+## How it is put together
+
+| Part | Layers, top first |
+|---|---|
+| Head office API | Endpoints, then services (`SaleService`, `CashService`), then stores (the only code with SQL, apart from the support page's reports) |
+| Till | Window, then view models, then the local store, head office and the printer, each behind an interface |
+
+Both are wired up with the built-in dependency injection, so the quick tests can swap the database, network and printer for fakes.
+
 ## Tested at size
 
 500 shops and 2,500 tills, all on one laptop with SQL Server 2019. The tills, API and database shared the machine, so there was no real network delay.
@@ -62,7 +71,13 @@ To open the support page, make an account while the API is running. It prints th
 dotnet run --no-build --project src/StoreTill.Api -- staff sam Admin
 ```
 
-Tests use their own database, `store_till_test`:
+The quick tests use fakes and need no database. They run in under a second once built:
+
+```powershell
+dotnet test tests/StoreTill.UnitTests
+```
+
+All the tests, including the ones against SQL Server, which use their own database, `store_till_test`:
 
 ```powershell
 dotnet test

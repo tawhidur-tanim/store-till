@@ -12,6 +12,12 @@ A made-up retailer with 500 shops and 2,500 tills. The tills must keep selling w
 | Load tool | Creates history, plays 2,500 tills at once and checks nothing was lost | C# console |
 | Support desk | Shows which tills need help, finds a receipt, explains cash differences and adds up a shop's day | Blazor |
 
+## How it is put together
+
+In the API, endpoints check the request, services hold the rules and stores run the SQL. The support page's reports have their own SQL in `TillReport`. In the till, the window binds to view models, which use the local store, head office and the printer through interfaces.
+
+`tests/StoreTill.UnitTests` tests the services and view models with fakes (`dotnet test tests/StoreTill.UnitTests`). `tests/StoreTill.Tests` runs everything against a real SQL Server.
+
 ## Rules
 
 1. A till saves a sale on its own disk before it tells the customer it is paid.
