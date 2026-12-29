@@ -102,10 +102,10 @@ public class TillKeyTests(SqlServer sql)
     [Fact]
     public async Task A_till_cannot_send_sales_for_another_store_or_till()
     {
-        using var api = await sql.TillClientAsync("K5");
-        Sale Sale(string store, int till) => new(Guid.NewGuid(), store, till, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        using var api = await sql.TillClientAsync("K95");
+        Sale Sale(string store, int till) => new(Guid.NewGuid(), store, till, DateOnly.FromDateTime(DateTime.UtcNow), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
 
-        var response = await api.PostAsJsonAsync("sales", new[] { Sale("K5", 1), Sale("K5", 2), Sale("K6", 1) }, Cancel);
+        var response = await api.PostAsJsonAsync("sales", new[] { Sale("K95", 1), Sale("K95", 2), Sale("K96", 1) }, Cancel);
 
         var replies = await response.Content.ReadFromJsonAsync<List<SaleReply>>(SqlServer.Json, Cancel);
         Assert.Equal([SaleResult.Stored, SaleResult.Invalid, SaleResult.Invalid], replies!.Select(r => r.Result).Order());

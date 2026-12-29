@@ -56,8 +56,8 @@ public abstract class EntryPage : ComponentBase
     {
         var typed = StockForm.Typed(Boxes, Lines);
         var barcodes = typed.Take(StockForm.MostItems).Select(t => t.Barcode).Where(b => b.Length <= 20).Distinct().ToList();
-        var known = barcodes.Count == 0 ? [] : (await Report.ItemsAsync(Store, barcodes)).Select(i => i.Barcode).ToHashSet();
-        var (items, problems) = StockForm.Read(typed, known, least);
+        var names = barcodes.Count == 0 ? [] : (await Report.ItemsAsync(Store, barcodes)).ToDictionary(i => i.Barcode, i => i.Name);
+        var (items, problems) = StockForm.Read(typed, names, least);
         Problems.AddRange(problems);
         return items;
     }

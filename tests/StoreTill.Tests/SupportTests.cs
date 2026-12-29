@@ -169,12 +169,15 @@ public partial class SupportTests(SqlServer sql)
         Assert.NotNull(await sql.Tills.CheckAsync(key.Id, key.Key));
     }
 
+    // This time of day, on that day.
+    private static DateTimeOffset On(DateOnly day) => new(day.ToDateTime(TimeOnly.FromDateTime(DateTime.UtcNow)), TimeSpan.Zero);
+
     [Fact]
     public async Task The_till_page_explains_a_cash_difference()
     {
         using var api = await sql.TillClientAsync("S6");
         var day = new DateOnly(2026, 12, 24);
-        await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S6", 1, day, DateTimeOffset.UtcNow, PaymentMethod.Cash, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
+        await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S6", 1, day, On(day), PaymentMethod.Cash, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
         await api.PutAsJsonAsync("banking/2026-12-24", new CashCount(0m, "Sam"), Cancel);
 
         var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S6/1?day=2026-12-24", Cancel));
@@ -188,7 +191,7 @@ public partial class SupportTests(SqlServer sql)
     {
         using var api = await sql.TillClientAsync("S10");
         var day = new DateOnly(2026, 12, 24);
-        Task SellAsync(PaymentMethod payment = PaymentMethod.Cash) => api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S10", 1, day, DateTimeOffset.UtcNow, payment, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
+        Task SellAsync(PaymentMethod payment = PaymentMethod.Cash) => api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S10", 1, day, On(day), payment, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
         async Task<List<CashClue>> CluesAsync() => (await api.GetFromJsonAsync<List<CashClue>>("banking/2026-12-24/clues", SqlServer.Json, Cancel))!;
         var support = await SignInAsync("Support");
         async Task<string> PageAsync() => WebUtility.HtmlDecode(await support.GetStringAsync("/support/tills/S10/1?day=2026-12-24", Cancel));
@@ -213,7 +216,7 @@ public partial class SupportTests(SqlServer sql)
     public async Task The_till_page_says_why_sales_were_refused()
     {
         using var api = await sql.TillClientAsync("S16");
-        var sale = new Sale(Guid.NewGuid(), "S16", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7);
+        var sale = new Sale(Guid.NewGuid(), "S16", 1, new DateOnly(2026, 12, 24), On(new(2026, 12, 24)), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7);
         var wrongTotal = sale with { Id = Guid.NewGuid(), Total = 1_000_000_000m, Receipt = 8 };
         Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
         await SendAsync(sale with { Total = 9m }, wrongTotal);
@@ -230,7 +233,7 @@ public partial class SupportTests(SqlServer sql)
     public async Task A_refused_sale_accepted_later_is_not_shown()
     {
         using var api = await sql.TillClientAsync("S20");
-        var sale = new Sale(Guid.NewGuid(), "S20", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7);
+        var sale = new Sale(Guid.NewGuid(), "S20", 1, new DateOnly(2026, 12, 24), On(new(2026, 12, 24)), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7);
         var other = sale with { Id = Guid.NewGuid(), Receipt = 8 };
         Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
         await SendAsync(sale with { Total = 9m }, other);
@@ -247,7 +250,7 @@ public partial class SupportTests(SqlServer sql)
     public async Task Only_the_newest_hundred_refused_sales_are_kept()
     {
         using var api = await sql.TillClientAsync("S21");
-        var sale = new Sale(Guid.NewGuid(), "S21", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 9m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        var sale = new Sale(Guid.NewGuid(), "S21", 1, new DateOnly(2026, 12, 24), On(new(2026, 12, 24)), PaymentMethod.Cash, 9m, [new SaleLine("1", "T-shirt", 1, 8m)]);
         var sales = Enumerable.Range(1, 101).Select(n => sale with { Id = Guid.NewGuid(), Receipt = n });
 
         (await api.PostAsJsonAsync("sales", sales, Cancel)).EnsureSuccessStatusCode();
@@ -327,10 +330,10 @@ public partial class SupportTests(SqlServer sql)
         async Task SellAsync(int till, PaymentMethod payment, decimal price, bool refund = false, bool unknown = false)
         {
             using var api = await sql.TillClientAsync("S22", till);
-            var sale = new Sale(Guid.NewGuid(), "S22", till, day, DateTimeOffset.UtcNow, payment, price, [new SaleLine("1", "Item", 1, price)]);
+            var sale = new Sale(Guid.NewGuid(), "S22", till, day, On(day), payment, price, [new SaleLine("1", "Item", 1, price)]);
             List<Sale> sent = unknown ? [] : [sale];
             if (refund || unknown)
-                sent.Add(sale.Refund(sale.Lines[0], till, payment, DateTimeOffset.UtcNow) with { TradingDay = day });
+                sent.Add(sale.Refund(sale.Lines[0], till, payment, sale.SoldAt) with { TradingDay = day });
             (await api.PostAsJsonAsync("sales", sent, Cancel)).EnsureSuccessStatusCode();
         }
         async Task CountAsync(int till, decimal counted)
@@ -492,13 +495,13 @@ public partial class SupportTests(SqlServer sql)
     public async Task The_till_page_counts_sales_dated_after_they_arrived()
     {
         using var api = await sql.TillClientAsync("S18");
-        Sale Sale(int minutes) => new(Guid.NewGuid(), "S18", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow.AddMinutes(minutes), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        Sale Sale(int minutes) => new(Guid.NewGuid(), "S18", 1, DateOnly.FromDateTime(DateTime.UtcNow), DateTimeOffset.UtcNow.AddMinutes(minutes), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
         await api.PostAsJsonAsync("sales", new[] { Sale(10), Sale(2), Sale(-60) }, Cancel);
         // A refund that is kept as an exception, because its sale isn't here.
         var unknown = Sale(10);
         await api.PostAsJsonAsync("sales", new[] { unknown.Refund(unknown.Lines[0], 1, PaymentMethod.Cash, unknown.SoldAt) with { TradingDay = unknown.TradingDay } }, Cancel);
 
-        var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S18/1?day=2026-12-24", Cancel));
+        var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync($"/support/tills/S18/1?day={UkTime.Today:yyyy-MM-dd}", Cancel));
 
         Assert.Contains("Dated more than 5 minutes after head office got them: 2.", page);
     }

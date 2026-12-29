@@ -19,6 +19,10 @@ public static class SaleRules
             return "The till number is missing.";
         if (!Sale.IsSensible(sale.TradingDay) || !Sale.IsSensible(DateOnly.FromDateTime(sale.SoldAt.UtcDateTime)))
             return "The date is wrong.";
+        // A till takes both from one reading of its clock, so they can't be more than a day apart, however wrong it is.
+        // Stock relies on it, as a count looks for the sales after it by their day.
+        if (Math.Abs(sale.TradingDay.DayNumber - DateOnly.FromDateTime(sale.SoldAt.UtcDateTime).DayNumber) > 1)
+            return "The day does not match the time of the sale.";
         if (!Enum.IsDefined(sale.Payment))
             return "The payment method is not known.";
         if (sale.Lines is not { Count: > 0 and <= Sale.MostLines })

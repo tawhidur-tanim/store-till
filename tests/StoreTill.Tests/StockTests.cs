@@ -333,6 +333,19 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task An_item_twice_or_a_time_before_2020_is_refused()
+    {
+        var old = new DateTime(2019, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+
+        var twice = await Assert.ThrowsAsync<ArgumentException>(() => Stock.CountAsync(Guid.NewGuid(), "K18", [new("1", 1, Ago(1)), new("1", 2, Ago(1))], "Sam"));
+        Assert.Equal("Item 1 is there twice.", twice.Message);
+        await Assert.ThrowsAsync<ArgumentException>(() => Stock.DeliverAsync(Guid.NewGuid(), "K18", "DN-1", Ago(1), [new("1", 1), new("1", 2)], "Sam"));
+        await Assert.ThrowsAsync<ArgumentException>(() => CountAsync("K18", 1, old));
+        await Assert.ThrowsAsync<ArgumentException>(() => Stock.DeliverAsync(Guid.NewGuid(), "K18", "DN-2", old, [new("1", 1)], "Sam"));
+        Assert.Null(await OnHandAsync("K18"));
+    }
+
+    [Fact]
     public async Task Sales_and_stock_changes_wait_for_the_shops_lock_and_give_up_after_five_seconds()
     {
         await using var db = new SqlConnection(sql.ConnectionString);

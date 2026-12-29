@@ -12,8 +12,9 @@ public class ApiTests(SqlServer sql)
     private static readonly DateOnly Day = new(2026, 12, 24);
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    // Sold on the day, at this time of day.
     private static Sale NewSale(string store, PaymentMethod payment = PaymentMethod.Cash, decimal price = 8m, int till = 1) =>
-        new(Guid.NewGuid(), store, till, Day, DateTimeOffset.UtcNow, payment, price, [new SaleLine("5000000000017", "White T-shirt", 1, price)]);
+        new(Guid.NewGuid(), store, till, Day, new DateTimeOffset(Day.ToDateTime(TimeOnly.FromDateTime(DateTime.UtcNow)), TimeSpan.Zero), payment, price, [new SaleLine("5000000000017", "White T-shirt", 1, price)]);
 
     private async Task<List<SaleReply>> SendAllAsync(params Sale[] sales)
     {
@@ -108,7 +109,7 @@ public class ApiTests(SqlServer sql)
     {
         var good = NewSale("A11");
         var bad = NewSale("A11") with { Total = 7m };
-        var refund = good.Refund(good.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day };
+        var refund = good.Refund(good.Lines[0], 1, PaymentMethod.Cash, good.SoldAt) with { TradingDay = Day };
 
         var replies = (await SendAllAsync(refund, bad, good)).ToDictionary(r => r.Id, r => r.Result);
 
@@ -169,7 +170,7 @@ public class ApiTests(SqlServer sql)
     public async Task A_refund_comes_off_the_totals_and_can_be_sent_twice()
     {
         var sale = NewSale("A7");
-        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day };
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { TradingDay = Day };
         await SendAsync(sale);
 
         Assert.Equal(SaleResult.Stored, await SendAsync(refund));
@@ -185,7 +186,7 @@ public class ApiTests(SqlServer sql)
         await SendAsync(sale);
 
         var replies = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ =>
-            SendAsync(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day })));
+            SendAsync(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { TradingDay = Day })));
 
         Assert.Single(replies, SaleResult.Stored);
         Assert.Equal(9, replies.Count(r => r == SaleResult.KeptAsException));
@@ -210,7 +211,7 @@ public class ApiTests(SqlServer sql)
     public async Task A_refund_that_arrives_before_its_sale_counts_once()
     {
         var sale = NewSale("A9");
-        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day };
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { TradingDay = Day };
 
         Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
         Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
@@ -227,7 +228,7 @@ public class ApiTests(SqlServer sql)
     {
         var sale = NewSale("A23");
         await SendAsync(sale);
-        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { TradingDay = Day };
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { TradingDay = Day };
         using var api = await sql.TillClientAsync("A23");
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);
@@ -249,7 +250,7 @@ public class ApiTests(SqlServer sql)
     {
         var sale = NewSale("A15");
         await SendAsync(sale);
-        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { Store = "B15", TradingDay = Day };
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { Store = "B15", TradingDay = Day };
         Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
 
         // It went back to a card, so no cash left the till.
@@ -289,6 +290,11 @@ public class ApiTests(SqlServer sql)
     public async Task A_date_far_in_the_past_is_refused()
     {
         Assert.Equal(SaleResult.Invalid, await SendAsync(NewSale("A14") with { TradingDay = new DateOnly(1700, 1, 1) }));
+        // A day either side is as far as a time zone can move it.
+        var sale = NewSale("A14");
+        Assert.Equal(SaleResult.Stored, await SendAsync(sale with { Id = Guid.NewGuid(), TradingDay = Day.AddDays(1) }));
+        Assert.Equal(SaleResult.Invalid, await SendAsync(sale with { TradingDay = Day.AddDays(2) }));
+        Assert.Equal(SaleResult.Invalid, await SendAsync(sale with { TradingDay = Day.AddDays(-2) }));
         Assert.Equal(SaleResult.Invalid, await SendAsync(NewSale("A14") with { SoldAt = default }));
     }
 

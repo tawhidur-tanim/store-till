@@ -6,8 +6,10 @@ namespace StoreTill.Api.Data;
 
 public class StockStore(DatabaseSettings settings) : IStockStore
 {
-    public Task<bool> CountAsync(Guid formId, string store, IReadOnlyCollection<CountLine> lines, string who) =>
-        Sql.InStoresAsync(settings, [store], (db, transaction) => db.ExecuteScalarAsync<bool>("""
+    public Task<bool> CountAsync(Guid formId, string store, IReadOnlyCollection<CountLine> lines, string who)
+    {
+        Check(lines.Select(l => l.Barcode), lines.Select(l => l.CountedAt));
+        return Sql.InStoresAsync(settings, [store], (db, transaction) => db.ExecuteScalarAsync<bool>("""
             if exists (select 1 from dbo.stock_counts where form_id = @formId)
             begin
                 select cast(0 as bit);
@@ -82,9 +84,12 @@ public class StockStore(DatabaseSettings settings) : IStockStore
 
             select cast(1 as bit);
             """, new { formId, store = Sql.Ansi(store), who, lines = JsonSerializer.Serialize(lines) }, transaction));
+    }
 
-    public Task<bool> DeliverAsync(Guid formId, string store, string note, DateTime arrivedAt, IReadOnlyCollection<DeliveryLine> lines, string who) =>
-        Sql.InStoresAsync(settings, [store], (db, transaction) => db.ExecuteScalarAsync<bool>("""
+    public Task<bool> DeliverAsync(Guid formId, string store, string note, DateTime arrivedAt, IReadOnlyCollection<DeliveryLine> lines, string who)
+    {
+        Check(lines.Select(l => l.Barcode), [arrivedAt]);
+        return Sql.InStoresAsync(settings, [store], (db, transaction) => db.ExecuteScalarAsync<bool>("""
             if exists (select 1 from dbo.deliveries where form_id = @formId or (store = @store and note = @note))
             begin
                 select cast(0 as bit);
@@ -109,6 +114,17 @@ public class StockStore(DatabaseSettings settings) : IStockStore
 
             select cast(1 as bit);
             """, new { formId, store = Sql.Ansi(store), note, arrivedAt, who, lines = JsonSerializer.Serialize(lines) }, transaction));
+    }
+
+    // Checked before the lock is taken. A count reads the sales day by day since its time, so a very old one
+    // would hold up the shop for a long while.
+    private static void Check(IEnumerable<string> barcodes, IEnumerable<DateTime> times)
+    {
+        if (barcodes.GroupBy(b => b).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            throw new ArgumentException($"Item {twice.Key} is there twice.");
+        if (times.Any(t => t.Year < 2020))
+            throw new ArgumentException("Times before 2020 are not accepted.");
+    }
 
     public async Task<List<Recount>> ToRecountAsync(string store)
     {

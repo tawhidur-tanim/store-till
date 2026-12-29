@@ -10,7 +10,7 @@ public class SaleServiceTests
     private readonly FakeSaleStore _store = new();
     private SaleService Service => new(_store, _store);
 
-    private static Sale Sale(int till = 1) => new(Guid.NewGuid(), "0116", till, new DateOnly(2026, 6, 30), DateTimeOffset.UtcNow,
+    private static Sale Sale(int till = 1) => new(Guid.NewGuid(), "0116", till, DateOnly.FromDateTime(DateTime.UtcNow), DateTimeOffset.UtcNow,
         PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
 
     private static Sale Refund(Sale of) => of.Refund(of.Lines[0], of.Till, PaymentMethod.Cash, DateTimeOffset.UtcNow);

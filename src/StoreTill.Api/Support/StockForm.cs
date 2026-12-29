@@ -27,7 +27,7 @@ public static class StockForm
 
     /// <summary>Checks every one, and says all that is wrong at once.</summary>
     public static (Dictionary<string, int> Items, List<string> Problems) Read(
-        List<(string Barcode, string Number, string Where)> typed, HashSet<string> known, int least)
+        List<(string Barcode, string Number, string Where)> typed, IReadOnlyDictionary<string, string> names, int least)
     {
         var items = new Dictionary<string, int>();
         var problems = new List<string>();
@@ -37,12 +37,12 @@ public static class StockForm
             return (items, [$"At most {MostItems} items at a time."]);
         foreach (var (barcode, text, where) in typed)
         {
-            if (!known.Contains(barcode))
+            if (!names.TryGetValue(barcode, out var name))
                 problems.Add($"{where}: there is no item with that barcode.");
             else if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < least || number > MostOfOne)
                 problems.Add($"{where}: give a whole number from {least} to {MostOfOne:N0}.");
             else if (!items.TryAdd(barcode, number))
-                problems.Add($"{where}: this item is entered twice.");
+                problems.Add($"{where}: {name} is entered twice.");
         }
         return (items, problems);
     }

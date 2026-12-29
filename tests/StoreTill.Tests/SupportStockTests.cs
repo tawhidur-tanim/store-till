@@ -182,7 +182,7 @@ public partial class SupportTests
         Assert.Contains("123, 4", answer);
         Assert.Null(await OnHandAsync("P4", Shirt));
 
-        Assert.Contains("Line 1: this item is entered twice.",
+        Assert.Contains("Line 1: White T-shirt is entered twice.",
             await SentAsync(admin, page, "count", Form("save", Ago(1), lines: $"{Shirt}, 5", more: ($"n_{Shirt}", "5"))));
         Assert.Contains("Type a number for at least one item.", await SentAsync(admin, page, "count", Form("save", Ago(1))));
         Assert.Contains("from 2020 on", await SentAsync(admin, page, "count", Form("save", new DateTime(2019, 6, 1, 12, 0, 0, DateTimeKind.Utc), lines: $"{Shirt}, 5")));

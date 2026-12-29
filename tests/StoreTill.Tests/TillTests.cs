@@ -473,6 +473,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
         // Counted first, then another sale before anyone looks at head office.
         clock.Pass(TimeSpan.FromMinutes(1));
+        // Head office stamps both with its own clock, which only moves every few milliseconds.
+        await Task.Delay(50, TestContext.Current.CancellationToken);
         await SellAsync(till);
         await till.Sync.RunAsync();
         Assert.True((await HeadOfficeTotalsAsync("T46")).SoldSinceCount);
