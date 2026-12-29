@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Threading;
 using StoreTill.Client;
@@ -41,6 +42,37 @@ public partial class MainWindow : Window
     private void BackToWork(object sender, RoutedEventArgs e) => (Till.SignIn.SignedIn ? BarcodeBox : NumberBox).Focus();
 
     private TillViewModel Till => (TillViewModel)DataContext;
+
+    private Control PadBox => PinBox.IsFocused ? PinBox : NumberBox;
+
+    // Sent as typing, so the caret and the longest PIN work as they do with the keyboard.
+    private void PadDigit(object sender, RoutedEventArgs e)
+    {
+        var box = PadBox;
+        box.Focus();
+        var digit = (string)((Button)sender).Content;
+        box.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, box, digit))
+        {
+            RoutedEvent = TextCompositionManager.TextInputEvent
+        });
+    }
+
+    private void PadBack(object sender, RoutedEventArgs e)
+    {
+        var box = PadBox;
+        box.Focus();
+        EditingCommands.Backspace.Execute(null, box);
+    }
+
+    private void PadClear(object sender, RoutedEventArgs e)
+    {
+        var box = PadBox;
+        box.Focus();
+        if (box == PinBox)
+            PinBox.Clear();
+        else
+            NumberBox.Clear();
+    }
 
     private void SignIn(object sender, RoutedEventArgs e)
     {
