@@ -23,10 +23,10 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
         return await Sql.InStoresAsync(settings, sales.Select(x => x.Store), async (db, transaction) =>
             (await db.QueryAsync<(Guid Id, string Result)>($"""
                 set xact_abort on;
-                declare @new table (id uniqueidentifier not null primary key);
+                declare @new table (id uniqueidentifier not null primary key, received_at datetime2(3) not null);
 
                 insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, sold_by, receipt)
-                output inserted.id into @new
+                output inserted.id, inserted.received_at into @new
                 select id, store, till, trading_day, sold_at, payment, total, sold_by, receipt
                 from @sales as sent
                 where not exists (select 1 from dbo.sales as s where s.id = sent.id);
@@ -36,6 +36,8 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
                 from @lines as l
                 join @new as n on n.id = l.sale_id
                 join @sales as s on s.id = l.sale_id;
+
+                {Sql.TakeFromStock}
 
                 {Sql.AddToDailyItems}
 

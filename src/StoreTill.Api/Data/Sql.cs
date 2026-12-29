@@ -37,6 +37,25 @@ internal static class Sql
         """;
 
     /// <summary>
+    /// Takes the sales and refunds listed in @new off the stock, using the rows in @sales and @lines. Only items that have been
+    /// counted change, and only for what happened after the count: the earlier of the till's time and head office's.
+    /// A refund has negative quantities, so it adds. The shop's lock must be held.
+    /// </summary>
+    public const string TakeFromStock = """
+        update t
+        set quantity -= sold.quantity
+        from dbo.stock as t
+        join (select s.store, l.barcode, sum(cast(l.quantity as bigint)) as quantity
+              from @new as n
+              join @sales as s on s.id = n.id
+              join @lines as l on l.sale_id = n.id
+              join dbo.stock as c on c.store = s.store and c.barcode = l.barcode
+              where s.sold_at > c.counted_at and n.received_at > c.counted_at
+              group by s.store, l.barcode) as sold
+          on sold.store = t.store and sold.barcode = t.barcode;
+        """;
+
+    /// <summary>
     /// Runs the work in one transaction, holding the shop's lock, so one shop's sales and stock change one at a time.
     /// Every path takes the lock first and then the tables in the same order. See Stock in docs/spec.md.
     /// If SQL Server stops it because of a deadlock, or another copy got in first, it is done again.
