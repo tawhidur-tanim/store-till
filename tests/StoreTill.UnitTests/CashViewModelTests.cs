@@ -16,7 +16,7 @@ public class CashViewModelTests
     }
 
     [Fact]
-    public async Task The_cash_is_not_checked_while_sales_are_still_waiting()
+    public async Task Waiting_sales_stop_the_cash_check()
     {
         _fake.HeadOffice.Problem = new HttpRequestException();
         await _fake.SellAsync();
@@ -52,7 +52,7 @@ public class CashViewModelTests
     }
 
     [Fact]
-    public async Task A_fault_in_the_till_while_checking_the_cash_is_written_down()
+    public async Task A_cash_check_fault_is_logged()
     {
         // Totals with no cash counted, which head office never sends.
         _fake.HeadOffice.Totals = new TillTotals(1, 1, 8m, 0m, null, null);

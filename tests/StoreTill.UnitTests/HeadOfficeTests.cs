@@ -15,7 +15,7 @@ public class HeadOfficeTests
     [InlineData("<html>Log in to the wifi</html>", "text/html")]
     [InlineData("<html>Log in to the wifi</html>", "text/html; charset=utf8")]
     [InlineData("null", "application/json")]
-    public async Task An_answer_that_cannot_be_read_counts_as_a_network_problem(string body, string type)
+    public async Task An_unreadable_answer_is_a_network_problem(string body, string type)
     {
         var headOffice = new HeadOffice(Answering(body, type), new FakeSales());
 
@@ -30,7 +30,7 @@ public class HeadOfficeTests
         Assert.False(HeadOffice.IsNetworkProblem((Exception)Activator.CreateInstance(fault)!));
 
     [Fact]
-    public async Task A_fault_while_setting_up_is_not_blamed_on_the_network()
+    public async Task A_set_up_fault_is_not_blamed_on_network()
     {
         var log = new TestLog();
         // With no address to send to, HttpClient throws InvalidOperationException.
@@ -43,7 +43,7 @@ public class HeadOfficeTests
     }
 
     [Fact]
-    public async Task A_till_on_the_Thai_calendar_asks_for_the_right_day_and_names_its_receipts_by_it()
+    public async Task The_Thai_calendar_does_not_change_dates()
     {
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("th-TH");
         var network = new Answer("[]", "application/json");
@@ -62,7 +62,7 @@ public class HeadOfficeTests
     [Theory]
     [InlineData("[]")]
     [InlineData("""[{"id":"11111111-1111-1111-1111-111111111111","result":"Stored"}]""")]
-    public async Task A_reply_that_leaves_a_sale_out_is_not_from_head_office(string replies)
+    public async Task A_reply_missing_a_sale_is_rejected(string replies)
     {
         var sales = new FakeSales();
         sales.Save(Sale);
@@ -77,7 +77,7 @@ public class HeadOfficeTests
     }
 
     [Fact]
-    public async Task A_till_never_waits_more_than_ten_minutes_to_try_again()
+    public async Task A_till_waits_ten_minutes_at_most()
     {
         var sales = new FakeSales();
         sales.Save(Sale);

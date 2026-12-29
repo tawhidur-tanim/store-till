@@ -31,7 +31,7 @@ public class CashServiceTests
     [InlineData(null, false)]
     [InlineData(20, false)]
     [InlineData(12, true)]
-    public async Task No_clues_are_looked_for_without_a_difference_to_explain(int? counted, bool soldSince)
+    public async Task No_difference_means_no_clues(int? counted, bool soldSince)
     {
         _store.Totals.Add(new TillTotals(1, 1, 20m, 0m, counted, "Sam", soldSince));
 
@@ -40,7 +40,7 @@ public class CashServiceTests
     }
 
     [Fact]
-    public async Task Clues_are_looked_for_with_the_difference_and_include_mistakes_in_counting()
+    public async Task Clues_include_counting_mistakes()
     {
         _store.Totals.Add(new TillTotals(1, 1, 30m, 0m, 20m, "Sam"));
 

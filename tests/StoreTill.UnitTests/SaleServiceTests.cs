@@ -16,7 +16,7 @@ public class SaleServiceTests
     private static Sale Refund(Sale of) => of.Refund(of.Lines[0], of.Till, PaymentMethod.Cash, DateTimeOffset.UtcNow);
 
     [Fact]
-    public async Task Another_tills_sale_is_refused_and_kept_and_the_rest_are_saved()
+    public async Task Another_tills_sale_is_refused_and_kept()
     {
         var mine = Sale();
         var theirs = Sale(till: 2);
@@ -29,7 +29,7 @@ public class SaleServiceTests
     }
 
     [Fact]
-    public async Task Sales_are_saved_before_refunds_whatever_order_they_came_in()
+    public async Task Sales_are_saved_before_refunds()
     {
         var sale = Sale();
         var refund = Refund(sale);
@@ -40,7 +40,7 @@ public class SaleServiceTests
     }
 
     [Fact]
-    public async Task Only_what_head_office_did_not_keep_is_noted_as_refused()
+    public async Task Only_unkept_sales_are_noted_as_refused()
     {
         var sale = Sale();
         var refund = Refund(sale);
@@ -53,7 +53,7 @@ public class SaleServiceTests
     }
 
     [Fact]
-    public async Task A_busy_store_is_passed_on_and_nothing_is_noted_as_refused()
+    public async Task A_busy_store_is_not_noted_as_refused()
     {
         _store.Busy = true;
 

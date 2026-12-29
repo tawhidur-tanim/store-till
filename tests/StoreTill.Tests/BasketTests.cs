@@ -19,7 +19,7 @@ public class BasketTests
     }
 
     [Fact]
-    public void A_price_change_during_a_sale_does_not_change_items_already_scanned()
+    public void A_new_price_leaves_scanned_items_alone()
     {
         var basket = new Basket();
         basket.Add(Socks);
@@ -55,7 +55,7 @@ public class BasketTests
     }
 
     [Fact]
-    public void The_trading_day_is_the_date_in_the_store_not_in_UTC()
+    public void The_trading_day_is_the_stores_date()
     {
         var basket = new Basket();
         basket.Add(Socks);

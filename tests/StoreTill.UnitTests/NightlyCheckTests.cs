@@ -29,7 +29,7 @@ public class NightlyCheckTests
     }
 
     [Fact]
-    public async Task A_check_that_fails_is_tried_again_in_an_hour_and_otherwise_the_next_night()
+    public async Task A_failed_check_is_tried_again()
     {
         var totals = new Totals { Problem = new InvalidOperationException("The database is down.") };
         var log = new Lines();

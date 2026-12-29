@@ -52,7 +52,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_sale_sent_twice_comes_off_once_and_stock_can_go_below_zero()
+    public async Task A_sale_sent_twice_comes_off_once()
     {
         await CountAsync("K5", 3);
         var sales = new[] { Sale("K5", 2), Sale("K5", 2), Sale("K5", 1, "2") };
@@ -68,7 +68,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_sale_from_before_the_count_changes_nothing_even_if_it_arrives_late()
+    public async Task A_late_sale_from_before_a_count_is_ignored()
     {
         var counted = Ago(60);
         await CountAsync("K6", 10, counted);
@@ -83,7 +83,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_till_with_a_fast_clock_is_judged_by_when_head_office_received_the_sale()
+    public async Task A_fast_clock_is_judged_by_arrival_time()
     {
         await CountAsync("K7", 10);
         // The count is given a time half an hour from now. The till's clock is an hour fast, so only head office's
@@ -97,7 +97,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Stock_too_big_for_a_small_number_does_not_stop_later_sales()
+    public async Task Huge_stock_does_not_stop_later_sales()
     {
         await CountAsync("K10", 1);
         await using (var db = new SqlConnection(sql.ConnectionString))
@@ -109,7 +109,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Two_tills_selling_the_last_one_at_once_are_both_counted()
+    public async Task Two_tills_selling_the_last_one_both_count()
     {
         await CountAsync("K8", 1);
         var store = new SaleStore(sql.Db);
@@ -128,7 +128,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_sale_picked_to_end_a_deadlock_is_tried_again_and_comes_off_once()
+    public async Task A_deadlocked_sale_counts_once()
     {
         await CountAsync("K9", 10);
         var sale = Sale("K9", 1);
@@ -154,7 +154,7 @@ public class StockTests(SqlServer sql)
         sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, new DateTimeOffset(at ?? DateTime.UtcNow, TimeSpan.Zero)) with { Restock = restock };
 
     [Fact]
-    public async Task Only_a_refund_that_goes_back_on_the_shelf_adds_stock()
+    public async Task Only_shelf_refunds_add_stock()
     {
         await CountAsync("K11", 10);
         var sale = Sale("K11", 3);
@@ -176,7 +176,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_refused_refund_is_only_listed_if_it_could_have_changed_the_stock()
+    public async Task Damaged_items_need_no_recount()
     {
         await CountAsync("K17", 10);
         await CountAsync("K17", 10, barcode: "2");
@@ -190,7 +190,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_refund_accepted_later_counts_from_when_it_first_arrived()
+    public async Task A_late_refund_counts_from_first_arrival()
     {
         await CountAsync("K12", 10);
         await CountAsync("K12", 10, barcode: "2");
@@ -221,7 +221,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_count_allows_for_what_happened_after_the_shelf_was_counted()
+    public async Task A_count_allows_for_later_changes()
     {
         var sales = new SaleStore(sql.Db);
         var counted = Ago(60);
@@ -239,7 +239,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task An_older_count_never_replaces_a_newer_one_and_each_item_has_its_own_time()
+    public async Task An_older_count_never_replaces_a_newer_one()
     {
         var sales = new SaleStore(sql.Db);
         await Stock.CountAsync(Guid.NewGuid(), "K14", [new("1", 10, Ago(30)), new("2", 10, Ago(90))], "Sam");
@@ -285,7 +285,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Stock_is_the_same_whatever_order_sales_refunds_counts_and_deliveries_arrive_in()
+    public async Task Arrival_order_does_not_change_stock()
     {
         var sales = new SaleStore(sql.Db);
         var refunds = new RefundStore(sql.Db);
@@ -354,7 +354,7 @@ public class StockTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Sales_and_stock_changes_wait_for_the_shops_lock_and_give_up_after_five_seconds()
+    public async Task Changes_give_up_on_a_busy_shop_lock()
     {
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);

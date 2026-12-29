@@ -10,7 +10,7 @@ public sealed class LocalSalesTests : IDisposable
     private readonly string _file = Path.GetTempFileName();
 
     [Fact]
-    public void Recent_sales_are_every_refund_and_the_sales_since_that_day_that_were_not_refused()
+    public void Recent_lists_refunds_and_new_unrefused_sales()
     {
         var sales = new LocalSales(_file);
         var random = new Random(1);
@@ -35,7 +35,7 @@ public sealed class LocalSalesTests : IDisposable
     }
 
     [Fact]
-    public void A_file_from_before_gets_the_new_indexes_when_it_is_opened()
+    public void Old_till_files_get_the_new_indexes()
     {
         _ = new LocalSales(_file);
         Run("drop index sales_day; drop index sales_refunds");

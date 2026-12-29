@@ -33,7 +33,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Without_signing_in_every_page_goes_to_the_sign_in_page()
+    public async Task Signed_out_visitors_go_to_the_sign_in_page()
     {
         foreach (var page in new[] { "/support", "/support/tills/S1/1", "/support/stores/S1/day", "/support/sales", "/support/stock", "/support/stores/S1/stock" })
         {
@@ -44,7 +44,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_till_key_does_not_open_support_and_a_staff_cookie_does_not_open_the_till_addresses()
+    public async Task Till_keys_and_staff_cookies_stay_apart()
     {
         var till = sql.Browser();
         SqlServer.Use(till, await sql.KeyAsync("S2", 1));
@@ -119,7 +119,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_till_never_set_up_can_be_blocked_again_to_cancel_a_new_code()
+    public async Task A_new_till_can_be_blocked_to_cancel_codes()
     {
         await sql.Tills.NewCodeAsync("S19", 1, "test");
         await sql.Tills.BlockAsync("S19", 1, "test");
@@ -131,7 +131,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Sending_the_set_up_code_form_again_does_not_cancel_the_code()
+    public async Task Resending_the_code_form_keeps_the_code()
     {
         await sql.KeyAsync("S12", 1);
         var admin = await SignInAsync("Admin");
@@ -187,7 +187,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Sales_after_the_count_mean_counting_again_not_a_short_till()
+    public async Task Later_sales_mean_count_again_not_short()
     {
         using var api = await sql.TillClientAsync("S10");
         var day = new DateOnly(2026, 12, 24);
@@ -260,7 +260,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task The_sales_report_matches_the_sales_and_checks_the_dates()
+    public async Task The_sales_report_matches_and_checks_dates()
     {
         // Years of their own, so no other test's sales are in the report for all stores.
         var day = new DateOnly(2020, 6, 10);
@@ -300,7 +300,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task The_end_of_day_page_adds_up_every_till_in_the_store()
+    public async Task End_of_day_adds_up_every_till()
     {
         var day = new DateOnly(2026, 12, 24);
         async Task SellAsync(int till, PaymentMethod payment, decimal price, bool refund = false, bool unknown = false)
@@ -353,7 +353,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task The_end_of_day_page_says_when_a_till_has_not_sent_everything()
+    public async Task End_of_day_says_a_till_has_unsent_sales()
     {
         await sql.KeyAsync("S24", 1);
         await sql.KeyAsync("S24", 2);
@@ -406,7 +406,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_blocked_till_only_holds_up_the_days_around_when_it_was_last_heard_from()
+    public async Task A_blocked_till_holds_up_only_nearby_days()
     {
         await sql.KeyAsync("S26", 1);
         await sql.Tills.SeenAsync("S26", 1, new TillStatus("1.0.0", 5, 0));
@@ -439,7 +439,7 @@ public partial class SupportTests(SqlServer sql)
 
         Assert.Equal(18, count);
         Assert.Equal(DateTime.Parse(lastSale).AddHours(-1), last);
-        // The cash check the README describes still works.
+        // The cash check docs/running.md describes still works.
         var sales = new CashStore(sql.Db);
         var date = DateOnly.FromDateTime(DateTime.Parse(now));
         var cash = Assert.Single(await sales.DayAsync("0116", date, Cancel)).Cash;
@@ -449,7 +449,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_till_whose_clock_is_more_than_five_minutes_out_is_shown()
+    public async Task A_till_with_a_wrong_clock_is_shown()
     {
         var report = new TillReport(sql.Db);
         async Task<string?> SendAsync(int till, object status)
@@ -468,7 +468,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task The_till_page_counts_sales_dated_after_they_arrived()
+    public async Task The_till_page_counts_future_dated_sales()
     {
         using var api = await sql.TillClientAsync("S18");
         Sale Sale(int minutes) => new(Guid.NewGuid(), "S18", 1, UkTime.Today, DateTimeOffset.UtcNow.AddMinutes(minutes), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
@@ -496,7 +496,7 @@ public partial class SupportTests(SqlServer sql)
         Assert.Equal(new DateTime(2026, 7, 1, 14, 12, 0), new DateTime(2026, 7, 1, 13, 12, 0).ToUk());
 
     [Fact]
-    public async Task The_problem_list_shows_tills_with_a_lot_waiting_and_puts_silent_ones_first()
+    public async Task Tills_with_problems_come_first()
     {
         foreach (var (till, waiting, refused) in new[] { (1, 0, 1), (2, 99, 0), (3, 100, 0), (4, 0, 1) })
         {
@@ -523,7 +523,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task An_admin_adds_and_removes_shop_staff_and_the_till_gets_the_list()
+    public async Task An_admin_changes_the_staff_a_till_gets()
     {
         using var till = await sql.TillClientAsync("S8");
         var admin = await SignInAsync("Admin");
@@ -558,7 +558,7 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Shop_staff_added_at_once_get_different_numbers_and_a_leavers_number_is_not_used_again()
+    public async Task New_staff_never_share_or_reuse_numbers()
     {
         var staff = new ShopStaff(sql.Db);
         var both = await Task.WhenAll(staff.AddAsync("S9", "Ann", false, "test", 100), staff.AddAsync("S9", "Bea", false, "test", 100));

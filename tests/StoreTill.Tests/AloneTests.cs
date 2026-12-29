@@ -45,7 +45,7 @@ public class AloneTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task The_stock_list_copes_with_thousands_of_items_to_count_again()
+    public async Task The_stock_list_copes_with_many_recounts()
     {
         await using var db = new SqlConnection(sql.ConnectionString);
         var items = Enumerable.Range(10_000, 2_200).Select(i => new { barcode = $"66{i}", name = $"Many {i}" }).ToList();
@@ -210,7 +210,7 @@ public class AloneTests(SqlServer sql)
 
     // Here because its lock is on the whole staff table, so another test could be the one found waiting.
     [Fact]
-    public async Task A_read_stops_when_the_till_gives_up_and_nothing_is_logged_as_an_error()
+    public async Task A_cancelled_read_logs_no_error()
     {
         var errors = new Errors();
         var finished = new TaskCompletionSource<int>();
@@ -238,7 +238,7 @@ public class AloneTests(SqlServer sql)
 
     // The check goes through every shop, so it would also repair what another test has just broken.
     [Fact]
-    public async Task The_check_puts_right_a_wrong_total_and_says_what_it_changed()
+    public async Task The_nightly_check_fixes_and_logs_totals()
     {
         Sale Sale(string barcode, int quantity) => new(Guid.NewGuid(), "D4", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow,
             PaymentMethod.Cash, quantity * 8m, [new SaleLine(barcode, "Item", quantity, 8m)]);
@@ -264,7 +264,7 @@ public class AloneTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_refund_being_kept_as_an_exception_while_its_sale_arrives_counts_once()
+    public async Task A_refund_racing_its_sale_counts_once()
     {
         var sale = new Sale(Guid.NewGuid(), "W3", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow);
@@ -313,7 +313,7 @@ public class AloneTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_database_made_by_hand_gets_the_setting_without_cutting_anyone_off()
+    public async Task A_hand_made_database_gets_snapshot_reads()
     {
         await using var master = new SqlConnection(new SqlConnectionStringBuilder(sql.ConnectionString) { InitialCatalog = "master" }.ConnectionString);
         await master.OpenAsync(Cancel);

@@ -164,7 +164,7 @@ public partial class SupportTests
     }
 
     [Fact]
-    public async Task A_count_with_something_wrong_saves_nothing_and_keeps_what_was_typed()
+    public async Task A_bad_count_saves_nothing_and_stays_typed()
     {
         await sql.KeyAsync("P4", 1);
         var admin = await StaffAsync("Admin");
@@ -197,7 +197,7 @@ public partial class SupportTests
     }
 
     [Fact]
-    public async Task A_count_while_the_shop_is_busy_asks_to_press_save_again()
+    public async Task Counting_in_a_busy_shop_says_save_again()
     {
         await sql.KeyAsync("P8", 1);
         var admin = await StaffAsync("Admin");
@@ -259,7 +259,7 @@ public partial class SupportTests
     }
 
     [Fact]
-    public async Task An_account_with_no_role_is_not_sent_round_and_round()
+    public async Task An_account_with_no_role_does_not_loop()
     {
         var name = $"nobody{Guid.NewGuid():N}";
         var password = await sql.AddStaffAsync(name, "Support");
@@ -279,7 +279,7 @@ public partial class SupportTests
     [Theory]
     [InlineData("2026-10-25T00:45:00", "2026-10-25T00:30:00")]
     [InlineData("2026-10-25T03:00:00", "2026-10-25T01:30:00")]
-    public void A_time_in_the_hour_that_happens_twice_is_not_in_the_future(string now, string utc)
+    public void The_repeated_hour_is_not_in_the_future(string now, string utc)
     {
         var (at, problem) = StockForm.Time("2026-10-25T01:30", DateTime.Parse(now));
 
@@ -328,7 +328,7 @@ public partial class SupportTests
     }
 
     [Fact]
-    public async Task A_delivery_says_which_items_were_counted_after_it_arrived()
+    public async Task A_delivery_lists_items_counted_since()
     {
         await sql.KeyAsync("P9", 1);
         var admin = await StaffAsync("Admin");

@@ -19,7 +19,7 @@ public class TillKeyTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Every_address_needs_a_key_except_health_and_enrolling()
+    public async Task Only_health_and_enrolling_need_no_key()
     {
         using var api = sql.Client();
         Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("health", Cancel)).StatusCode);
@@ -42,7 +42,7 @@ public class TillKeyTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Blocking_a_till_stops_that_till_only_and_cancels_its_unused_code()
+    public async Task Blocking_stops_one_till_and_its_code()
     {
         var one = await sql.KeyAsync("K2", 1);
         var two = await sql.KeyAsync("K2", 2);
@@ -73,7 +73,7 @@ public class TillKeyTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Blocking_and_setting_up_at_the_same_moment_do_not_stop_each_other()
+    public async Task Blocking_during_set_up_does_not_deadlock()
     {
         await using var db = new SqlConnection(sql.ConnectionString);
         for (var i = 0; i < 100; i++)

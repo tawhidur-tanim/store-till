@@ -25,7 +25,7 @@ public sealed class ScreenTests : IDisposable
     }
 
     [Fact]
-    public void The_tiles_are_the_best_sellers_of_the_last_month_then_the_rest_by_name()
+    public void Tiles_show_best_sellers_then_by_name()
     {
         var sales = Till(new("1", "Anorak", 30m), new("2", "Belt", 9m), new("3", "Coat", 60m), new("4", "Dress", 25m));
         var today = new DateOnly(2026, 6, 30);
@@ -40,7 +40,7 @@ public sealed class ScreenTests : IDisposable
     }
 
     [Fact]
-    public void Finding_the_best_sellers_stays_quick_when_thousands_of_products_have_sold()
+    public void Best_sellers_stay_quick_with_many_products()
     {
         var sales = Till([.. Enumerable.Range(1, 20000).Select(n => new Product($"{n}", $"Item {n:00000}", 1m))]);
         var today = new DateOnly(2026, 6, 30);
@@ -58,7 +58,7 @@ public sealed class ScreenTests : IDisposable
     }
 
     [Fact]
-    public void A_search_finds_part_of_a_name_and_takes_signs_as_they_are()
+    public void Search_finds_part_names_and_literal_signs()
     {
         var sales = Till([
             .. Enumerable.Range(1, 2000).Select(n => new Product($"{n}", $"Sock {n:0000}", 1m)),

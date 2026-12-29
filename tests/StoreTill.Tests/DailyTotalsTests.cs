@@ -35,7 +35,7 @@ public partial class DailyTotalsTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_refund_comes_off_once_and_one_that_is_not_accepted_does_not()
+    public async Task Refunds_come_off_the_totals_only_once()
     {
         var sale = Sale("D2", "1", 2);
         await new SaleStore(sql.Db).SaveSalesAsync([sale]);
@@ -54,7 +54,7 @@ public partial class DailyTotalsTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_total_too_big_for_a_small_number_does_not_stop_later_sales()
+    public async Task A_huge_total_does_not_stop_later_sales()
     {
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("insert into dbo.daily_items values ('D5', '2026-12-24', '1', 2147483647, 8)");
@@ -65,7 +65,7 @@ public partial class DailyTotalsTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Refunds_sent_together_are_each_checked_against_the_ones_before()
+    public async Task Refunds_in_one_batch_see_each_other()
     {
         var sale = Sale("D6", "1", 2);
         await new SaleStore(sql.Db).SaveSalesAsync([sale]);
@@ -79,7 +79,7 @@ public partial class DailyTotalsTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Tills_selling_something_for_the_first_time_together_are_all_counted()
+    public async Task First_sales_at_once_are_all_counted()
     {
         var store = new SaleStore(sql.Db);
         // Each sale has the same 50 items, none of them sold before, so the eight tills all try to make the same rows.

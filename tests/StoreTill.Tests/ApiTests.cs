@@ -138,7 +138,7 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task One_bad_sale_does_not_hold_up_the_rest_of_the_batch()
+    public async Task One_bad_sale_does_not_hold_up_the_batch()
     {
         var good = NewSale("A11");
         var bad = NewSale("A11") with { Total = 7m };
@@ -151,7 +151,7 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Batches_that_overlap_and_arrive_together_store_each_sale_once()
+    public async Task Overlapping_batches_store_each_sale_once()
     {
         var sales = Enumerable.Range(0, 300).Select(_ => NewSale("A12")).ToArray();
 
@@ -200,7 +200,7 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_refund_comes_off_the_totals_and_can_be_sent_twice()
+    public async Task A_resent_refund_comes_off_the_till_once()
     {
         var sale = NewSale("A7");
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { TradingDay = Day };
@@ -213,7 +213,7 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Ten_refunds_of_one_item_arriving_together_are_accepted_once_and_all_count_in_the_cash()
+    public async Task Ten_refunds_at_once_are_accepted_once()
     {
         var sale = NewSale("A8");
         await SendAsync(sale);
@@ -227,7 +227,7 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Refunds_from_many_stores_at_once_do_not_block_each_other()
+    public async Task Refunds_in_many_stores_do_not_deadlock()
     {
         var sales = Enumerable.Range(1, 40).Select(i => NewSale($"M{i}")).ToList();
         await Task.WhenAll(sales.Select(SendAsync));
@@ -279,7 +279,7 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_refund_from_another_store_is_kept_as_an_exception_and_shown_as_a_clue()
+    public async Task Another_stores_refund_becomes_a_clue()
     {
         var sale = NewSale("A15");
         await SendAsync(sale);

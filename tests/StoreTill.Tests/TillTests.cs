@@ -54,7 +54,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
             $"banking/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken))!);
 
     [Fact]
-    public async Task Sales_made_offline_go_up_when_the_network_is_back_even_after_a_restart()
+    public async Task Offline_sales_survive_a_restart()
     {
         var (till, _) = await OpenAsync("T1");
         await till.Sync.RunAsync();
@@ -93,7 +93,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task The_status_light_is_green_only_when_nothing_is_left_behind()
+    public async Task The_light_is_green_only_with_nothing_left()
     {
         var (till, _) = await OpenAsync("T48");
         Assert.Equal(Health.Warning, till.Sync.Health);
@@ -116,7 +116,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_name_typed_shows_matches_to_press_and_scanning_works_as_before()
+    public async Task A_typed_name_shows_matches_to_press()
     {
         var (till, sales) = await OpenAsync("T49");
         sales.ReplaceProducts([new(TShirt, "White T-shirt", 8m), new("5000000000024", "Slim jeans", 28m)]);
@@ -143,7 +143,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_barcode_scanned_while_a_name_is_half_typed_still_adds_the_item()
+    public async Task A_name_half_typed_does_not_block_a_scan()
     {
         var (till, sales) = await OpenAsync("T51");
         sales.ReplaceProducts([new(TShirt, "White T-shirt", 8m), new("5000000000024", "Slim jeans", 28m)]);
@@ -170,7 +170,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task The_cash_result_says_if_it_matches_is_short_or_is_over()
+    public async Task The_cash_result_says_match_short_or_over()
     {
         var (till, _) = await OpenAsync("T50");
         await till.Sync.RunAsync();
@@ -227,7 +227,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task An_unknown_barcode_adds_nothing_and_an_empty_basket_cannot_be_paid()
+    public async Task An_unknown_barcode_or_empty_basket_is_no_sale()
     {
         var (till, _) = await OpenAsync("T5");
         await till.Sync.RunAsync();
@@ -241,7 +241,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task An_item_can_be_refunded_offline_but_only_as_often_as_it_was_sold()
+    public async Task An_item_is_refunded_only_as_often_as_sold()
     {
         var (till, sales) = await OpenAsync("T6");
         await till.Sync.RunAsync();
@@ -283,7 +283,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task Nothing_is_sold_or_refunded_while_the_clock_is_wrong()
+    public async Task A_wrong_clock_stops_sales_and_refunds()
     {
         var clock = new Clock();
         var (till, sales) = await OpenAsync("T29", clock);
@@ -324,7 +324,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task Correcting_a_fast_clock_does_not_stop_uploads_after_a_busy_reply()
+    public async Task A_fixed_clock_does_not_stop_uploads()
     {
         var clock = new Clock();
         var (till, _) = await OpenAsync("T31", clock);
@@ -348,7 +348,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [InlineData(NetworkState.Down)]
     [InlineData(NetworkState.LoginPage)]
     [InlineData(NetworkState.OddLoginPage)]
-    public async Task The_till_notices_the_network_has_gone_with_nothing_to_send(NetworkState answer)
+    public async Task The_till_notices_a_lost_network_when_idle(NetworkState answer)
     {
         var (till, _) = await OpenAsync($"N{(int)answer}");
         await till.Sync.RunAsync();
@@ -363,7 +363,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task Asking_if_head_office_is_there_does_not_send_the_key()
+    public async Task The_ping_does_not_send_the_key()
     {
         var sent = new List<HttpRequestMessage>();
         var sales = new LocalSales(_file);
@@ -457,7 +457,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_fast_clock_does_not_ask_for_a_new_count_every_time()
+    public async Task A_fast_clock_needs_no_recount_each_time()
     {
         var clock = new Clock();
         // From noon, so that the sale can't be dated tomorrow.
@@ -481,7 +481,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_clock_put_right_after_a_sale_does_not_ask_for_a_new_count()
+    public async Task Fixing_the_clock_needs_no_new_count()
     {
         var clock = new Clock();
         clock.Now = Noon.AddHours(1);
@@ -498,7 +498,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task The_till_tells_head_office_what_time_it_thinks_it_is()
+    public async Task The_till_sends_its_own_time()
     {
         var clock = new Clock();
         clock.Now = clock.Now.AddMinutes(10);
@@ -510,7 +510,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_short_till_points_to_the_card_sale_entered_as_cash()
+    public async Task A_short_till_points_to_the_card_sale()
     {
         var (till, _) = await OpenAsync("T7");
         await till.Sync.RunAsync();
@@ -533,7 +533,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Theory]
     [InlineData(NetworkState.LoginPage, "Offline")]
     [InlineData(NetworkState.Busy, "Head office busy")]
-    public async Task The_till_keeps_selling_whatever_the_network_answers(NetworkState answer, string status)
+    public async Task The_till_sells_whatever_the_network_says(NetworkState answer, string status)
     {
         var (till, _) = await OpenAsync(answer == NetworkState.Busy ? "T8" : "T9");
         await till.Sync.RunAsync();
@@ -545,7 +545,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task The_next_customer_can_pay_while_the_last_sale_is_uploading()
+    public async Task The_next_customer_can_pay_during_upload()
     {
         var (till, sales) = await OpenAsync("T10");
         await till.Sync.RunAsync();
@@ -561,7 +561,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_refund_head_office_cannot_accept_is_not_offered_again()
+    public async Task A_refused_refund_is_not_offered_again()
     {
         var (till, sales) = await OpenAsync("T11");
         await till.Sync.RunAsync();
@@ -584,7 +584,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task One_sale_head_office_cannot_read_does_not_hold_up_the_others()
+    public async Task An_unreadable_sale_does_not_hold_up_others()
     {
         var (till, sales) = await OpenAsync("T12");
         await till.Sync.RunAsync();
@@ -603,7 +603,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Theory]
     [InlineData(NetworkState.Proxy)]
     [InlineData(NetworkState.Broken)]
-    public async Task An_error_that_is_not_about_the_sale_keeps_it_waiting(NetworkState answer)
+    public async Task Another_kind_of_error_keeps_the_sale(NetworkState answer)
     {
         var (till, _) = await OpenAsync("T13");
         await till.Sync.RunAsync();
@@ -613,7 +613,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_blocked_till_keeps_selling_and_sends_its_sales_once_it_has_a_new_key()
+    public async Task A_new_key_sends_a_blocked_tills_sales()
     {
         var sales = new LocalSales(_file);
         var headOffice = new HeadOffice(sql.Client(), sales);
@@ -715,7 +715,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public void Five_wrong_pins_lock_the_number_even_after_a_restart_but_nobody_else()
+    public void PIN_locks_last_over_a_restart()
     {
         new LocalSales(_file).ReplaceStaff([Sam, Alex]);
         var clock = new Clock();
@@ -732,7 +732,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public void A_pin_lock_made_while_the_clock_was_fast_is_cleared()
+    public void A_PIN_lock_from_a_fast_clock_is_cleared()
     {
         var sales = new LocalSales(_file);
         sales.ReplaceStaff([Sam]);
@@ -749,7 +749,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public void Putting_the_clock_back_a_little_does_not_give_more_pin_tries()
+    public void A_small_clock_change_gives_no_more_tries()
     {
         var sales = new LocalSales(_file);
         sales.ReplaceStaff([Sam]);
@@ -775,7 +775,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task Signing_out_during_a_cash_check_keeps_the_right_name()
+    public async Task Signing_out_mid_cash_check_keeps_the_name()
     {
         var (till, _) = await OpenAsync("T21");
         await till.Sync.RunAsync();
@@ -802,7 +802,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_receipt_can_be_printed_again_and_found_by_its_number()
+    public async Task A_receipt_can_be_reprinted_and_found()
     {
         var (till, sales) = await OpenAsync("T23");
         await till.Sync.RunAsync();
@@ -1000,7 +1000,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     }
 
     [Fact]
-    public async Task A_check_that_fails_after_the_day_was_changed_says_nothing()
+    public async Task A_late_failure_for_another_day_is_ignored()
     {
         var (till, _) = await OpenAsync("T45");
         await till.Sync.RunAsync();

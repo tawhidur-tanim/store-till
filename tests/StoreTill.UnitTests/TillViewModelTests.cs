@@ -7,7 +7,7 @@ public class TillViewModelTests
     private readonly FakeTill _fake = new();
 
     [Fact]
-    public async Task A_sale_that_cannot_be_saved_keeps_the_basket_and_takes_no_money()
+    public async Task A_failed_save_takes_no_money()
     {
         _fake.Sales.CannotSave = true;
 
@@ -31,7 +31,7 @@ public class TillViewModelTests
     }
 
     [Fact]
-    public void A_wrong_PIN_does_not_sign_in_and_five_lock_the_number_for_a_while()
+    public void Five_wrong_PINs_lock_the_number_for_a_while()
     {
         _fake.Till.SignOutCommand.Execute(null);
         for (var i = 0; i < 5; i++)

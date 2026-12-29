@@ -11,7 +11,7 @@ public class SyncTests
     private Sync Sync => _fake.Till.Sync;
 
     [Fact]
-    public async Task Sales_wait_while_the_network_is_down_and_go_when_it_is_back()
+    public async Task Sales_wait_while_the_network_is_down()
     {
         _fake.HeadOffice.Problem = new HttpRequestException();
         await _fake.SellAsync();
@@ -26,7 +26,7 @@ public class SyncTests
     }
 
     [Fact]
-    public async Task A_busy_head_office_is_left_alone_for_as_long_as_it_asks()
+    public async Task A_busy_head_office_is_left_alone()
     {
         _fake.HeadOffice.Problem = new HeadOfficeBusyException(TimeSpan.FromSeconds(30));
         await Sync.RunAsync();
@@ -73,7 +73,7 @@ public class SyncTests
     }
 
     [Fact]
-    public async Task A_fault_in_the_till_is_not_shown_as_offline_and_syncing_goes_on()
+    public async Task A_till_fault_is_not_shown_as_offline()
     {
         _fake.HeadOffice.Problem = new InvalidOperationException("a bug");
         await _fake.SellAsync();
@@ -90,7 +90,7 @@ public class SyncTests
     }
 
     [Fact]
-    public async Task A_disk_that_cannot_be_used_is_said_and_syncing_goes_on()
+    public async Task A_disk_fault_is_shown_and_sync_goes_on()
     {
         _fake.HeadOffice.Problem = new SqliteException("disk full", 13);
         await Sync.RunAsync();
@@ -105,7 +105,7 @@ public class SyncTests
     }
 
     [Fact]
-    public async Task A_fault_that_comes_back_after_a_good_sync_is_written_again()
+    public async Task A_returning_fault_is_logged_again()
     {
         var fault = new InvalidOperationException("a bug");
         foreach (var problem in new[] { fault, fault, null, fault })

@@ -50,7 +50,7 @@ public class LoadTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Filling_the_totals_again_gives_the_same_and_sales_wait_while_a_day_is_added()
+    public async Task Sales_wait_while_totals_are_refilled()
     {
         var cancel = TestContext.Current.CancellationToken;
         var store = new SaleStore(sql.Db);
@@ -80,7 +80,7 @@ public class LoadTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task A_stores_first_sale_of_a_day_can_arrive_while_that_day_is_being_added_up()
+    public async Task A_first_sale_can_arrive_during_a_fill()
     {
         var cancel = TestContext.Current.CancellationToken;
         await using var saving = new SqlConnection(sql.ConnectionString);
@@ -123,7 +123,7 @@ public class LoadTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task History_tills_can_be_opened_without_filling_the_problem_list()
+    public async Task History_tills_stay_off_the_problem_list()
     {
         var history = new History(sql.ConnectionString);
         var report = new TillReport(sql.Db);

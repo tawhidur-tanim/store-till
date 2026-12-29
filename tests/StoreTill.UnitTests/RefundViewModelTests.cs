@@ -30,7 +30,7 @@ public class RefundViewModelTests
     }
 
     [Fact]
-    public async Task A_refund_waits_until_the_item_is_said_to_be_back_or_damaged()
+    public async Task A_refund_needs_back_on_shelf_or_damaged()
     {
         await _fake.SellAsync();
         Refunds.LoadCommand.Execute(null);
@@ -50,7 +50,7 @@ public class RefundViewModelTests
     }
 
     [Fact]
-    public async Task Picking_another_sale_forgets_the_item_and_the_choice()
+    public async Task Picking_another_sale_clears_the_choice()
     {
         await _fake.SellAsync();
         await _fake.SellAsync();
