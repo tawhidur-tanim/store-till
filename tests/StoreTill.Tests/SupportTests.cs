@@ -34,7 +34,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task Without_signing_in_every_page_goes_to_the_sign_in_page()
     {
-        foreach (var page in new[] { "/support", "/support/tills/S1/1" })
+        foreach (var page in new[] { "/support", "/support/tills/S1/1", "/support/stores/S1/day" })
         {
             var answer = await sql.Browser().GetAsync(page, Cancel);
             Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
@@ -274,6 +274,59 @@ public partial class SupportTests(SqlServer sql)
         Assert.Equal("Sam", first.SoldBy);
         Assert.True(first.SoldAt < last.SoldAt);
         Assert.Equal(("Sam", "Alex"), (refund.SoldBy, refund.ApprovedBy));
+    }
+
+    [Fact]
+    public async Task The_end_of_day_page_adds_up_every_till_in_the_store()
+    {
+        var day = new DateOnly(2026, 12, 24);
+        async Task SellAsync(int till, PaymentMethod payment, decimal price, bool refund = false, bool unknown = false)
+        {
+            using var api = await sql.TillClientAsync("S22", till);
+            var sale = new Sale(Guid.NewGuid(), "S22", till, day, DateTimeOffset.UtcNow, payment, price, [new SaleLine("1", "Item", 1, price)]);
+            List<Sale> sent = unknown ? [] : [sale];
+            if (refund || unknown)
+                sent.Add(sale.Refund(sale.Lines[0], till, payment, DateTimeOffset.UtcNow) with { TradingDay = day });
+            (await api.PostAsJsonAsync("sales", sent, Cancel)).EnsureSuccessStatusCode();
+        }
+        async Task CountAsync(int till, decimal counted)
+        {
+            using var api = await sql.TillClientAsync("S22", till);
+            (await api.PutAsJsonAsync("banking/2026-12-24", new CashCount(counted, "Sam"), Cancel)).EnsureSuccessStatusCode();
+        }
+        var support = await SignInAsync("Support");
+        async Task<string> PageAsync(string path) =>
+            Regex.Replace(WebUtility.HtmlDecode(await support.GetStringAsync(path, Cancel)), @">\s+<", "><");
+        static string Row(params string[] cells) => string.Concat(cells.Select(c => $"<td>{c}</td>"));
+
+        await SellAsync(1, PaymentMethod.Cash, 28m);
+        await SellAsync(1, PaymentMethod.Cash, 8m, refund: true);
+        await SellAsync(2, PaymentMethod.Card, 12m);
+        // A refund whose sale never arrived is kept as an exception.
+        await SellAsync(2, PaymentMethod.Cash, 5m, unknown: true);
+        await sql.KeyAsync("S22", 3);
+        await CountAsync(1, 20m);
+
+        var page = await PageAsync("/support/stores/S22/day?day=2026-12-24");
+        Assert.Contains(Row("2", "£28.00", "£0.00", "1", "£8.00", "0", "£20.00", "£8.00 short"), page);
+        Assert.Contains(Row("1", "-£5.00", "£12.00", "1", "£5.00", "1, £5.00", "", "Not counted yet"), page);
+        Assert.Contains("<td colspan=\"8\">No sales</td>", page);
+        Assert.Contains(Row("Total", "3", "£23.00", "£12.00", "2", "£13.00", "1, £5.00", "", "Not all counted"), page);
+        Assert.Contains("href=\"/support/tills/S22/3?day=2026-12-24\"", page);
+        Assert.Contains("After refunds: cash £28.00, card £0.00.", await PageAsync("/support/tills/S22/1?day=2026-12-24"));
+        Assert.Contains("After refunds: cash -£5.00, card £12.00.", await PageAsync("/support/tills/S22/2?day=2026-12-24"));
+
+        await CountAsync(2, 0m);
+        page = await PageAsync("/support/stores/S22/day?day=2026-12-24");
+        Assert.Contains(Row("Total", "3", "£23.00", "£12.00", "2", "£13.00", "1, £5.00", "£20.00", "£3.00 short"), page);
+
+        await SellAsync(1, PaymentMethod.Cash, 1m);
+        page = await PageAsync("/support/stores/S22/day?day=2026-12-24");
+        Assert.Contains("Sales were made after this count. Count again.", page);
+        Assert.Contains("Not all counted", page);
+
+        Assert.Contains("href=\"/support/stores/S22/day\"", await PageAsync("/support?store=S22"));
+        Assert.Contains("There are no tills in store S23.", await PageAsync("/support/stores/S23/day"));
     }
 
     [Theory]

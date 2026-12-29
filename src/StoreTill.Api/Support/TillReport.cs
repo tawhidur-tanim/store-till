@@ -7,6 +7,7 @@ public record TillRow(string Store, int Till, string? Problem, DateTime? LastSee
 public record RefundRow(DateTime SoldAt, string Payment, decimal Total, string? SoldBy, string? ApprovedBy, string? Problem);
 public record ReceiptRow(Guid Id, DateTime SoldAt, string Payment, decimal Total, string? SoldBy, bool IsRefund, string? Problem, int Found);
 public record ReceiptLine(string Name, int Quantity, decimal UnitPrice, int Returned);
+public record RefundTotal(int Till, int Number, decimal Value, int Kept, decimal KeptValue);
 public record RefusedRow(int? Receipt, DateTime TradingDay, decimal? Total, string Reason);
 public record TillEvent(long Id, DateTime At, string What, string Who);
 
@@ -116,6 +117,27 @@ public class TillReport(string connectionString)
             where r.trading_day = cast(@day as date) and r.store = @store and r.till = @till
             order by r.sold_at
             """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd") });
+    }
+
+    /// <summary>
+    /// What each till of a store paid back that day. Kept counts the refunds head office could not accept,
+    /// which are part of the number too, because the money has gone.
+    /// </summary>
+    public async Task<IEnumerable<RefundTotal>> RefundTotalsAsync(string store, DateOnly day)
+    {
+        await using var db = new SqlConnection(connectionString);
+        return await db.QueryAsync<RefundTotal>("""
+            select till as Till, count(*) as Number, -sum(total) as Value,
+                   sum(kept) as Kept, -sum(case when kept = 1 then total else 0 end) as KeptValue
+            from (select till, total, 0 as kept
+                  from dbo.sales
+                  where store = @store and trading_day = cast(@day as date) and refund_of is not null
+                  union all
+                  select till, total, 1
+                  from dbo.refund_exceptions
+                  where store = @store and trading_day = cast(@day as date)) as refunds
+            group by till
+            """, new { store = Store(store), day = day.ToString("yyyy-MM-dd") });
     }
 
     /// <summary>The sale on a receipt, and how many of each item have come back since.</summary>

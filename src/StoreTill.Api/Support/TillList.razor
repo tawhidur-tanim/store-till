@@ -9,7 +9,10 @@
 </form>
 @if (Store is not null && _tills.Count > 0)
 {
-    <p><a href="/support/stores/@Uri.EscapeDataString(Store)/staff">Staff in this store</a></p>
+    <p class="row">
+        <a href="/support/stores/@Uri.EscapeDataString(Store)/day">End of day</a>
+        <a href="/support/stores/@Uri.EscapeDataString(Store)/staff">Staff in this store</a>
+    </p>
 }
 @if (_tills.Count == 0)
 {

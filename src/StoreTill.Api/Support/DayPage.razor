@@ -1,0 +1,95 @@
+@page "/support/stores/{Store}/day"
+@inject TillReport Report
+@inject SalesDatabase Sales
+
+<PageTitle>Store @Store, end of day</PageTitle>
+<h1>Store @Store, end of day</h1>
+@if (_tills.Count == 0)
+{
+    <p>There are no tills in store @Store.</p>
+    return;
+}
+<form method="get" class="day">
+    <label>Day <input type="date" name="day" value="@_day.ToString("yyyy-MM-dd")" /></label>
+    <button>Show</button>
+</form>
+<table>
+    <thead><tr><th>Till</th><th>Sales</th><th>Cash</th><th>Card</th><th>Refunds</th><th>Refunded</th><th>Not accepted</th><th>Counted</th><th>Difference</th></tr></thead>
+    <tbody>
+        @foreach (var till in _tills)
+        {
+            <tr>
+                <td><a href="/support/tills/@Uri.EscapeDataString(Store)/@till?day=@_day.ToString("yyyy-MM-dd")">@till</a></td>
+                @if (_totals.SingleOrDefault(x => x.Till == till) is not { } total)
+                {
+                    <td colspan="8">No sales</td>
+                }
+                else
+                {
+                    var refunds = _refunds.SingleOrDefault(x => x.Till == till) ?? new RefundTotal(till, 0, 0, 0, 0);
+                    <td>@total.Sales</td>
+                    <td>@total.Cash.ToString("C")</td>
+                    <td>@total.Card.ToString("C")</td>
+                    <td>@refunds.Number</td>
+                    <td>@refunds.Value.ToString("C")</td>
+                    <td>@Kept(refunds.Kept, refunds.KeptValue)</td>
+                    <td>@total.Counted?.ToString("C")</td>
+                    <td>@Difference(total)</td>
+                }
+            </tr>
+        }
+    </tbody>
+    <tfoot>
+        <tr>
+            <td>Total</td>
+            <td>@_totals.Sum(x => x.Sales)</td>
+            <td>@_totals.Sum(x => x.Cash).ToString("C")</td>
+            <td>@_totals.Sum(x => x.Card).ToString("C")</td>
+            <td>@_refunds.Sum(x => x.Number)</td>
+            <td>@_refunds.Sum(x => x.Value).ToString("C")</td>
+            <td>@Kept(_refunds.Sum(x => x.Kept), _refunds.Sum(x => x.KeptValue))</td>
+            @* A total of only some of the tills would look like a shortage, or hide one. *@
+            @if (_totals.Count > 0 && _totals.All(x => x.Difference is not null && !x.SoldSinceCount))
+            {
+                <td>@_totals.Sum(x => x.Counted!.Value).ToString("C")</td>
+                <td>@Compare(_totals.Sum(x => x.Difference!.Value))</td>
+            }
+            else
+            {
+                <td></td>
+                <td>@(_totals.Count == 0 ? "" : "Not all counted")</td>
+            }
+        </tr>
+    </tfoot>
+</table>
+
+@code {
+    private List<int> _tills = [];
+    private List<TillTotals> _totals = [];
+    private List<RefundTotal> _refunds = [];
+    private DateOnly _day;
+
+    [Parameter] public string Store { get; set; } = "";
+    [SupplyParameterFromQuery] private string? Day { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _day = DateOnly.TryParse(Day, out var day) ? day : UkTime.Today;
+        // Store codes are 10 characters at most, and a longer one would be cut to fit.
+        if (Store.Length > 10)
+            return;
+        _totals = (await Sales.DayAsync(Store, _day)).ToList();
+        _refunds = (await Report.RefundTotalsAsync(Store, _day)).ToList();
+        _tills = (await Report.TillsAsync(Store)).Select(t => t.Till).Union(_totals.Select(t => t.Till)).Order().ToList();
+    }
+
+    private static string Kept(int number, decimal value) => number == 0 ? "0" : $"{number}, {value:C}";
+
+    private static string Difference(TillTotals total) =>
+        total.SoldSinceCount ? TillTotals.CountAgain
+        : total.Difference is { } difference ? Compare(difference)
+        : "Not counted yet";
+
+    private static string Compare(decimal difference) =>
+        difference == 0 ? "Matches" : $"{Math.Abs(difference):C} {(difference > 0 ? "over" : "short")}";
+}
