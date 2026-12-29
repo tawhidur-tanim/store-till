@@ -255,6 +255,27 @@ public partial class SupportTests(SqlServer sql)
         Assert.Equal((100, 2), await db.QuerySingleAsync<(int, int)>("select count(*), min(receipt) from dbo.refused_sales where store = 'S21'"));
     }
 
+    [Fact]
+    public async Task A_demo_receipt_can_be_found_and_says_who_served()
+    {
+        var staff = new ShopStaff(sql.ConnectionString);
+        foreach (var (name, manager) in new[] { ("Alex", true), ("Sam", false) })
+            await staff.AddAsync("0116", name, manager, "test", await staff.LastNumberAsync("0116"));
+        await using var db = new SqlConnection(sql.ConnectionString);
+        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), Cancel);
+        await db.ExecuteAsync(script.Replace("sysutcdatetime() at", "cast('2026-06-15T18:00:00' as datetime2) at"));
+        var report = new TillReport(sql.ConnectionString);
+        var day = new DateOnly(2026, 6, 15);
+
+        var first = (await report.ReceiptAsync("0116", 1, day, 1001))!.Value.Sale;
+        var last = (await report.ReceiptAsync("0116", 1, day, 1018))!.Value.Sale;
+        var refund = Assert.Single(await report.RefundsAsync("0116", 1, day));
+
+        Assert.Equal("Sam", first.SoldBy);
+        Assert.True(first.SoldAt < last.SoldAt);
+        Assert.Equal(("Sam", "Alex"), (refund.SoldBy, refund.ApprovedBy));
+    }
+
     [Theory]
     [InlineData("2026-06-10T00:20:00", "2026-06-10T00:19:00")]
     [InlineData("2026-06-11T09:00:00", "2026-06-11T08:59:00")]
