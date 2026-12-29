@@ -25,7 +25,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var network = new Network(() => _network);
         var headOffice = new HeadOffice(between is null ? sql.Client(network) : sql.Client(between, network), sales);
         headOffice.Use(await sql.KeyAsync(store, 1));
-        return (SignedIn(new TillViewModel(store, 1, sales, headOffice, new ReceiptPrinter(Receipts), clock ?? TimeProvider.System), sales), sales);
+        return (SignedIn(TestTill.Build(store, sales, headOffice, new ReceiptPrinter(Receipts), clock ?? TimeProvider.System), sales), sales);
     }
 
     private static readonly StaffMember Sam = new(101, "Sam", false, Pin.Hash("111111")), Alex = new(102, "Alex", true, Pin.Hash("222222"));
@@ -614,7 +614,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var sales = new LocalSales(_file);
         var headOffice = new HeadOffice(sql.Client(), sales);
         headOffice.Use((await sql.Tills.EnrolAsync(await sql.Tills.NewCodeAsync("T14", 1, "test")))!);
-        var till = SignedIn(new TillViewModel("T14", 1, sales, headOffice, new ReceiptPrinter(Receipts), TimeProvider.System), sales);
+        var till = SignedIn(TestTill.Build("T14", sales, headOffice, new ReceiptPrinter(Receipts), TimeProvider.System), sales);
         await till.Sync.RunAsync();
 
         await sql.Tills.BlockAsync("T14", 1, "test");

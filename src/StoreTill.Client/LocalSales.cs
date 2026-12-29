@@ -8,7 +8,7 @@ namespace StoreTill.Client;
 /// The till's own SQLite file. Every sale is saved here first and stays until head office confirms it,
 /// so closing the app or losing the network does not lose a sale.
 /// </summary>
-public class LocalSales
+public class LocalSales : ILocalSales
 {
     private readonly string _connection;
 

@@ -5,7 +5,7 @@ using StoreTill.Core;
 namespace StoreTill.Client;
 
 /// <summary>Writes receipts as ESC/POS, the commands most receipt printers understand. Each one goes to its own file in the folder.</summary>
-public class ReceiptPrinter(string folder)
+public class ReceiptPrinter(string folder) : IReceiptPrinter
 {
     private const int Width = 42;
     private static readonly byte[] Start = [0x1B, (byte)'@'];
@@ -14,7 +14,6 @@ public class ReceiptPrinter(string folder)
     // The character set printers start with. It has a pound sign.
     private static readonly Encoding Letters = CodePagesEncodingProvider.Instance.GetEncoding(437)!;
 
-    /// <summary>Returns false if it didn't print. The sale is already saved, so it can be printed again.</summary>
     public bool Print(Sale sale, string? servedBy, TimeZoneInfo zone)
     {
         try

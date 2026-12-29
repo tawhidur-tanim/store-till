@@ -6,7 +6,7 @@ namespace StoreTill.Client;
 public record WrongPins(int Count, DateTimeOffset Last);
 
 /// <summary>Checks a staff number and PIN against the list on this till, so it works offline.</summary>
-public class StaffCheck(LocalSales sales, TimeProvider clock)
+public class StaffCheck(ILocalSales sales, TimeProvider clock)
 {
     private const int Tries = 5;
     private static readonly TimeSpan LockedFor = TimeSpan.FromMinutes(5);

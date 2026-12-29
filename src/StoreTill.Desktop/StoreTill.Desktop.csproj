@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\StoreTill.Client\StoreTill.Client.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.*" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.*" />
   </ItemGroup>
 </Project>

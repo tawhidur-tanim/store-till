@@ -13,7 +13,7 @@ public record ClueRow(string Time, string Amount, string Items, string Explanati
 public enum CashResult { None, Matches, Short, Over }
 
 /// <summary>Compares the cash counted with the sales. If they differ, lists what would explain it.</summary>
-public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOffice, SignInViewModel signIn, Sync sync, TimeProvider clock) : ObservableObject
+public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice headOffice, SignInViewModel signIn, Sync sync, TimeProvider clock) : ObservableObject
 {
     private const string Start = "Count the cash, without the float.";
     [ObservableProperty] private string _countedCash = "";
@@ -72,7 +72,7 @@ public partial class CashViewModel(int till, LocalSales sales, HeadOffice headOf
                 return;
             }
             var day = DateOnly.FromDateTime(chosen);
-            var totals = await headOffice.CountCashAsync(day, till, new CashCount(counted, countedBy));
+            var totals = await headOffice.CountCashAsync(day, me.Number, new CashCount(counted, countedBy));
             var difference = totals.Difference!.Value;
             var clues = difference == 0 ? [] : await headOffice.CluesAsync(day);
             var refused = sales.AnyRefused(day) ? " Head office refused some sales, so this may be wrong." : "";

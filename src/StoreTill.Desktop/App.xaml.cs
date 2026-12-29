@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using StoreTill.Client;
 using StoreTill.Core;
 
@@ -73,14 +74,25 @@ public partial class App : Application
         }
         _headOffice = new HeadOffice(_http, sales);
         _headOffice.Use(_key);
-        var till = new TillViewModel(_key.Store, _key.Till, sales, _headOffice, new ReceiptPrinter(Path.Combine(folder, "receipts")), TimeProvider.System);
+
+        var services = new ServiceCollection()
+            .AddSingleton(new ThisTill(_key.Store, _key.Till))
+            .AddSingleton<ILocalSales>(sales)
+            .AddSingleton<IHeadOffice>(_headOffice)
+            .AddSingleton<IReceiptPrinter>(new ReceiptPrinter(Path.Combine(folder, "receipts")))
+            .AddSingleton(TimeProvider.System)
+            .AddTill()
+            .AddSingleton(theme)
+            .AddSingleton<MainWindow>()
+            .BuildServiceProvider();
+        var till = services.GetRequiredService<TillViewModel>();
         log.Write($"Started, version {HeadOffice.Version}, {till.Title}");
         till.Sync.PropertyChanged += (_, change) =>
         {
             if (change.PropertyName == nameof(Sync.Status))
                 log.Write(till.Sync.Status);
         };
-        MainWindow = new MainWindow(theme) { DataContext = till };
+        MainWindow = services.GetRequiredService<MainWindow>();
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         MainWindow.Show();
 

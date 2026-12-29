@@ -13,7 +13,7 @@ public class HeadOfficeBusyException(TimeSpan wait) : Exception("Head office is 
 }
 
 /// <summary>Uploads waiting sales and talks to the head office API.</summary>
-public class HeadOffice(HttpClient http, LocalSales sales)
+public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
 {
     private const int BatchSize = 200;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };

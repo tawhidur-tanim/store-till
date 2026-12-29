@@ -8,7 +8,7 @@ namespace StoreTill.Client;
 public enum Health { Good, Warning, Bad }
 
 /// <summary>Sends waiting sales to head office and shows whether the till is online.</summary>
-public partial class Sync(LocalSales sales, HeadOffice headOffice, TimeProvider clock) : ObservableObject
+public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvider clock) : ObservableObject
 {
     private static readonly TimeSpan CheckInEvery = TimeSpan.FromMinutes(5);
 

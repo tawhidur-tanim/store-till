@@ -10,9 +10,10 @@ namespace StoreTill.Desktop;
 
 public partial class MainWindow : Window
 {
-    public MainWindow(ThemeViewModel theme)
+    public MainWindow(TillViewModel till, ThemeViewModel theme)
     {
         InitializeComponent();
+        DataContext = till;
         ThemeButton.DataContext = theme;
     }
 

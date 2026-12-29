@@ -6,7 +6,8 @@ using StoreTill.Core;
 
 namespace StoreTill.Client;
 
-public partial class TillViewModel(string store, int till, LocalSales sales, HeadOffice headOffice, ReceiptPrinter printer, TimeProvider clock) : ObservableObject
+public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrinter printer, TimeProvider clock,
+    Sync sync, SignInViewModel signIn, RefundViewModel refunds, CashViewModel cash) : ObservableObject
 {
     private const int MostTiles = 16;
 
@@ -21,17 +22,15 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
     [NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
     private SaleLine? _selected;
 
-    public string Title => $"Store {store}, till {till}";
+    public string Title => $"Store {me.Store}, till {me.Number}";
     public ObservableCollection<SaleLine> Lines { get; } = [];
 
     /// <summary>The products that can be pressed: the best sellers, or what matches the name being typed.</summary>
     public ObservableCollection<Product> Tiles { get; } = [];
-    public Sync Sync { get; } = new(sales, headOffice, clock);
-    public SignInViewModel SignIn { get; } = new(new StaffCheck(sales, clock));
-    public RefundViewModel Refunds => _refunds ??= new(till, sales, SignIn, new StaffCheck(sales, clock), printer, Sync, clock);
-    public CashViewModel Cash => _cash ??= new(till, sales, headOffice, SignIn, Sync, clock);
-    private RefundViewModel? _refunds;
-    private CashViewModel? _cash;
+    public Sync Sync { get; } = sync;
+    public SignInViewModel SignIn { get; } = signIn;
+    public RefundViewModel Refunds { get; } = refunds;
+    public CashViewModel Cash { get; } = cash;
 
     /// <summary>A barcode scanner types the number and presses Enter, which runs this command.</summary>
     [RelayCommand]
@@ -143,7 +142,7 @@ public partial class TillViewModel(string store, int till, LocalSales sales, Hea
             return;
         }
         // Saved on this till before anything is sent, so the customer never waits for the network.
-        var sale = _basket.ToSale(store, till, payment, now) with { SoldBy = SignIn.User!.Number };
+        var sale = _basket.ToSale(me.Store, me.Number, payment, now) with { SoldBy = SignIn.User!.Number };
         try
         {
             sale = sales.Save(sale);
