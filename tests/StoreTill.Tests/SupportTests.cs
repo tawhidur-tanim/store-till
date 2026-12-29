@@ -329,6 +329,76 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("There are no tills in store S23.", await PageAsync("/support/stores/S23/day"));
     }
 
+    [Fact]
+    public async Task The_end_of_day_page_says_when_a_till_has_not_sent_everything()
+    {
+        await sql.KeyAsync("S24", 1);
+        await sql.KeyAsync("S24", 2);
+        await sql.Tills.SeenAsync("S24", 1, new TillStatus("1.0.0", 3, 0));
+        await sql.Tills.SeenAsync("S24", 2, new TillStatus("1.0.0", 0, 0));
+        var support = await SignInAsync("Support");
+        var today = UkTime.Today;
+        async Task<string> PageAsync(DateOnly day) => Regex.Replace(WebUtility.HtmlDecode(
+            await support.GetStringAsync($"/support/stores/S24/day?day={day:yyyy-MM-dd}", Cancel)), @">\s+<", "><");
+
+        var page = await PageAsync(today);
+        Assert.Contains("1</a> 3 waiting</td><td colspan=\"8\">Nothing received yet</td>", page);
+        Assert.Contains("2</a></td><td colspan=\"8\">No sales</td>", page);
+        Assert.Contains("these totals may be short", page);
+        Assert.Contains("<td>Total so far</td>", page);
+        Assert.Contains("Not all sales are in", page);
+
+        // What a till says now has nothing to do with a day long before.
+        page = await PageAsync(today.AddDays(-10));
+        Assert.DoesNotContain("waiting", page);
+        Assert.Contains("<td>Total</td>", page);
+
+        await sql.Tills.SeenAsync("S24", 1, new TillStatus("1.0.0", 0, 0));
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(day, -2, sysutcdatetime()) where store = 'S24' and till = 2");
+
+        page = await PageAsync(today.AddDays(-1));
+        Assert.Contains("2</a> Not heard from</td><td colspan=\"8\">Nothing received yet</td>", page);
+        Assert.Contains("<td>Total so far</td>", page);
+    }
+
+    [Fact]
+    public async Task A_till_closed_after_its_count_has_finished_its_day()
+    {
+        using var api = await sql.TillClientAsync("S25");
+        var today = UkTime.Today;
+        await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S25", 1, today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]) }, Cancel);
+        await api.PutAsJsonAsync($"banking/{today:yyyy-MM-dd}", new CashCount(8m, "Sam"), Cancel);
+        await sql.Tills.SeenAsync("S25", 1, new TillStatus("1.0.0", 0, 0));
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(hour, -1, sysutcdatetime()) where store = 'S25'");
+        var support = await SignInAsync("Support");
+
+        var page = Regex.Replace(WebUtility.HtmlDecode(await support.GetStringAsync($"/support/stores/S25/day?day={today:yyyy-MM-dd}", Cancel)), @">\s+<", "><");
+
+        Assert.Contains("Not heard from", page);
+        Assert.Contains("<td>Matches</td>", page);
+        Assert.Contains("<td>Total</td>", page);
+        Assert.DoesNotContain("Not all sales are in", page);
+    }
+
+    [Fact]
+    public async Task A_blocked_till_only_holds_up_the_days_around_when_it_was_last_heard_from()
+    {
+        await sql.KeyAsync("S26", 1);
+        await sql.Tills.SeenAsync("S26", 1, new TillStatus("1.0.0", 5, 0));
+        await sql.Tills.BlockAsync("S26", 1, "test");
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(day, -3, sysutcdatetime()) where store = 'S26'");
+        var support = await SignInAsync("Support");
+        async Task<string> PageAsync(int daysAgo) => Regex.Replace(WebUtility.HtmlDecode(
+            await support.GetStringAsync($"/support/stores/S26/day?day={UkTime.Today.AddDays(-daysAgo):yyyy-MM-dd}", Cancel)), @">\s+<", "><");
+
+        Assert.Contains("<td>Total so far</td>", await PageAsync(2));
+        Assert.Contains("<td>Total</td>", await PageAsync(1));
+        Assert.Contains("<td>Total</td>", await PageAsync(0));
+    }
+
     [Theory]
     [InlineData("2026-06-10T00:20:00", "2026-06-10T00:19:00")]
     [InlineData("2026-06-11T09:00:00", "2026-06-11T08:59:00")]

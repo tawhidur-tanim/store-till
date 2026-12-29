@@ -13,16 +13,20 @@
     <label>Day <input type="date" name="day" value="@_day.ToString("yyyy-MM-dd")" /></label>
     <button>Show</button>
 </form>
+@if (Behind())
+{
+    <p>Some tills have not sent everything, so these totals may be short.</p>
+}
 <table>
     <thead><tr><th>Till</th><th>Sales</th><th>Cash</th><th>Card</th><th>Refunds</th><th>Refunded</th><th>Not accepted</th><th>Counted</th><th>Difference</th></tr></thead>
     <tbody>
         @foreach (var till in _tills)
         {
             <tr>
-                <td><a href="/support/tills/@Uri.EscapeDataString(Store)/@till?day=@_day.ToString("yyyy-MM-dd")">@till</a></td>
+                <td><a href="/support/tills/@Uri.EscapeDataString(Store)/@till?day=@_day.ToString("yyyy-MM-dd")">@till</a> @Now(till)</td>
                 @if (_totals.SingleOrDefault(x => x.Till == till) is not { } total)
                 {
-                    <td colspan="8">No sales</td>
+                    <td colspan="8">@(Behind(till) ? "Nothing received yet" : "No sales")</td>
                 }
                 else
                 {
@@ -34,14 +38,14 @@
                     <td>@refunds.Value.ToString("C")</td>
                     <td>@Kept(refunds.Kept, refunds.KeptValue)</td>
                     <td>@total.Counted?.ToString("C")</td>
-                    <td>@Difference(total)</td>
+                    <td>@(Behind(till) ? "Not all sales are in" : Difference(total))</td>
                 }
             </tr>
         }
     </tbody>
     <tfoot>
         <tr>
-            <td>Total</td>
+            <td>@(Behind() ? "Total so far" : "Total")</td>
             <td>@_totals.Sum(x => x.Sales)</td>
             <td>@_totals.Sum(x => x.Cash).ToString("C")</td>
             <td>@_totals.Sum(x => x.Card).ToString("C")</td>
@@ -49,7 +53,12 @@
             <td>@_refunds.Sum(x => x.Value).ToString("C")</td>
             <td>@Kept(_refunds.Sum(x => x.Kept), _refunds.Sum(x => x.KeptValue))</td>
             @* A total of only some of the tills would look like a shortage, or hide one. *@
-            @if (_totals.Count > 0 && _totals.All(x => x.Difference is not null && !x.SoldSinceCount))
+            @if (Behind())
+            {
+                <td></td>
+                <td>Not all sales are in</td>
+            }
+            else if (_totals.Count > 0 && _totals.All(x => x.Difference is not null && !x.SoldSinceCount))
             {
                 <td>@_totals.Sum(x => x.Counted!.Value).ToString("C")</td>
                 <td>@Compare(_totals.Sum(x => x.Difference!.Value))</td>
@@ -65,6 +74,7 @@
 
 @code {
     private List<int> _tills = [];
+    private List<TillRow> _status = [];
     private List<TillTotals> _totals = [];
     private List<RefundTotal> _refunds = [];
     private DateOnly _day;
@@ -80,8 +90,35 @@
             return;
         _totals = (await Sales.DayAsync(Store, _day)).ToList();
         _refunds = (await Report.RefundTotalsAsync(Store, _day)).ToList();
-        _tills = (await Report.TillsAsync(Store)).Select(t => t.Till).Union(_totals.Select(t => t.Till)).Order().ToList();
+        _status = (await Report.TillsAsync(Store)).ToList();
+        _tills = _status.Select(t => t.Till).Union(_totals.Select(t => t.Till)).Order().ToList();
     }
+
+    // What a till says about itself is as of now. It matters from the day before it was last heard from,
+    // as sales can wait overnight. Older days are left alone.
+    private TillRow? Status(int till) =>
+        _status.SingleOrDefault(t => t.Till == till) is { LastSeen: { } seen } status && _day >= DateOnly.FromDateTime(seen.ToUk()).AddDays(-1)
+            ? status
+            : null;
+
+    private bool Behind(int till)
+    {
+        if (Status(till) is not { } status)
+            return false;
+        // Counted, with nothing sold since and nothing waiting, its day is finished even if it has been closed.
+        if (status.Waiting == 0 && _totals.Any(x => x.Till == till && x.Counted is not null && !x.SoldSinceCount))
+            return false;
+        // A blocked till can send nothing more, so it only matters up to the day after it was last heard from.
+        if (status.Problem == "Blocked")
+            return _day <= DateOnly.FromDateTime(status.LastSeen!.Value.ToUk()).AddDays(1);
+        return status.Waiting > 0 || status.Problem == "Not heard from";
+    }
+
+    private bool Behind() => _tills.Any(Behind);
+
+    private string Now(int till) =>
+        Status(till) is not { } status ? ""
+        : string.Join(", ", new[] { status.Problem, status.Waiting > 0 ? $"{status.Waiting} waiting" : null }.Where(x => x is not null));
 
     private static string Kept(int number, decimal value) => number == 0 ? "0" : $"{number}, {value:C}";
 
