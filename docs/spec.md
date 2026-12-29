@@ -92,6 +92,7 @@ The till numbers its sales 1, 2, 3 and prints the store, till and number on each
 | What fails | What happens |
 |---|---|
 | Network or API | The till keeps selling and sends the sales later |
+| Fault in the till itself | It says "Till problem, call support" and not "Offline", writes the fault to `till.log`, and tries again. Sales stay on the till until they are sent |
 | Reply lost | The till sends the batch again, and nothing is stored twice |
 | Disk full | The sale is not shown as paid |
 | Till's disk dies | Unsent sales are lost. Support can see when the till last made contact and how many sales were waiting. |

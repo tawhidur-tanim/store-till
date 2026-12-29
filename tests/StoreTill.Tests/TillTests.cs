@@ -369,7 +369,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var sales = new LocalSales(_file);
         var headOffice = new HeadOffice(sql.Client(new Record(sent)), sales);
         headOffice.Use(await sql.KeyAsync("T34", 1));
-        var sync = new Sync(sales, headOffice, TimeProvider.System);
+        var sync = new Sync(sales, headOffice, TimeProvider.System, new TestLog());
         await sync.RunAsync();
         sent.Clear();
 
@@ -626,7 +626,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal("Head office has blocked this till or changed its key, 1 waiting to upload", till.Sync.Status);
         Assert.True(till.Sync.KeyRefused);
 
-        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T14", 1, "")) { Code = (await sql.Tills.NewCodeAsync("T14", 1, "test")).ToLowerInvariant() };
+        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T14", 1, ""), new TestLog()) { Code = (await sql.Tills.NewCodeAsync("T14", 1, "test")).ToLowerInvariant() };
         await enrol.EnrolCommand.ExecuteAsync(null);
         headOffice.Use(enrol.Key!);
         await till.Sync.RunAsync();
@@ -643,7 +643,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         var other = await sql.KeyAsync("T18", 2);
         var code = await sql.Tills.NewCodeAsync("T18", 2, "test");
-        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T18", 1, "")) { Code = code };
+        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T18", 1, ""), new TestLog()) { Code = code };
 
         await enrol.EnrolCommand.ExecuteAsync(null);
 
@@ -657,7 +657,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     public async Task Setting_up_without_a_network_says_so()
     {
         _network = NetworkState.Down;
-        var enrol = new EnrolViewModel(sql.Client(new Network(() => _network)), null) { Code = "ANYTHING22" };
+        var enrol = new EnrolViewModel(sql.Client(new Network(() => _network)), null, new TestLog()) { Code = "ANYTHING22" };
         await enrol.EnrolCommand.ExecuteAsync(null);
         Assert.Equal("Head office can't be reached. Try again in a moment.", enrol.Message);
     }

@@ -17,6 +17,7 @@ public partial class App : Application
     private TillKey? _key;
     private HeadOffice _headOffice = null!;
     private FileStream? _onlyTill;
+    private TillLog _log = null!;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -37,7 +38,7 @@ public partial class App : Application
         var theme = new ThemeViewModel(Path.Combine(folder, "theme.txt"));
         Theme.Apply(this, theme.Dark);
         theme.PropertyChanged += (_, _) => Theme.Apply(this, theme.Dark);
-        var log = new TillLog(Path.Combine(folder, "till.log"));
+        var log = _log = new TillLog(Path.Combine(folder, "till.log"));
         DispatcherUnhandledException += (_, problem) => log.Write($"Crashed: {problem.Exception}");
         _keyFile = new KeyFile(Path.Combine(folder, "till.key"));
         _http = HeadOffice.Connect(new Uri(Environment.GetEnvironmentVariable("STORE_TILL_API") ?? "http://localhost:5230/"),
@@ -81,6 +82,7 @@ public partial class App : Application
             .AddSingleton<IHeadOffice>(_headOffice)
             .AddSingleton<IReceiptPrinter>(new ReceiptPrinter(Path.Combine(folder, "receipts")))
             .AddSingleton(TimeProvider.System)
+            .AddSingleton<ITillLog>(log)
             .AddTill()
             .AddSingleton(theme)
             .AddSingleton<MainWindow>()
@@ -102,7 +104,7 @@ public partial class App : Application
     /// <summary>Asks for a code from support. Returns false if the window was closed.</summary>
     public bool Enrol()
     {
-        var enrol = new EnrolViewModel(_http, _key);
+        var enrol = new EnrolViewModel(_http, _key, _log);
         if (new EnrolWindow(enrol).ShowDialog() != true)
             return false;
         _key = enrol.Key!;

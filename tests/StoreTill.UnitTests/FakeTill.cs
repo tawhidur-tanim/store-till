@@ -130,7 +130,7 @@ public class FakeTill
     public FakeTill()
     {
         HeadOffice = new(Sales);
-        Till = TestTill.Build("0116", Sales, HeadOffice, Printer, Clock);
+        Till = TestTill.Build("0116", Sales, HeadOffice, Printer, Clock, Log);
         SignIn(FakeSales.Sam, "111111");
     }
 
@@ -138,6 +138,7 @@ public class FakeTill
     public FakeHeadOffice HeadOffice { get; }
     public FakePrinter Printer { get; } = new();
     public Clock Clock { get; } = new();
+    public TestLog Log { get; } = new();
     public TillViewModel Till { get; }
 
     public void SignIn(StaffMember person, string pin)

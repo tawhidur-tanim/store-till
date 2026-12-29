@@ -98,7 +98,7 @@ public class Outage(string connectionString, Uri api)
             var sales = new LocalSales(file);
             var headOffice = new HeadOffice(http, sales);
             headOffice.Use(key);
-            return new Sync(sales, headOffice, TimeProvider.System);
+            return new Sync(sales, headOffice, TimeProvider.System, new ScreenLog());
         }
     }
 
@@ -245,4 +245,9 @@ public class Outage(string connectionString, Uri api)
             throw new HttpRequestException("The reply was lost.");
         }
     }
+}
+
+internal class ScreenLog : ITillLog
+{
+    public void Write(string text) => Console.WriteLine(text);
 }

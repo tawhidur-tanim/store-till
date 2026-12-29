@@ -33,7 +33,7 @@ public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
         if (response.StatusCode == HttpStatusCode.BadRequest && IsFromApi(response))
             return null;
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<TillKey>(Json);
+        return await ReadAsync<TillKey>(response);
     }
 
     // Only the API answers with a problem document. An error from anything in between says nothing about what was sent.
@@ -54,13 +54,37 @@ public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
         using var response = await http.SendAsync(request);
         response.EnsureSuccessStatusCode();
         // A wifi login page can answer 200 as well, with its own page.
-        if (await response.Content.ReadAsStringAsync() != "OK")
-            throw new HttpRequestException("That was not head office.");
+        if (await ReadOrRefuseAsync(response.Content.ReadAsStringAsync) != "OK")
+            throw NotHeadOffice();
     }
 
+    public static bool IsNetworkProblem(Exception e) => e is HttpRequestException or TaskCanceledException or IOException;
+
+    private static HttpRequestException NotHeadOffice(Exception? why = null) => new("That was not head office.", why);
+
     // A wifi login page answers with HTML, which can't be read as JSON, sometimes in a charset .NET doesn't know.
-    public static bool IsNetworkProblem(Exception e) =>
-        e is HttpRequestException or TaskCanceledException or IOException or JsonException or InvalidOperationException;
+    // Anything else that goes wrong is a fault in the till, and must not pass for being offline.
+    private static async Task<T> ReadOrRefuseAsync<T>(Func<Task<T>> read)
+    {
+        try
+        {
+            return await read() ?? throw NotHeadOffice();
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException { InnerException: ArgumentException })
+        {
+            throw NotHeadOffice(e);
+        }
+    }
+
+    private static Task<T> ReadAsync<T>(HttpResponseMessage response) =>
+        ReadOrRefuseAsync(async () => (await response.Content.ReadFromJsonAsync<T>(Json))!);
+
+    private async Task<T> GetAsync<T>(string address)
+    {
+        using var response = await http.GetAsync(address);
+        response.EnsureSuccessStatusCode();
+        return await ReadAsync<T>(response);
+    }
 
     /// <summary>
     /// Sends waiting sales, oldest first. If head office can't be reached it throws and the rest stay waiting.
@@ -87,28 +111,27 @@ public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
         if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
             throw new HeadOfficeBusyException(response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(10));
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<List<SaleReply>>(Json))!;
+        return await ReadAsync<List<SaleReply>>(response);
     }
 
     public async Task RefreshProductsAsync()
     {
         // An empty list would stop the till selling, so it keeps the one it has.
-        if (await http.GetFromJsonAsync<List<Product>>("products", Json) is { Count: > 0 } products)
+        if (await GetAsync<List<Product>>("products") is { Count: > 0 } products)
             sales.ReplaceProducts(products);
     }
 
     public async Task RefreshStaffAsync() =>
-        sales.ReplaceStaff((await http.GetFromJsonAsync<List<StaffMember>>("staff", Json))!);
+        sales.ReplaceStaff(await GetAsync<List<StaffMember>>("staff"));
 
     public async Task<TillTotals> CountCashAsync(DateOnly day, int till, CashCount count)
     {
         using var response = await http.PutAsJsonAsync(Banking(day), count, Json);
         response.EnsureSuccessStatusCode();
-        return (await http.GetFromJsonAsync<List<TillTotals>>(Banking(day), Json))!.Single(t => t.Till == till);
+        return (await GetAsync<List<TillTotals>>(Banking(day))).Single(t => t.Till == till);
     }
 
-    public async Task<List<CashClue>> CluesAsync(DateOnly day) =>
-        (await http.GetFromJsonAsync<List<CashClue>>($"{Banking(day)}/clues", Json))!;
+    public Task<List<CashClue>> CluesAsync(DateOnly day) => GetAsync<List<CashClue>>($"{Banking(day)}/clues");
 
     private static string Banking(DateOnly day) => $"banking/{day:yyyy-MM-dd}";
 }

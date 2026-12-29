@@ -49,4 +49,16 @@ public class CashViewModelTests
         Assert.Equal(TillTotals.CountAgain, Cash.Message);
         Assert.Equal(CashResult.None, Cash.Result);
     }
+
+    [Fact]
+    public async Task A_fault_in_the_till_while_checking_the_cash_is_written_down()
+    {
+        // Totals with no cash counted, which head office never sends.
+        _fake.HeadOffice.Totals = new TillTotals(1, 1, 8m, 0m, null, null);
+
+        await CheckAsync("8");
+
+        Assert.Equal("This till has a problem. Call support.", Cash.Message);
+        Assert.Contains("Could not check the cash", Assert.Single(_fake.Log.Lines));
+    }
 }

@@ -8,7 +8,7 @@ namespace StoreTill.Client;
 public enum Health { Good, Warning, Bad }
 
 /// <summary>Sends waiting sales to head office and shows whether the till is online.</summary>
-public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvider clock) : ObservableObject
+public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvider clock, ITillLog log) : ObservableObject
 {
     private static readonly TimeSpan CheckInEvery = TimeSpan.FromMinutes(5);
 
@@ -19,6 +19,8 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
     // Timestamps, because waits timed by the date would stretch when someone corrects a fast clock.
     private long? _busyFrom, _checkedInAt, _warnedAt;
     private TimeSpan _busyFor;
+    // So a fault that comes back every ten seconds is written once.
+    private string? _fault;
 
     public bool AllSent => sales.Count(SaleState.Waiting) == 0;
 
@@ -82,6 +84,7 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
             }
             Wait = TimeSpan.FromSeconds(10);
             KeyRefused = false;
+            _fault = null;
             Show("Online", Health.Good);
         }
         catch (HeadOfficeBusyException e)
@@ -100,6 +103,15 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
                 HttpStatusCode.Unauthorized => "Head office has blocked this till or changed its key",
                 _ => "Head office has a problem"
             }, KeyRefused ? Health.Bad : Health.Warning);
+        }
+        // Something wrong in the till itself. It is written down and tried again, and the sales stay waiting.
+        catch (Exception e) when (e is not SqliteException)
+        {
+            Wait = TimeSpan.FromSeconds(10) + random;
+            if (_fault != e.Message)
+                log.Write($"Could not sync: {e}");
+            _fault = e.Message;
+            Show("Till problem, call support", Health.Bad);
         }
     }
 

@@ -5,7 +5,7 @@ using StoreTill.Core;
 namespace StoreTill.Client;
 
 /// <summary>Swaps a code from support for this till's key. If the till was enrolled before, the code has to be for the same till.</summary>
-public partial class EnrolViewModel(HttpClient http, TillKey? before) : ObservableObject
+public partial class EnrolViewModel(HttpClient http, TillKey? before, ITillLog log) : ObservableObject
 {
     [ObservableProperty] private string _code = "";
     [ObservableProperty] private string _message = "Ask support for a code.";
@@ -29,6 +29,11 @@ public partial class EnrolViewModel(HttpClient http, TillKey? before) : Observab
         catch (Exception e) when (HeadOffice.IsNetworkProblem(e))
         {
             Message = "Head office can't be reached. Try again in a moment.";
+        }
+        catch (Exception e)
+        {
+            log.Write($"Could not set up the till: {e}");
+            Message = "This till has a problem. Call support.";
         }
     }
 }

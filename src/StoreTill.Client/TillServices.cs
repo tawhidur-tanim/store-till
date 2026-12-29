@@ -9,7 +9,7 @@ public static class TillServices
 {
     /// <summary>
     /// The view models and what they share. Before these, register ThisTill, ILocalSales, IHeadOffice,
-    /// IReceiptPrinter and TimeProvider.
+    /// IReceiptPrinter, ITillLog and TimeProvider.
     /// </summary>
     public static IServiceCollection AddTill(this IServiceCollection services) => services
         .AddSingleton<StaffCheck>()

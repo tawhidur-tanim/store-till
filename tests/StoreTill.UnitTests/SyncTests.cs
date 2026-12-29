@@ -70,4 +70,21 @@ public class SyncTests
         Assert.Equal(Health.Bad, Sync.Health);
         Assert.Equal("Head office has blocked this till or changed its key", Sync.Status);
     }
+
+    [Fact]
+    public async Task A_fault_in_the_till_is_not_shown_as_offline_and_syncing_goes_on()
+    {
+        _fake.HeadOffice.Problem = new InvalidOperationException("a bug");
+        await _fake.SellAsync();
+        await Sync.RunAsync();
+
+        Assert.Equal("Till problem, call support, 1 waiting to upload", Sync.Status);
+        Assert.Equal(Health.Bad, Sync.Health);
+        Assert.Contains("a bug", Assert.Single(_fake.Log.Lines));
+
+        _fake.HeadOffice.Problem = null;
+        await Sync.RunAsync();
+
+        Assert.Equal("Online", Sync.Status);
+    }
 }
