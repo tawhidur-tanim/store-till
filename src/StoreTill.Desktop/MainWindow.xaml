@@ -156,7 +156,13 @@
                                                         </DataTemplate>
                                                     </GridViewColumn.CellTemplate>
                                                 </GridViewColumn>
-                                                <GridViewColumn Header="Total" Width="86" DisplayMemberBinding="{Binding LineTotal, Mode=OneWay, StringFormat=C}" />
+                                                <GridViewColumn Header="Total" Width="86" HeaderContainerStyle="{StaticResource MoneyHeading}">
+                                                    <GridViewColumn.CellTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding LineTotal, Mode=OneWay, StringFormat=C}" Style="{StaticResource Money}" />
+                                                        </DataTemplate>
+                                                    </GridViewColumn.CellTemplate>
+                                                </GridViewColumn>
                                             </GridView>
                                         </ListView.View>
                                     </ListView>
@@ -193,7 +199,13 @@
                                         <GridView>
                                             <GridViewColumn Header="Sold" Width="170" DisplayMemberBinding="{Binding Time}" />
                                             <GridViewColumn Header="Paid by" Width="110" DisplayMemberBinding="{Binding Paid}" />
-                                            <GridViewColumn Header="Total" Width="100" DisplayMemberBinding="{Binding Total, StringFormat=C}" />
+                                            <GridViewColumn Header="Total" Width="100" HeaderContainerStyle="{StaticResource MoneyHeading}">
+                                                <GridViewColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Total, StringFormat=C}" Style="{StaticResource Money}" />
+                                                    </DataTemplate>
+                                                </GridViewColumn.CellTemplate>
+                                            </GridViewColumn>
                                         </GridView>
                                     </ListView.View>
                                 </ListView>
@@ -229,7 +241,13 @@
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
                                             <GridViewColumn Header="Left" Width="56" DisplayMemberBinding="{Binding Quantity}" />
-                                            <GridViewColumn Header="Price" Width="86" DisplayMemberBinding="{Binding UnitPrice, StringFormat=C}" />
+                                            <GridViewColumn Header="Price" Width="86" HeaderContainerStyle="{StaticResource MoneyHeading}">
+                                                <GridViewColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding UnitPrice, StringFormat=C}" Style="{StaticResource Money}" />
+                                                    </DataTemplate>
+                                                </GridViewColumn.CellTemplate>
+                                            </GridViewColumn>
                                         </GridView>
                                     </ListView.View>
                                 </ListView>
@@ -306,7 +324,13 @@
                                 <ListView.View>
                                     <GridView>
                                         <GridViewColumn Header="Time" Width="70" DisplayMemberBinding="{Binding Time}" />
-                                        <GridViewColumn Header="Amount" Width="90" DisplayMemberBinding="{Binding Amount}" />
+                                        <GridViewColumn Header="Amount" Width="90" HeaderContainerStyle="{StaticResource MoneyHeading}">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Amount}" Style="{StaticResource Money}" />
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
                                         <GridViewColumn Header="Items" Width="220">
                                             <GridViewColumn.CellTemplate>
                                                 <DataTemplate>
