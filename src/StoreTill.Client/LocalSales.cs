@@ -27,6 +27,8 @@ public class LocalSales : ILocalSales
                 state    text not null default 'Waiting',
                 problem  text null);
             create index if not exists sales_state on sales (state, number);
+            create index if not exists sales_day on sales (json_extract(json, '$.TradingDay'));
+            create index if not exists sales_refunds on sales (number) where json_extract(json, '$.RefundOf') is not null;
             """);
     }
 
@@ -65,10 +67,12 @@ public class LocalSales : ILocalSales
     /// Refused refunds stay in, because the customer already has the money.
     /// </summary>
     public List<Sale> Recent(DateOnly since) =>
+        // Written as two lists, so that each one uses its index. With "or", every sale the till ever made is read.
         Query("""
             select json from sales
-            where json_extract(json, '$.RefundOf') is not null
-              or (state <> 'Refused' and json_extract(json, '$.TradingDay') >= $since)
+            where number in (select number from sales where json_extract(json, '$.RefundOf') is not null
+                             union all
+                             select number from sales where json_extract(json, '$.TradingDay') >= $since and state <> 'Refused')
             order by number desc
             """, ("$since", since.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
 
