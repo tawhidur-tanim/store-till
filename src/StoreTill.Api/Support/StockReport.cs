@@ -36,14 +36,21 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
     public const int CoverDays = 14;
 
     private const string Items = """
-        select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, s.counted_at as CountedAt,
+        select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, s.counted_at as CountedAt
+        from dbo.products as p
+        left join dbo.stock as s on s.store = @store and s.barcode = p.barcode
+        """;
+
+    // Looks up who counted only the items picked. Done for every item of a big shop, it is many times slower.
+    private static string WithWho(string picked, string order) => $"""
+        select i.Barcode, i.Name, i.OnHand, i.CountedAt,
                (select top 1 c.who
                 from dbo.stock_counts as c
                 join dbo.stock_count_lines as l on l.form_id = c.form_id
-                where c.store = @store and l.barcode = s.barcode and l.counted_at = s.counted_at
+                where c.store = @store and l.barcode = i.Barcode and l.counted_at = i.CountedAt
                 order by c.saved_at desc) as CountedBy
-        from dbo.products as p
-        left join dbo.stock as s on s.store = @store and s.barcode = p.barcode
+        from ({picked}) as i
+        order by {order}
         """;
 
     private const string Matches = " (@search is null or p.name like @like escape '\\' or p.barcode = @code) ";
@@ -57,12 +64,15 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
         var values = Values(store, search, new { first = JsonSerializer.Serialize(recount.Keys), skip = (page - 1) * PageSize, PageSize });
         await using var db = new SqlConnection(settings.ConnectionString);
         var total = await db.ExecuteScalarAsync<int>($"select count(*) from dbo.products as p where {Matches}", values);
-        var rows = await db.QueryAsync<StockRow>($"""
-            {Items}
+        var rows = await db.QueryAsync<StockRow>(WithWho($"""
+            select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, s.counted_at as CountedAt,
+                   case when p.barcode in (select barcode from openjson(@first) with (barcode varchar(20) '$')) then 0 else 1 end as Later
+            from dbo.products as p
+            left join dbo.stock as s on s.store = @store and s.barcode = p.barcode
             where {Matches}
-            order by case when p.barcode in (select barcode from openjson(@first) with (barcode varchar(20) '$')) then 0 else 1 end, p.name, p.barcode
+            order by Later, p.name, p.barcode
             offset @skip rows fetch next @PageSize rows only
-            """, values);
+            """, "i.Later, i.Name, i.Barcode"), values);
         return (rows.Select(r => (r, recount.GetValueOrDefault(r.Barcode))).ToList(), total);
     }
 
@@ -72,7 +82,8 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
         var values = Values(store, search, new { most });
         await using var db = new SqlConnection(settings.ConnectionString);
         var total = await db.ExecuteScalarAsync<int>($"select count(*) from dbo.products as p where {Matches}", values);
-        var rows = await db.QueryAsync<StockRow>($"{Items} where {Matches} order by p.name, p.barcode offset 0 rows fetch next @most rows only", values);
+        var rows = await db.QueryAsync<StockRow>(
+            WithWho($"{Items} where {Matches} order by p.name, p.barcode offset 0 rows fetch next @most rows only", "i.Name, i.Barcode"), values);
         return (rows.ToList(), total);
     }
 
@@ -80,11 +91,10 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         // Read as varchar, like the column. Compared as nvarchar, the index on it isn't used.
-        return (await db.QueryAsync<StockRow>($"""
+        return (await db.QueryAsync<StockRow>(WithWho($"""
             {Items}
             where p.barcode in (select barcode from openjson(@barcodes) with (barcode varchar(20) '$'))
-            order by p.name, p.barcode
-            """, new { store = Sql.Ansi(store), barcodes = JsonSerializer.Serialize(barcodes) })).ToList();
+            """, "i.Name, i.Barcode"), new { store = Sql.Ansi(store), barcodes = JsonSerializer.Serialize(barcodes) })).ToList();
     }
 
     /// <summary>The counted items that will run out before an order would be expected to last, soonest first.</summary>
