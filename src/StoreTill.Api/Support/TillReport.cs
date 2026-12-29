@@ -7,6 +7,7 @@ public record TillRow(string Store, int Till, string? Problem, DateTime? LastSee
 public record RefundRow(DateTime SoldAt, string Payment, decimal Total, string? SoldBy, string? ApprovedBy, string? Problem);
 public record ReceiptRow(Guid Id, DateTime SoldAt, string Payment, decimal Total, string? SoldBy, bool IsRefund, string? Problem, int Found);
 public record ReceiptLine(string Name, int Quantity, decimal UnitPrice, int Returned);
+public record RefusedRow(int? Receipt, DateTime TradingDay, decimal? Total, string Reason);
 public record TillEvent(long Id, DateTime At, string What, string Who);
 
 /// <summary>What support needs to know about the tills.</summary>
@@ -61,6 +62,23 @@ public class TillReport(string connectionString)
             where t.store = @store and t.till = @till
             order by e.id desc
             """, new { store = Store(store), till });
+    }
+
+    /// <summary>
+    /// The newest 20 sales that were refused, whatever day is being looked at. One accepted since is left out,
+    /// unless it was refused because another sale already had its id.
+    /// </summary>
+    public async Task<IEnumerable<RefusedRow>> RefusedAsync(string store, int till)
+    {
+        await using var db = new SqlConnection(connectionString);
+        return await db.QueryAsync<RefusedRow>("""
+            select top 20 receipt as Receipt, cast(trading_day as datetime2) as TradingDay, total as Total, reason as Reason
+            from dbo.refused_sales as r
+            where store = @store and till = @till
+              and (reason = @usedId
+                   or (not exists (select 1 from dbo.sales where id = r.id) and not exists (select 1 from dbo.refund_exceptions where id = r.id)))
+            order by refused_at desc, receipt desc
+            """, new { store = Store(store), till, usedId = SalesDatabase.UsedId });
     }
 
     /// <summary>The day's refunds, with who approved them. A problem means the till paid one out that head office could not accept.</summary>

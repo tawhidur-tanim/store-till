@@ -155,6 +155,9 @@ app.MapPost("/sales", async (List<Sale> sales, SalesDatabase db, ClaimsPrincipal
     replies.AddRange(await db.SaveSalesAsync(good.Where(s => s.RefundOf is null).ToList()));
     foreach (var refund in good.Where(s => s.RefundOf is not null))
         replies.Add(await db.SaveRefundAsync(refund));
+    var refused = replies.Where(r => !r.IsKept).ToList();
+    if (refused.Count > 0)
+        await db.KeepRefusedAsync(user.Store(), user.Till(), refused.Select(r => (sales.Single(s => s.Id == r.Id), r.Problem ?? SalesDatabase.UsedId)));
     return Results.Ok(replies);
 }).RequireRateLimiting("arriving").AddEndpointFilter(async (context, next) =>
 {

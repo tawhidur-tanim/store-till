@@ -71,6 +71,20 @@ else if (!string.IsNullOrWhiteSpace(Receipt))
     <p>There is no receipt @Receipt on that day.</p>
 }
 
+@if (_refused.Count > 0)
+{
+    <h2>Refused sales</h2>
+    <table>
+        <thead><tr><th>Receipt</th><th>Day</th><th>Total</th><th>Why</th></tr></thead>
+        <tbody>
+            @foreach (var r in _refused)
+            {
+                <tr><td>@r.Receipt</td><td>@r.TradingDay.ToString("dd MMM yyyy")</td><td>@r.Total?.ToString("C")</td><td>@r.Reason</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
 <h2>Cash</h2>
 @if (_totals is null)
 {
@@ -137,6 +151,7 @@ else
     private TillTotals? _totals;
     private List<CashClue> _clues = [];
     private List<RefundRow> _refunds = [];
+    private List<RefusedRow> _refused = [];
     private List<TillEvent> _events = [];
     private (ReceiptRow Sale, List<ReceiptLine> Lines)? _receipt;
     private DateOnly _day;
@@ -170,6 +185,7 @@ else
         if (int.TryParse(typed.StartsWith(start) ? typed[start.Length..] : typed, out _number))
             _receipt = await Report.ReceiptAsync(Store, Till, _day, _number);
         _events = (await Report.EventsAsync(Store, Till)).ToList();
+        _refused = (await Report.RefusedAsync(Store, Till)).ToList();
     }
 
     private async Task NewCodeAsync(string who)

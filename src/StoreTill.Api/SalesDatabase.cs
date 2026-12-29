@@ -192,7 +192,7 @@ public class SalesDatabase(string connectionString)
     }
 
     private const string Repeat = "Already stored.";
-    private const string UsedId = "A different sale already has this id.";
+    public const string UsedId = "A different sale already has this id.";
 
     /// <summary>Returns why the refund can't be saved, or null if it was.</summary>
     private static async Task<string?> TrySaveRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
@@ -244,6 +244,28 @@ public class SalesDatabase(string connectionString)
                   group by l.barcode, l.unit_price
                   having sum(l.quantity) < 0) as below_zero
             """, Row(refund), transaction) > 0;
+
+    /// <summary>Notes why sales were refused, for support. One sent again is only noted once.</summary>
+    public async Task KeepRefusedAsync(string store, int till, IEnumerable<(Sale Sale, string Reason)> refused)
+    {
+        await using var db = new SqlConnection(connectionString);
+        await db.ExecuteAsync("""
+            insert into dbo.refused_sales (store, till, id, receipt, trading_day, total, reason)
+            select @store, @till, @Id, @Receipt, @TradingDay, @Total, @Reason
+            where not exists (select 1 from dbo.refused_sales with (updlock, serializable) where store = @store and till = @till and id = @Id)
+            """, refused.Select(r => new
+        {
+            store = Ansi(store), till, r.Sale.Id, r.Sale.Receipt, TradingDay = r.Sale.TradingDay.ToDateTime(default),
+            // The total can be what was wrong with it.
+            Total = SaleRules.IsMoney(r.Sale.Total) ? r.Sale.Total : (decimal?)null, r.Reason
+        }));
+        // Only the newest are kept, so a till's key in the wrong hands can't fill the database.
+        await db.ExecuteAsync("""
+            delete from dbo.refused_sales
+            where store = @store and till = @till
+              and id not in (select top 100 id from dbo.refused_sales where store = @store and till = @till order by refused_at desc, receipt desc)
+            """, new { store = Ansi(store), till });
+    }
 
     public async Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day)
     {

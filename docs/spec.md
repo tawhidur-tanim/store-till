@@ -18,7 +18,7 @@ A made-up retailer with 500 shops and 2,500 tills. The tills must keep selling w
 2. A sale can be sent many times. It is stored once.
 3. A sale is only marked as sent after head office has saved it.
 4. Head office never accepts a refund for more than was sold, even if two arrive together. If a till already paid one out offline, it is kept as an exception, counted in that till's cash and shown to support with the reason and amount.
-5. One bad sale doesn't hold up the good ones around it. If a whole batch is rejected as invalid (400), the till sends its sales one at a time and sets the bad one aside.
+5. One bad sale doesn't hold up the good ones around it. If a whole batch is rejected as invalid (400), the till sends its sales one at a time and sets the bad one aside. Support sees why head office refused a sale it could read.
 6. When head office is busy, the till says so, keeps selling, and waits as long as it is told plus a random few seconds.
 7. Every five minutes a till reports its version and how many sales are waiting or were refused.
 8. A till can only send its own sales, and only sees its own store's cash. Head office takes the store and till from the key, not from what the till says.

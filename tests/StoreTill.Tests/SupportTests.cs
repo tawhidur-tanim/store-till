@@ -208,6 +208,53 @@ public partial class SupportTests(SqlServer sql)
         Assert.Empty(await CluesAsync());
     }
 
+    [Fact]
+    public async Task The_till_page_says_why_sales_were_refused()
+    {
+        using var api = await sql.TillClientAsync("S16");
+        var sale = new Sale(Guid.NewGuid(), "S16", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7);
+        var wrongTotal = sale with { Id = Guid.NewGuid(), Total = 1_000_000_000m, Receipt = 8 };
+        Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
+        await SendAsync(sale with { Total = 9m }, wrongTotal);
+        // Sent again when the reply was lost.
+        await SendAsync(sale with { Total = 9m }, wrongTotal);
+
+        var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S16/1", Cancel));
+
+        Assert.Single(Regex.Matches(page, "<td>7</td><td>24 Dec 2026</td><td>£9.00</td><td>The total does not match the items.</td>"));
+        Assert.Single(Regex.Matches(page, "<td>8</td><td>24 Dec 2026</td><td></td><td>The total does not match the items.</td>"));
+    }
+
+    [Fact]
+    public async Task A_refused_sale_accepted_later_is_not_shown()
+    {
+        using var api = await sql.TillClientAsync("S20");
+        var sale = new Sale(Guid.NewGuid(), "S20", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7);
+        var other = sale with { Id = Guid.NewGuid(), Receipt = 8 };
+        Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
+        await SendAsync(sale with { Total = 9m }, other);
+        await SendAsync(sale);
+        // A different sale with an id that is taken stays on the list.
+        await SendAsync(other with { Payment = PaymentMethod.Card });
+
+        var refused = await new TillReport(sql.ConnectionString).RefusedAsync("S20", 1);
+
+        Assert.Equal(SalesDatabase.UsedId, Assert.Single(refused).Reason);
+    }
+
+    [Fact]
+    public async Task Only_the_newest_hundred_refused_sales_are_kept()
+    {
+        using var api = await sql.TillClientAsync("S21");
+        var sale = new Sale(Guid.NewGuid(), "S21", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 9m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        var sales = Enumerable.Range(1, 101).Select(n => sale with { Id = Guid.NewGuid(), Receipt = n });
+
+        (await api.PostAsJsonAsync("sales", sales, Cancel)).EnsureSuccessStatusCode();
+
+        await using var db = new SqlConnection(sql.ConnectionString);
+        Assert.Equal((100, 2), await db.QuerySingleAsync<(int, int)>("select count(*), min(receipt) from dbo.refused_sales where store = 'S21'"));
+    }
+
     [Theory]
     [InlineData("2026-06-10T00:20:00", "2026-06-10T00:19:00")]
     [InlineData("2026-06-11T09:00:00", "2026-06-11T08:59:00")]
