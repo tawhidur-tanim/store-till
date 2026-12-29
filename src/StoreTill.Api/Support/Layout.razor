@@ -5,6 +5,7 @@
 <header>
     <a href="/support">Store support</a>
     <AuthorizeView>
+        <nav><a href="/support/sales">Sales report</a></nav>
         <form method="post" @formname="sign-out" @onsubmit="SignOutAsync">
             <AntiforgeryToken />
             @context.User.Identity!.Name

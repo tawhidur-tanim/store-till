@@ -1,0 +1,132 @@
+@page "/support/sales"
+@inject SalesReport Report
+
+<PageTitle>Sales report</PageTitle>
+<h1>Sales report</h1>
+<form method="get" action="/support/sales" class="row">
+    <label>Store <input name="store" value="@Store" maxlength="10" placeholder="All stores" /></label>
+    <label>From <input type="date" name="from" value="@_from.ToString("yyyy-MM-dd")" /></label>
+    <label>To <input type="date" name="to" value="@_to.ToString("yyyy-MM-dd")" /></label>
+    @if (Store is not null)
+    {
+        <label>Hours for <input type="date" name="day" value="@_day.ToString("yyyy-MM-dd")" /></label>
+    }
+    <button>Show</button>
+</form>
+@if (_problem is not null)
+{
+    <p>@_problem</p>
+    return;
+}
+<h2>@(Store is null ? "All stores" : $"Store {Store}"), @_from.ToString("d MMM yyyy") to @_to.ToString("d MMM yyyy")</h2>
+@if (_days.Count == 0)
+{
+    <p>There are no sales in these dates.</p>
+}
+else
+{
+    var net = _days.Sum(d => d.Amount);
+    <table>
+        <thead><tr><th>Sales</th><th>Refunds</th><th>After refunds</th><th>Items sold, less returns</th></tr></thead>
+        <tbody>
+            <tr>
+                <td>@((net + _refunds.Value).ToString("C"))</td>
+                <td>@_refunds.Number, @_refunds.Value.ToString("C")</td>
+                <td>@net.ToString("C")</td>
+                <td>@_days.Sum(d => d.Quantity).ToString("N0")</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h2>Sales per day, after refunds</h2>
+    <Bars Label="Day" Rows="EveryDay()" />
+
+    <h2>Best sellers</h2>
+    <ItemTable Items="_items.Where(i => i.Best <= 10).OrderBy(i => i.Best)" />
+    <h2>Worst sellers of those sold</h2>
+    <ItemTable Items="_items.Where(i => i.Worst <= 10).OrderBy(i => i.Worst)" />
+
+    @if (Store is null)
+    {
+        <h2>Stores, highest sales first</h2>
+        <table>
+            <thead><tr><th>Store</th><th>Items</th><th>After refunds</th></tr></thead>
+            <tbody>
+                @foreach (var shop in _shops)
+                {
+                    <tr>
+                        <td><a href="/support/sales?store=@Uri.EscapeDataString(shop.Store)&from=@_from.ToString("yyyy-MM-dd")&to=@_to.ToString("yyyy-MM-dd")">@shop.Store</a></td>
+                        <td>@shop.Quantity.ToString("N0")</td>
+                        <td>@shop.Amount.ToString("C")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+@if (Store is not null)
+{
+    <h2>Sales by hour, @_day.ToString("d MMM yyyy")</h2>
+    @if (_hours.Count == 0)
+    {
+        <p>There are no sales that day.</p>
+    }
+    else
+    {
+        <Bars Label="Hour" Rows="EveryHour()" />
+    }
+}
+
+@code {
+    private DateOnly _from, _to, _day;
+    private string? _problem;
+    private List<DaySales> _days = [];
+    private RefundsMade _refunds = new(0, 0);
+    private List<ItemSales> _items = [];
+    private List<ShopSales> _shops = [];
+    private List<HourSales> _hours = [];
+
+    [SupplyParameterFromQuery] private string? Store { get; set; }
+    [SupplyParameterFromQuery] private string? From { get; set; }
+    [SupplyParameterFromQuery] private string? To { get; set; }
+    [SupplyParameterFromQuery] private string? Day { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Store = string.IsNullOrWhiteSpace(Store) ? null : Store.Trim();
+        _to = DateOnly.TryParse(To, out var to) ? to : UkTime.Today;
+        _from = DateOnly.TryParse(From, out var from) ? from : Sale.IsSensible(_to) ? _to.AddDays(-29) : _to;
+        _day = DateOnly.TryParse(Day, out var day) ? day : _to;
+
+        // Store codes are 10 characters at most, and a longer one would be cut to fit.
+        _problem = Store?.Length > 10 ? "A store code is 10 characters at most."
+            // Days can't be added to or taken from the first and last dates there are.
+            : !Sale.IsSensible(_from) || !Sale.IsSensible(_to) || !Sale.IsSensible(_day) ? "Choose dates from 2020 to 2099."
+            : _from > _to ? "The from date is after the to date."
+            : _to >= _from.AddYears(1) ? "Choose a year at most."
+            : null;
+        if (_problem is not null)
+            return;
+
+        _days = await Report.DaysAsync(Store, _from, _to);
+        if (_days.Count > 0)
+        {
+            _refunds = await Report.RefundsAsync(Store, _from, _to);
+            _items = await Report.BestAndWorstAsync(Store, _from, _to);
+            if (Store is null)
+                _shops = await Report.ShopsAsync(_from, _to);
+        }
+        if (Store is not null)
+            _hours = await Report.HoursAsync(Store, _day);
+    }
+
+    private IEnumerable<(string, decimal)> EveryHour() => _hours.Select(h => ($"{h.Hour:00}:00", h.Amount));
+
+    // Days without sales are shown too, so a gap can be seen.
+    private IEnumerable<(string, decimal)> EveryDay()
+    {
+        var sold = _days.ToDictionary(d => DateOnly.FromDateTime(d.Day), d => d.Amount);
+        for (var day = _from; day <= _to; day = day.AddDays(1))
+            yield return (day.ToString("ddd d MMM"), sold.GetValueOrDefault(day));
+    }
+}

@@ -35,7 +35,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task Without_signing_in_every_page_goes_to_the_sign_in_page()
     {
-        foreach (var page in new[] { "/support", "/support/tills/S1/1", "/support/stores/S1/day" })
+        foreach (var page in new[] { "/support", "/support/tills/S1/1", "/support/stores/S1/day", "/support/sales" })
         {
             var answer = await sql.Browser().GetAsync(page, Cancel);
             Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
@@ -278,6 +278,46 @@ public partial class SupportTests(SqlServer sql)
         var fixes = new List<TotalFix>();
         await new DailyTotals(sql.Db).CheckAsync(fixes.Add, Cancel);
         Assert.DoesNotContain(fixes, f => f.Store == "0116");
+    }
+
+    [Fact]
+    public async Task The_sales_report_matches_the_sales_and_checks_the_dates()
+    {
+        // Years of their own, so no other test's sales are in the report for all stores.
+        var day = new DateOnly(2020, 6, 10);
+        Sale Sale(string store, int hour, string barcode, string name, int quantity, decimal price) =>
+            new(Guid.NewGuid(), store, 1, day, new DateTimeOffset(2020, 6, 10, hour, 30, 0, TimeSpan.Zero), PaymentMethod.Cash,
+                quantity * price, [new SaleLine(barcode, name, quantity, price)]);
+        var coat = Sale("S27", 8, "s27-1", "Coat", 2, 40m);
+        var sales = new List<Sale> { coat, Sale("S27", 13, "s27-2", "Sock", 3, 2m), Sale("S28", 9, "s27-2", "Sock", 50, 2m) };
+        await new SaleStore(sql.Db).SaveSalesAsync(sales);
+        await new RefundStore(sql.Db).SaveRefundAsync(coat.Refund(coat.Lines[0], 1, PaymentMethod.Cash, coat.SoldAt) with { TradingDay = day });
+        var support = await SignInAsync("Support");
+        async Task<string> PageAsync(string query) =>
+            Regex.Replace(WebUtility.HtmlDecode(await support.GetStringAsync($"/support/sales?{query}", Cancel)), @">\s+<", "><");
+
+        var page = await PageAsync("store=S27&from=2020-06-09&to=2020-06-11&day=2020-06-10");
+        Assert.Contains("<td>£86.00</td><td>1, £40.00</td><td>£46.00</td><td>4</td>", page);
+        Assert.Contains("<th scope=\"row\">Tue 9 Jun</th><td aria-hidden=\"true\"><span style=\"width: 0%\"></span></td><td>£0.00</td>", page);
+        Assert.Contains("<th scope=\"row\">Wed 10 Jun</th><td aria-hidden=\"true\"><span style=\"width: 100%\"></span></td><td>£46.00</td>", page);
+        // Best first and worst first. product names come from the product list, and a barcode that isn't on it is shown as it is.
+        Assert.Contains("<td>s27-1</td><td>1</td><td>£40.00</td></tr><tr><td>s27-2</td><td>3</td><td>£6.00</td>", page);
+        Assert.Contains("<td>s27-2</td><td>3</td><td>£6.00</td></tr><tr><td>s27-1</td><td>1</td><td>£40.00</td>", page);
+        // 08:30 UTC is 09:30 in London in June. The refund was made at the same time as the sale.
+        Assert.Contains("<th scope=\"row\">09:00</th>", page);
+        Assert.Contains("<td>£40.00</td></tr><tr><th scope=\"row\">14:00</th>", page);
+
+        page = await PageAsync("from=2020-06-10&to=2020-06-10");
+        Assert.Contains("<td>£186.00</td><td>1, £40.00</td><td>£146.00</td><td>54</td>", page);
+        Assert.Matches("S28</a></td><td>50</td><td>£100.00</td></tr><tr><td><a [^>]+>S27</a></td><td>4</td><td>£46.00</td>", page);
+
+        Assert.Contains("There are no sales in these dates.", await PageAsync("store=S29"));
+        Assert.Contains("There are no sales that day.", await PageAsync("store=S29"));
+        Assert.Contains("The from date is after the to date.", await PageAsync("from=2020-06-11&to=2020-06-10"));
+        Assert.Contains("Choose a year at most.", await PageAsync("from=2020-06-10&to=2021-06-10"));
+        Assert.DoesNotContain("Choose a year", await PageAsync("from=2020-06-11&to=2021-06-10"));
+        foreach (var dates in new[] { "to=0001-01-10", "from=9999-12-31", "from=9999-12-01&to=9999-12-31", "store=S27&day=0001-01-01" })
+            Assert.Contains("Choose dates from 2020 to 2099.", await PageAsync(dates));
     }
 
     [Fact]

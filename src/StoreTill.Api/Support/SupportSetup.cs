@@ -36,6 +36,7 @@ public static class SupportSetup
             p.AddAuthenticationSchemes(IdentityConstants.ApplicationScheme).RequireRole("Support", "Admin"));
 
         builder.Services.AddSingleton<TillReport>();
+        builder.Services.AddSingleton<SalesReport>();
         builder.Services.AddCascadingAuthenticationState();
         builder.Services.AddRazorComponents();
     }

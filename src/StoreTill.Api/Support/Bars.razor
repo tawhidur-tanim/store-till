@@ -1,0 +1,26 @@
+@* A bar chart that is also a table, so a screen reader gets the numbers. The bars themselves are only for the eye. *@
+<table class="bars">
+    <thead><tr><th>@Label</th><th aria-hidden="true"></th><th>Amount</th></tr></thead>
+    <tbody>
+        @foreach (var (name, amount) in _rows)
+        {
+            <tr>
+                <th scope="row">@name</th>
+                <td aria-hidden="true"><span style="width: @Width(amount)%"></span></td>
+                <td>@amount.ToString("C")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<(string Name, decimal Amount)> _rows = [];
+
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public IEnumerable<(string, decimal)> Rows { get; set; } = [];
+
+    protected override void OnParametersSet() => _rows = Rows.ToList();
+
+    // Of the biggest amount. A day with more refunds than sales has no bar.
+    private int Width(decimal amount) => amount <= 0 ? 0 : (int)(100 * amount / _rows.Max(r => r.Amount));
+}
