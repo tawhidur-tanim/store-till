@@ -56,6 +56,8 @@ One row for each shop and item: the last count and everything after it. Until an
 
 A big batch is saved in parts of at most 200 sales or 2,000 lines, each holding the lock by itself, so one till can't keep the rest of its shop waiting. A real batch is one part.
 
+**Pages.** Support staff can look at everything. Only an admin can count or book in a delivery, and both keep who did it. A form carries its own id, so sending it twice does nothing. An item's history is worked out again from the sales, counts and deliveries, and ends on the number in stock. Low stock is a simple average: what was sold, less returns, in the last 28 days, and an order that brings the shelf up to 14 days of it.
+
 The nightly check and `fill-totals` don't take the shop's lock. They only lock `daily_items`, and read sales without locking them.
 
 ## Rules
@@ -124,13 +126,12 @@ The load tool uses the till's own code for sending, waiting and trying again.
 7. Support desk in Blazor: tills that need help, receipt search, cash differences and the end of day page
 8. PowerShell script that collects a till's log, version and disk space
 9. Sales report, with a table of daily totals and a nightly check
-10. Stock kept right with every sale, refund, count and delivery. There are no pages for it yet
+10. Stock kept right with every sale, refund, count and delivery
+11. Stock pages: what a shop has, an item's last 30 days, counts, deliveries and low stock
 
 ## Planned next
 
-Stock page, stock counts, deliveries, and low stock with suggested orders.
-
-If there is time after that: VAT on receipts, deploying to Azure, and a one-screen Android app to look up a receipt.
+If there is time: VAT on receipts, deploying to Azure, and a one-screen Android app to look up a receipt.
 
 ## What it leaves out
 

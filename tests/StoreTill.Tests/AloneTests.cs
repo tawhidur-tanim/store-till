@@ -56,6 +56,49 @@ public class AloneTests(SqlServer sql)
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_demo_keeps_the_stock_right_day_after_day(bool countedFirst)
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        await using var db = new SqlConnection(sql.ConnectionString);
+        // Store 0116 as if it were new, whatever other tests left in it.
+        await db.ExecuteAsync("""
+            delete from dbo.sale_lines where sale_id in (select id from dbo.sales where store = '0116');
+            delete from dbo.sales where store = '0116';
+            delete from dbo.daily_items where store = '0116';
+            delete from dbo.stock where store = '0116';
+            delete from dbo.stock_count_lines where form_id in (select form_id from dbo.stock_counts where store = '0116');
+            delete from dbo.stock_counts where store = '0116';
+            delete from dbo.delivery_lines where form_id in (select form_id from dbo.deliveries where store = '0116');
+            delete from dbo.deliveries where store = '0116';
+            """);
+        var stock = new StockStore(sql.Db);
+        if (countedFirst)
+            await stock.CountAsync(Guid.NewGuid(), "0116", [new("5000000000017", 100, new DateTime(2026, 6, 14, 12, 0, 0, DateTimeKind.Utc))], "Sam");
+        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), cancel);
+        Task RunAsync(string now) => db.ExecuteAsync(script.Replace("sysutcdatetime() at", $"cast('{now}' as datetime2) at"));
+        Task<IEnumerable<(string, long)>> KeptAsync() => db.QueryAsync<(string, long)>("select barcode, quantity from dbo.stock where store = '0116' order by barcode");
+
+        await RunAsync("2026-06-15T18:00:00");
+        if (!countedFirst)
+        {
+            // Towels nearly gone and the refunded jeans back on the shelf.
+            Assert.Equal([33, 22, 26, 24, 2], (await KeptAsync()).Select(k => (int)k.Item2));
+            Assert.Empty(await stock.ToRecountAsync("0116"));
+        }
+        await RunAsync("2026-06-16T18:00:00");
+
+        var report = new StockReport(sql.Db, stock);
+        var kept = (await KeptAsync()).ToList();
+        Assert.Equal(countedFirst ? 1 : 5, kept.Count);
+        foreach (var (barcode, quantity) in kept)
+            Assert.Equal(quantity, (await report.HistoryAsync("0116", barcode, new DateOnly(2026, 6, 16)))[0].OnHand);
+        if (countedFirst)
+            Assert.Equal(("5000000000017", 86L), kept[0]);
+    }
+
     [Fact]
     public async Task A_big_batch_lets_the_shop_go_between_parts()
     {

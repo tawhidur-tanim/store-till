@@ -16,7 +16,8 @@ C#, WPF, ASP.NET Core, Blazor, SQL Server and SQLite. The shops, sales and mista
 - Shop staff sign in with a number and PIN, even offline. A refund needs a manager.
 - Support staff sign in to a web page that shows which tills need help and why a till's cash is wrong, adds up a shop's day, and finds a sale by its receipt number.
 - A sales report shows one shop or all of them by day and hour, with the best and worst sellers.
-- Stock comes off as sales arrive, once a shop has counted an item. A sale made before the count changes nothing, even if it arrives afterwards. A refund asks if the item goes back on the shelf or is damaged. There are no stock pages yet.
+- Stock comes off as sales arrive, once a shop has counted an item. A sale made before the count changes nothing, even if it arrives afterwards. A refund asks if the item goes back on the shelf or is damaged.
+- Head office staff see each shop's stock, an item's last 30 days and what is running low. Admins count stock and book in deliveries.
 - Receipts are written as ESC/POS, the commands most receipt printers use. There is no real printer here, so each one goes to a file.
 - Two refunds of the same item can't both be accepted, even if they arrive together.
 
@@ -91,6 +92,8 @@ To open the support page, make an account while the API is running. It prints th
 ```powershell
 dotnet run --no-build --project src/StoreTill.Api -- staff sam Admin
 ```
+
+With `-Demo`, store 0116 has been counted and had a delivery, and bath towels are running low. Open Stock and type 0116.
 
 The quick tests use fakes and need no database. They run in under a second once built:
 

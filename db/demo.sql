@@ -2,6 +2,7 @@
 -- The £28.00 cash sale was really paid by card, so the till is short.
 -- Before 16:32 every time is moved back, so that no sale is in the future.
 -- Receipts are numbered from 1001, so they don't clash with the till's own, which start at 1.
+-- The shop's stock was counted yesterday evening and scarves arrived after that, so bath towels are running low.
 set nocount on;
 
 declare @now datetime2(0) = sysutcdatetime() at time zone 'UTC' at time zone 'GMT Standard Time';
@@ -39,7 +40,7 @@ begin
 
     begin transaction;
 
-    insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt)
+    insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, restock)
     select d.id, '0116', 1, @today,
            cast(dateadd(minute,
                         -- Not back past midnight, so the sales stay on today.
@@ -47,7 +48,9 @@ begin
                         cast(@today as datetime2(0)))
                 at time zone 'GMT Standard Time' at time zone 'UTC' as datetime2(3)),
            d.payment, d.quantity * p.price, original.id,
-           @cashier, case when d.refund_of is not null then @manager end, 1000 + row_number() over (order by d.sold)
+           @cashier, case when d.refund_of is not null then @manager end, 1000 + row_number() over (order by d.sold),
+           -- Refunded items went back on the shelf.
+           case when d.refund_of is not null then 1 end
     from @day as d
     join dbo.products as p on p.barcode = d.barcode
     left join @day as original on original.sold = d.refund_of;
@@ -68,6 +71,52 @@ begin
     when not matched then
         insert (store, trading_day, barcode, quantity, amount)
         values ('0116', @today, sold.barcode, sold.quantity, sold.amount);
+
+    -- A shop that has counted before has the day's sales taken off its stock, as when a till sends them.
+    update t
+    set quantity -= sold.quantity
+    from dbo.stock as t
+    join (select d.barcode, sum(cast(d.quantity as bigint)) as quantity
+          from @day as d
+          join dbo.sales as s on s.trading_day = @today and s.id = d.id
+          join dbo.stock as c on c.store = '0116' and c.barcode = d.barcode
+          where s.sold_at > c.counted_at and s.received_at > c.counted_at
+          group by d.barcode) as sold
+      on t.store = '0116' and t.barcode = sold.barcode;
+
+    commit;
+end
+
+if not exists (select 1 from dbo.stock where store = '0116')
+begin
+    declare @counted datetime2(3) = dateadd(hour, -6, cast(@today as datetime2(3))) at time zone 'GMT Standard Time' at time zone 'UTC';
+    declare @arrived datetime2(3) = dateadd(hour, 1, @counted);
+    declare @count uniqueidentifier = newid(), @delivery uniqueidentifier = newid();
+    declare @shelf table (barcode varchar(20), counted int, delivered int);
+    insert into @shelf
+    values ('5000000000017', 40, 0), ('5000000000024', 25, 0), ('5000000000031', 6, 24), ('5000000000048', 30, 0), ('5000000000055', 10, 0);
+
+    begin transaction;
+
+    insert into dbo.stock_counts (form_id, store, who) values (@count, '0116', 'demo');
+    insert into dbo.stock_count_lines (form_id, barcode, quantity, counted_at)
+    select @count, barcode, counted, @counted from @shelf;
+
+    insert into dbo.deliveries (form_id, store, note, arrived_at, who) values (@delivery, '0116', 'DN-1001', @arrived, 'demo');
+    insert into dbo.delivery_lines (form_id, barcode, quantity)
+    select @delivery, barcode, delivered from @shelf where delivered > 0;
+
+    -- What has sold since the count is already taken off.
+    insert into dbo.stock (store, barcode, quantity, counted_at)
+    select '0116', x.barcode,
+           x.counted + x.delivered
+           - coalesce((select sum(l.quantity)
+                       from dbo.sales as s
+                       join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
+                       where s.store = '0116' and s.trading_day >= cast(@counted as date) and s.sold_at > @counted
+                             and (s.refund_of is null or s.restock = 1) and l.barcode = x.barcode), 0),
+           @counted
+    from @shelf as x;
 
     commit;
 end
