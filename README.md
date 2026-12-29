@@ -68,11 +68,13 @@ The sales report reads a table of daily totals, one row for each shop, day and i
 
 The table takes 293 MB and adds about 4 ms to saving 200 sales. The page for all shops runs three queries of 0.6 to 0.8 seconds each, so for 30 days they add up to about 2 seconds. The page itself wasn't timed. Filling the table from the old sales took about 2 minutes.
 
-## Two problems it found
+## Three problems it found
 
 **Refunds blocked each other.** Two refunds arriving together each waited for the other, and SQL Server had to stop one. Now the refunds of one store are saved one at a time, and readers no longer wait for writers.
 
 **Loading slowed down as the table grew.** Sale ids are random, so each new one landed in a different part of the index. The load now drops that index first and builds it at the end.
+
+**One shop's report read every shop's sales.** The sales index starts with the day, then the shop, so asking for 30 days made SQL Server go through all the shops. The plan showed 83,520 pages read to find 12,000 sales. Asking for one day at a time brought that down to 362, but the items sold still took 51,000 more. The daily totals start with the shop and need 27 pages for the same ten best sellers. All three queries are in [docs/report-plans.sql](docs/report-plans.sql).
 
 ## Run it
 
