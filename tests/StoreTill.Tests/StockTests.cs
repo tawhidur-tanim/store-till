@@ -142,6 +142,75 @@ public class StockTests(SqlServer sql)
         Assert.Equal(9, await OnHandAsync("K9"));
     }
 
+    private static Sale Refund(Sale sale, bool? restock, DateTime? at = null) =>
+        sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, new DateTimeOffset(at ?? DateTime.UtcNow, TimeSpan.Zero)) with { Restock = restock };
+
+    [Fact]
+    public async Task Only_a_refund_that_goes_back_on_the_shelf_adds_stock()
+    {
+        await CountAsync("K11", 10);
+        var sale = Sale("K11", 3);
+        await new SaleStore(sql.Db).SaveSalesAsync([sale]);
+        var refunds = new RefundStore(sql.Db);
+        var back = Refund(sale, true);
+
+        await refunds.SaveRefundsAsync([back]);
+        await refunds.SaveRefundsAsync([back]);
+        Assert.Equal(8, await OnHandAsync("K11"));
+        await refunds.SaveRefundAsync(Refund(sale, false));
+        Assert.Equal(8, await OnHandAsync("K11"));
+        Assert.Empty(await Stock.ToRecountAsync("K11"));
+
+        // A till that doesn't ask yet.
+        await refunds.SaveRefundAsync(Refund(sale, null));
+        Assert.Equal(8, await OnHandAsync("K11"));
+        Assert.Equal([new Recount("1", "A refund did not say if the item went back on the shelf")], await Stock.ToRecountAsync("K11"));
+    }
+
+    [Fact]
+    public async Task A_refused_refund_is_only_listed_if_it_could_have_changed_the_stock()
+    {
+        await CountAsync("K17", 10);
+        await CountAsync("K17", 10, barcode: "2");
+        var refunds = new RefundStore(sql.Db);
+
+        // Neither sale has arrived.
+        await refunds.SaveRefundAsync(Refund(Sale("K17", 1), false));
+        await refunds.SaveRefundAsync(Refund(Sale("K17", 1, "2"), null));
+
+        Assert.Equal(["2"], (await Stock.ToRecountAsync("K17")).Select(r => r.Barcode));
+    }
+
+    [Fact]
+    public async Task A_refund_accepted_later_counts_from_when_it_first_arrived()
+    {
+        await CountAsync("K12", 10);
+        await CountAsync("K12", 10, barcode: "2");
+        var sale = Sale("K12", 1);
+        var later = Sale("K12", 1, "2");
+        var refunds = new RefundStore(sql.Db);
+        var refund = Refund(sale, true);
+        // This till's clock is an hour fast, so only the time it arrived shows the count came after it.
+        var second = Refund(later, true, Ago(-60));
+
+        // The sales haven't arrived, so neither can be accepted yet.
+        Assert.Equal(SaleResult.KeptAsException, (await refunds.SaveRefundAsync(refund)).Result);
+        await refunds.SaveRefundAsync(second);
+        Assert.Equal(10, await OnHandAsync("K12"));
+        Assert.Equal(["1", "2"], (await Stock.ToRecountAsync("K12")).Select(r => r.Barcode));
+
+        // Item 2 is counted again, which covers its refund.
+        await CountAsync("K12", 10, DateTime.UtcNow, "2");
+        await new SaleStore(sql.Db).SaveSalesAsync([sale, later]);
+        await refunds.SaveRefundAsync(refund);
+        await refunds.SaveRefundAsync(second);
+        await refunds.SaveRefundAsync(refund);
+
+        Assert.Equal(10, await OnHandAsync("K12"));
+        Assert.Equal(10, await OnHandAsync("K12", "2"));
+        Assert.Empty(await Stock.ToRecountAsync("K12"));
+    }
+
     [Fact]
     public async Task Sales_and_stock_changes_wait_for_the_shops_lock_and_give_up_after_five_seconds()
     {

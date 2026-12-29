@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Dapper;
+using Microsoft.Data.SqlClient;
 
 namespace StoreTill.Api.Data;
 
@@ -50,4 +51,30 @@ public class StockStore(DatabaseSettings settings) : IStockStore
 
             select cast(1 as bit);
             """, new { formId, store = Sql.Ansi(store), note, arrivedAt, who, lines = JsonSerializer.Serialize(lines) }, transaction));
+
+    public async Task<List<Recount>> ToRecountAsync(string store)
+    {
+        await using var db = new SqlConnection(settings.ConnectionString);
+        return (await db.QueryAsync<Recount>("""
+            select barcode as Barcode, 'Below zero' as Why
+            from dbo.stock
+            where store = @store and quantity < 0
+            union
+            select l.barcode, 'A refund did not say if the item went back on the shelf'
+            from dbo.sales as s
+            join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
+            join dbo.stock as c on c.store = s.store and c.barcode = l.barcode
+            where s.store = @store and s.refund_of is not null and s.restock is null
+              and s.sold_at > c.counted_at and s.received_at > c.counted_at
+            union
+            select l.barcode, 'A refund could not be accepted'
+            from dbo.refund_exceptions as e
+            join dbo.refund_exception_lines as l on l.id = e.id
+            join dbo.stock as c on c.store = e.store and c.barcode = l.barcode
+            where e.store = @store and e.sold_at > c.counted_at and e.received_at > c.counted_at
+              -- A damaged one couldn't have added to the stock anyway.
+              and (e.restock is null or e.restock = 1)
+            order by Barcode, Why
+            """, new { store = Sql.Ansi(store) })).ToList();
+    }
 }

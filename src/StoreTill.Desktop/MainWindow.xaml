@@ -216,6 +216,10 @@
                                 <TextBlock DockPanel.Dock="Top" Text="Items left to refund" Style="{StaticResource Heading}" />
                                 <StackPanel DockPanel.Dock="Bottom">
                                     <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="4,8" AutomationProperties.LiveSetting="Polite" />
+                                    <StackPanel Orientation="Horizontal" Margin="4,0,0,10">
+                                        <RadioButton Content="Back on _shelf" IsChecked="{Binding BackOnShelf}" />
+                                        <RadioButton Content="_Damaged" IsChecked="{Binding Damaged}" />
+                                    </StackPanel>
                                     <DockPanel Margin="4,0,0,10">
                                         <Label Content="_Manager" Target="{Binding ElementName=ManagerBox}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                         <TextBox x:Name="ManagerBox" MaxLength="4" Width="90" Text="{Binding ManagerNumber, UpdateSourceTrigger=PropertyChanged}" />

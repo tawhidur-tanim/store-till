@@ -18,6 +18,9 @@ public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewM
     [ObservableProperty] private RefundableSale? _selectedSale;
     [ObservableProperty] private string _managerNumber = "";
     [ObservableProperty] private string _managerPin = "";
+    // Neither is picked to start with, so someone has to look at the item.
+    [ObservableProperty] private bool _backOnShelf;
+    [ObservableProperty] private bool _damaged;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RefundCommand))]
@@ -63,6 +66,11 @@ public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewM
             Message = "The clock is wrong. Set the date and time before refunding.";
             return;
         }
+        if (!BackOnShelf && !Damaged)
+        {
+            Message = "Choose whether the item is going back on the shelf or is damaged.";
+            return;
+        }
         if (ManagerNumber.Trim() == "")
         {
             Message = "A manager has to approve this refund.";
@@ -80,7 +88,7 @@ public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewM
         try
         {
             refund = sales.Save(SelectedSale!.Sale.Refund(item, me.Number, payment, now)
-                with { SoldBy = signIn.User!.Number, ApprovedBy = manager.Number });
+                with { SoldBy = signIn.User!.Number, ApprovedBy = manager.Number, Restock = BackOnShelf });
         }
         catch (SqliteException)
         {
@@ -92,6 +100,16 @@ public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewM
             + (printer.Print(refund, signIn.User!.Name, clock.LocalTimeZone) ? "" : " The receipt did not print.");
         await sync.RunAsync();
     }
+
+    // Two sales can have lines that are equal, and the list would keep the item picked, with the choice made for it.
+    partial void OnSelectedSaleChanged(RefundableSale? value)
+    {
+        SelectedItem = null;
+        BackOnShelf = Damaged = false;
+    }
+
+    // So the choice for one item isn't used for the next.
+    partial void OnSelectedItemChanged(SaleLine? value) => BackOnShelf = Damaged = false;
 
     private bool CanRefund(PaymentMethod payment) => SelectedSale is not null && SelectedItem is not null;
 }

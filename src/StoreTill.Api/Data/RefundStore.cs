@@ -32,9 +32,17 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
         });
     }
 
+    // Only what went back on the shelf goes back into stock. All of it comes off the daily totals.
     private static Task AddToTotalsAsync(SqlConnection db, List<Sale> refunds, SqlTransaction transaction) => db.ExecuteAsync($"""
-        declare @new table (id uniqueidentifier not null primary key);
-        insert into @new (id) select id from @sales;
+        declare @new table (id uniqueidentifier not null primary key, received_at datetime2(3) not null);
+        insert into @new (id, received_at)
+        select s.id, s.received_at from @sales as r join dbo.sales as s on s.id = r.id where s.restock = 1;
+
+        {Sql.TakeFromStock}
+
+        delete from @new;
+        insert into @new (id, received_at) select s.id, s.received_at from @sales as r join dbo.sales as s on s.id = r.id;
+
         {Sql.AddToDailyItems}
         """, new
         {
@@ -58,12 +66,18 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
         if (problem == SaleRules.UsedId)
             return new SaleReply(refund.Id, SaleResult.DifferentSale, problem);
 
-        await db.ExecuteAsync("""
-            insert into dbo.refund_exceptions (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, reason)
-            select @Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @problem
+        // Stock doesn't change, so the items are noted for the shop to count again.
+        var kept = await db.ExecuteAsync("""
+            insert into dbo.refund_exceptions (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, restock, reason)
+            select @Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @Restock, @problem
             where not exists (select 1 from dbo.refund_exceptions where id = @Id)
               and not exists (select 1 from dbo.sales where id = @Id)
             """, Sql.Row(refund, problem), transaction);
+        if (kept > 0)
+            await db.ExecuteAsync("""
+                insert into dbo.refund_exception_lines (id, line_number, barcode, quantity)
+                values (@Id, @LineNumber, @Barcode, @Quantity)
+                """, refund.Lines.Select((line, i) => new { refund.Id, LineNumber = i + 1, line.Barcode, line.Quantity }), transaction);
         return new SaleReply(refund.Id, SaleResult.KeptAsException, problem);
     }
 
@@ -81,8 +95,10 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
         try
         {
             await db.ExecuteAsync("""
-                insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt)
-                values (@Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt)
+                insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, restock, received_at)
+                values (@Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @Restock,
+                        -- One accepted after being turned down counts from when it first arrived.
+                        coalesce((select received_at from dbo.refund_exceptions where id = @Id), sysutcdatetime()))
                 """, Sql.Row(refund), transaction);
         }
         catch (SqlException e) when (e.Number == Sql.DuplicateKey)

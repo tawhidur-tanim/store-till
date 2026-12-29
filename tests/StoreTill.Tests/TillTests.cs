@@ -253,6 +253,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         till.Refunds.SelectedItem = Assert.Single(till.Refunds.SelectedSale.Left);
         // The list from head office is empty for this store.
         sales.ReplaceStaff([Alex]);
+        till.Refunds.BackOnShelf = true;
         (till.Refunds.ManagerNumber, till.Refunds.ManagerPin) = ("102", "222222");
         await till.Refunds.RefundCommand.ExecuteAsync(PaymentMethod.Cash);
 
@@ -297,6 +298,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         till.Refunds.LoadCommand.Execute(null);
         till.Refunds.SelectedSale = Assert.Single(till.Refunds.Sales);
         till.Refunds.SelectedItem = till.Refunds.SelectedSale.Left[0];
+        till.Refunds.BackOnShelf = true;
         (till.Refunds.ManagerNumber, till.Refunds.ManagerPin) = ("102", "222222");
         await till.Refunds.RefundCommand.ExecuteAsync(PaymentMethod.Cash);
         Assert.Equal("The clock is wrong. Set the date and time before refunding.", till.Refunds.Message);
@@ -686,6 +688,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
             till.Refunds.LoadCommand.Execute(null);
             till.Refunds.SelectedSale = till.Refunds.Sales[0];
             till.Refunds.SelectedItem = till.Refunds.SelectedSale.Left[0];
+            till.Refunds.BackOnShelf = true;
             (till.Refunds.ManagerNumber, till.Refunds.ManagerPin) = (number, pin);
             await till.Refunds.RefundCommand.ExecuteAsync(PaymentMethod.Cash);
         }
