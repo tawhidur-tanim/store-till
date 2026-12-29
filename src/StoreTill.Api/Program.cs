@@ -91,6 +91,11 @@ if (args is ["code", { Length: > 0 and <= 10 } codeStore, var codeTill] && int.T
 // StoreTill.Api person 0116 Sam Cashier    adds someone to a store's tills and prints their number and PIN
 if (args is ["person", { Length: > 0 and <= 10 } personStore, { Length: > 0 and <= 100 } personName, "Cashier" or "Manager"])
 {
+    if (!await tills.HasStoreAsync(personStore))
+    {
+        Answer(false, $"There are no tills in store {personStore}. Make a set-up code for one first.");
+        return;
+    }
     var added = await shopStaff.AddAsync(personStore, personName, args[3] == "Manager", "Command line", await shopStaff.LastNumberAsync(personStore));
     Answer(added is not null, added is null ? "Someone else was added at the same time. Try again." : $"{personName}, {args[3].ToLowerInvariant()}: number {added?.Number}, PIN {added?.Pin}");
     return;

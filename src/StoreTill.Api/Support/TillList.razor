@@ -7,7 +7,7 @@
     <label>Store <input name="store" value="@Store" maxlength="10" /></label>
     <button>Show</button>
 </form>
-@if (Store is not null)
+@if (Store is not null && _tills.Count > 0)
 {
     <p><a href="/support/stores/@Uri.EscapeDataString(Store)/staff">Staff in this store</a></p>
 }

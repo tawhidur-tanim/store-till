@@ -27,7 +27,7 @@ try {
     if ($commands) { Write-Host 'To set up and sign in to store 0116, till 1:' }
     foreach ($command in $commands) {
         dotnet run --project src/StoreTill.Api --no-build -- $command.Split(' ') | Select-Object -Last 1
-        if ($LASTEXITCODE) { throw "This did not work: $command" }
+        if ($LASTEXITCODE) { throw "This did not work: $command. If the database is new and the till was set up before, run .\start.ps1 -NewCode" }
     }
     if ($Demo) {
         sqlcmd -S localhost -d store_till -E -C -I -b -f 65001 -i db/demo.sql

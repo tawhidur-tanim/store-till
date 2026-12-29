@@ -271,6 +271,18 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task Staff_cannot_be_added_to_a_store_with_no_tills()
+    {
+        var admin = await SignInAsync("Admin");
+        Assert.DoesNotContain("Staff in this store", await admin.GetStringAsync("/support?store=S13", Cancel));
+        Assert.Contains("There are no tills in store S13.", await admin.GetStringAsync("/support/stores/S13/staff", Cancel));
+
+        await SendFormAsync(admin, "/support/stores/S13/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"));
+
+        Assert.Empty(await new ShopStaff(sql.ConnectionString).ListAsync("S13"));
+    }
+
+    [Fact]
     public async Task Shop_staff_added_at_once_get_different_numbers_and_a_leavers_number_is_not_used_again()
     {
         var staff = new ShopStaff(sql.ConnectionString);

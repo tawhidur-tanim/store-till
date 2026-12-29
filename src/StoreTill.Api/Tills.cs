@@ -12,6 +12,12 @@ public class Tills(string connectionString)
     // No 0, O, 1 or I, because someone in the shop types it in.
     private const string CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+    public async Task<bool> HasStoreAsync(string store)
+    {
+        await using var db = new SqlConnection(connectionString);
+        return await db.ExecuteScalarAsync<int>("select count(*) from dbo.tills where store = @store", new { store = Ansi(store) }) > 0;
+    }
+
     /// <summary>Makes a code that enrols this till once, within a day.</summary>
     public async Task<string> NewCodeAsync(string store, int till, string who) => (await NewCodeAsync(store, till, who, null))!;
 

@@ -1,9 +1,15 @@
 @page "/support/stores/{Store}/staff"
 @inject ShopStaff Staff
+@inject Tills Tills
 @inject NavigationManager Navigation
 
 <PageTitle>Store @Store staff</PageTitle>
 <h1>Store @Store staff</h1>
+@if (!_exists)
+{
+    <p>There are no tills in store @Store.</p>
+    return;
+}
 @if (_new is { } added)
 {
     <p role="status">Number @added.Number, PIN <strong>@added.Pin</strong>. Write the PIN down now, it can't be shown again. Tills get it within five minutes.</p>
@@ -51,6 +57,7 @@
     private (int Number, string Pin)? _new;
     private int _last;
     private bool _changed;
+    private bool _exists;
 
     [Parameter] public string Store { get; set; } = "";
     [SupplyParameterFromForm(FormName = "add")] private AddForm? Form { get; set; }
@@ -58,13 +65,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Store codes are 10 characters at most, and a longer one would be cut to fit.
+        _exists = Store.Length <= 10 && await Tills.HasStoreAsync(Store);
         _staff = (await Staff.ListAsync(Store)).ToList();
         _last = await Staff.LastNumberAsync(Store);
     }
 
     private async Task AddAsync(string who)
     {
-        if (string.IsNullOrWhiteSpace(Form?.Name) || Form.Name.Length > 100 || Store.Length > 10)
+        if (string.IsNullOrWhiteSpace(Form?.Name) || Form.Name.Length > 100 || !_exists)
             return;
         _new = await Staff.AddAsync(Store, Form.Name.Trim(), Form.Manager, who, Form.After);
         _changed = _new is null;
