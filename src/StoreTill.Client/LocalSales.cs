@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using StoreTill.Core;
@@ -37,7 +38,7 @@ public class LocalSales : ILocalSales
         using var db = Open();
         using var transaction = db.BeginTransaction();
         using var last = Command(db, "select coalesce(max(number), 0) from sales", []);
-        var number = Convert.ToInt32(last.ExecuteScalar());
+        var number = Convert.ToInt32(last.ExecuteScalar(), CultureInfo.InvariantCulture);
         var saved = sales.Select(s => s with { Receipt = ++number }).ToList();
         foreach (var sale in saved)
             Run(db, "insert into sales (number, id, json) values ($number, $id, $json)",
@@ -69,7 +70,7 @@ public class LocalSales : ILocalSales
             where json_extract(json, '$.RefundOf') is not null
               or (state <> 'Refused' and json_extract(json, '$.TradingDay') >= $since)
             order by number desc
-            """, ("$since", since.ToString("yyyy-MM-dd"))).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
+            """, ("$since", since.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
 
     public void Mark(IEnumerable<SaleReply> replies)
     {
@@ -82,11 +83,11 @@ public class LocalSales : ILocalSales
     }
 
     public int Count(string state) =>
-        int.Parse(Query("select cast(count(*) as text) from sales where state = $state", ("$state", state))[0]);
+        int.Parse(Query("select cast(count(*) as text) from sales where state = $state", ("$state", state))[0], CultureInfo.InvariantCulture);
 
     public bool AnyRefused(DateOnly day) =>
         Query("select id from sales where state = 'Refused' and json_extract(json, '$.TradingDay') = $day limit 1",
-            ("$day", day.ToString("yyyy-MM-dd"))).Count > 0;
+            ("$day", day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).Count > 0;
 
     public Product? Find(string barcode) =>
         Query("select json from products where barcode = $barcode", ("$barcode", barcode))
@@ -107,7 +108,7 @@ public class LocalSales : ILocalSales
                        limit $most) as sold on sold.barcode = p.barcode
             order by sold.quantity desc, json_extract(p.json, '$.Name')
             limit $most
-            """, ("$since", since.ToString("yyyy-MM-dd")), ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Product>(j)!);
+            """, ("$since", since.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Product>(j)!);
 
     /// <summary>Products with that in their name.</summary>
     public List<Product> Search(string part, int most)

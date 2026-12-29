@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api.Data;
@@ -81,7 +82,7 @@ public class TillReport(DatabaseSettings settings)
                   union all
                   select store, till, trading_day, sold_at, received_at from dbo.refund_exceptions) as s
             where trading_day = cast(@day as date) and store = @store and till = @till and sold_at > dateadd(minute, 5, received_at)
-            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd") });
+            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
     }
 
     /// <summary>
@@ -117,7 +118,7 @@ public class TillReport(DatabaseSettings settings)
             left join dbo.shop_staff as approver on approver.store = r.store and approver.number = r.approved_by
             where r.trading_day = cast(@day as date) and r.store = @store and r.till = @till
             order by r.sold_at
-            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd") });
+            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
     }
 
     /// <summary>
@@ -138,7 +139,7 @@ public class TillReport(DatabaseSettings settings)
                   from dbo.refund_exceptions
                   where store = @store and trading_day = cast(@day as date)) as refunds
             group by till
-            """, new { store = Store(store), day = day.ToString("yyyy-MM-dd") });
+            """, new { store = Store(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
     }
 
     /// <summary>The sale on a receipt, and how many of each item have come back since.</summary>
@@ -158,7 +159,7 @@ public class TillReport(DatabaseSettings settings)
             left join dbo.shop_staff as seller on seller.store = s.store and seller.number = s.sold_by
             where s.trading_day = cast(@day as date) and s.store = @store and s.till = @till and s.receipt = @receipt
             order by s.sold_at desc
-            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd"), receipt });
+            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), receipt });
         if (sale is null)
             return null;
         var lines = await db.QueryAsync<ReceiptLine>("""
@@ -170,7 +171,7 @@ public class TillReport(DatabaseSettings settings)
             from dbo.sale_lines as l
             where l.trading_day = cast(@day as date) and l.sale_id = @Id
             order by l.line_number
-            """, new { sale.Id, day = day.ToString("yyyy-MM-dd") });
+            """, new { sale.Id, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
         return (sale, lines.ToList());
     }
 

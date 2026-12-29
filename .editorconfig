@@ -1,0 +1,48 @@
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{cs,razor,css,ps1,sql}]
+indent_size = 4
+
+[*.{csproj,props,slnx,json,yml}]
+indent_size = 2
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_prefer_braces = when_multiline:suggestion
+dotnet_sort_system_directives_first = true
+
+# Rules that only add noise here.
+# Logging delegates: a few lines are logged a day.
+dotnet_diagnostic.CA1848.severity = none
+# Sealing classes, and returning a narrower type, for speed nobody would notice.
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1859.severity = none
+# Clashes with Visual Basic keywords and type names. It is all C#, and Short means short of cash.
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1720.severity = none
+# A SemaphoreSlim used like this holds nothing that needs disposing.
+dotnet_diagnostic.CA1001.severity = none
+
+# Test names are sentences, and test data is written for people.
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1310.severity = none
+
+# Text for people, shown the way their PC is set.
+[src/StoreTill.Client/{ReceiptPrinter,RefundViewModel,CashViewModel}.cs]
+dotnet_diagnostic.CA1305.severity = none
+
+# The load tool's arguments and progress lines, typed and read by whoever runs it.
+[src/StoreTill.Load/**.cs]
+dotnet_diagnostic.CA1305.severity = none
+
+# The fields the two entry pages share with their base class.
+[src/StoreTill.Api/Support/EntryPage.cs]
+dotnet_diagnostic.CA1051.severity = none

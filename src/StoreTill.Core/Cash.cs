@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace StoreTill.Core;
 
 public record CashCount(decimal Counted, string CountedBy);
@@ -31,8 +33,8 @@ public static class CountMistakes
     // 152.40 typed as 125.40
     private static bool DigitsSwapped(decimal expected, decimal counted)
     {
-        var a = expected.ToString("F2");
-        var b = counted.ToString("F2");
+        var a = expected.ToString("F2", CultureInfo.InvariantCulture);
+        var b = counted.ToString("F2", CultureInfo.InvariantCulture);
         if (a.Length != b.Length || a == b)
             return false;
         var i = 0;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Core;
@@ -37,7 +38,7 @@ public class CashStore(DatabaseSettings settings) : ICashStore
                        from dbo.cash_counts
                        where store = @store and trading_day = cast(@day as date)) as c on c.till = s.till
             order by Till
-            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd") });
+            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
     }
 
     /// <summary>
@@ -76,7 +77,7 @@ public class CashStore(DatabaseSettings settings) : ICashStore
             where (d.payment = 'Cash' and d.total = -@difference)
                or (d.payment = 'Card' and d.total = @difference)
             order by Repeated desc, d.sold_at
-            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd"), till, difference });
+            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), till, difference });
 
         return rows.Select(r => new CashClue(
             r.Payment == "Card" ? ClueKind.CardShouldBeCash
@@ -101,6 +102,6 @@ public class CashStore(DatabaseSettings settings) : ICashStore
                 insert into dbo.cash_counts (store, trading_day, till, counted, counted_by)
                 values (@store, @day, @till, @Counted, @CountedBy);
             commit;
-            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd"), till, count.Counted, count.CountedBy });
+            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), till, count.Counted, count.CountedBy });
     }
 }

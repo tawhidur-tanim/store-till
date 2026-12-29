@@ -11,7 +11,7 @@ var connectionString = Environment.GetEnvironmentVariable("STORE_TILL_LOAD_DB")
     ?? "Server=localhost;Database=store_till_load;Integrated Security=True;TrustServerCertificate=True";
 
 // Loading drops keys for a while and adds made-up sales, so it must never run on a real database.
-if (!new SqlConnectionStringBuilder(connectionString).InitialCatalog.EndsWith("_load"))
+if (!new SqlConnectionStringBuilder(connectionString).InitialCatalog.EndsWith("_load", StringComparison.Ordinal))
     throw new InvalidOperationException("The load tool only works on a database whose name ends in _load.");
 
 switch (args)
