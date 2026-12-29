@@ -12,5 +12,9 @@
             <RouteView RouteData="page" DefaultLayout="typeof(Layout)" />
         </Found>
     </Router>
+    <script>
+        // So a double click doesn't send a form twice.
+        addEventListener('submit', e => { if (e.target.method === 'post') setTimeout(() => e.submitter.disabled = true) })
+    </script>
 </body>
 </html>

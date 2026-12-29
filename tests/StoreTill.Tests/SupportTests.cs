@@ -211,6 +211,7 @@ public partial class SupportTests(SqlServer sql)
         // Refreshing the page sends the same form again.
         page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"))).Content.ReadAsStringAsync(Cancel);
         Assert.Contains("nobody was added", page);
+        Assert.Contains("If it was this person, remove them and add them again.", page);
 
         await SendFormAsync(await SignInAsync("Support"), "/support/stores/S8/staff", "remove-101");
         Assert.Single((await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!);
