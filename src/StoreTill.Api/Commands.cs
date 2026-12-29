@@ -16,6 +16,17 @@ public static class Commands
                 await app.Services.GetRequiredService<DatabaseSetup>().CreateAsync();
                 break;
 
+            // StoreTill.Api check-totals    compares the daily totals with the last week's sales, as is done every night
+            case ["check-totals"]:
+                var wrong = 0;
+                await app.Services.GetRequiredService<DailyTotals>().CheckAsync(fix =>
+                {
+                    wrong += fix.Rows;
+                    Console.WriteLine(fix);
+                });
+                Console.WriteLine(wrong == 0 ? "The daily totals are right." : $"Put right {wrong} daily totals.");
+                break;
+
             // StoreTill.Api code 0116 1    prints a code that enrols till 1 in store 0116
             case ["code", { Length: > 0 and <= 10 } store, var till] when int.TryParse(till, out var number) && number > 0:
                 Console.WriteLine(await tills.NewCodeAsync(store, number, "Command line"));
@@ -44,7 +55,7 @@ public static class Commands
                 Answer(removed, message);
                 break;
 
-            case ["code" or "person" or "staff" or "remove-staff" or "update-database", ..]:
+            case ["code" or "person" or "staff" or "remove-staff" or "update-database" or "check-totals", ..]:
                 Answer(false, "The command is wrong. See the README.");
                 break;
 

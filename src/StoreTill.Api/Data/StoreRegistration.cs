@@ -13,6 +13,8 @@ public static class StoreRegistration
             .AddSingleton<IRefundStore, RefundStore>()
             .AddSingleton<ICashStore, CashStore>()
             .AddSingleton<Tills>()
-            .AddSingleton<ShopStaff>();
+            .AddSingleton<ShopStaff>()
+            .AddSingleton<DailyTotals>()
+            .AddSingleton<IDailyTotals>(s => s.GetRequiredService<DailyTotals>());
     }
 }

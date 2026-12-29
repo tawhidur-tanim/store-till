@@ -41,6 +41,33 @@ public class AloneTests(SqlServer sql)
         }
     }
 
+    // The check goes through every shop, so it would also repair what another test has just broken.
+    [Fact]
+    public async Task The_check_puts_right_a_wrong_total_and_says_what_it_changed()
+    {
+        Sale Sale(string barcode, int quantity) => new(Guid.NewGuid(), "D4", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow,
+            PaymentMethod.Cash, quantity * 8m, [new SaleLine(barcode, "Item", quantity, 8m)]);
+        await new SaleStore(sql.Db).SaveSalesAsync([Sale("1", 2), Sale("2", 1)]);
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("""
+            update dbo.daily_items set quantity = 7 where store = 'D4' and barcode = '1';
+            delete from dbo.daily_items where store = 'D4' and barcode = '2';
+            insert into dbo.daily_items values ('D4', '2026-12-24', '3', 1, 8);
+            """);
+        var check = new DailyTotals(sql.Db);
+        var fixes = new List<TotalFix>();
+
+        await check.CheckAsync(fixes.Add, Cancel);
+
+        var totals = await db.QueryAsync<(string, long, decimal)>("select barcode, quantity, amount from dbo.daily_items where store = 'D4' order by barcode");
+        Assert.Equal([("1", 2L, 16m), ("2", 1L, 8m)], totals);
+        Assert.Equal(3, Assert.Single(fixes, f => f.Store == "D4").Rows);
+
+        fixes.Clear();
+        await check.CheckAsync(fixes.Add, Cancel);
+        Assert.DoesNotContain(fixes, f => f.Store == "D4");
+    }
+
     [Fact]
     public async Task A_refund_being_kept_as_an_exception_while_its_sale_arrives_counts_once()
     {
