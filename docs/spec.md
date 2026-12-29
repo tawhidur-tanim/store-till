@@ -10,11 +10,11 @@ A made-up retailer with 500 shops and 2,500 tills. The tills must keep selling w
 | Head office API | Takes batches of sales from all tills. Slows tills down when it is busy, instead of falling over. | ASP.NET Core |
 | Database | Keeps every sale and answers support's questions quickly | SQL Server 2019 |
 | Load tool | Creates history, plays 2,500 tills at once and checks nothing was lost | C# console |
-| Support desk | Shows which tills need help, finds a receipt, explains cash differences, adds up a shop's day and reports sales | Blazor |
+| Support desk | Shows which tills need help, finds a receipt, explains cash differences, adds up a shop's day, reports sales and looks after stock | Blazor |
 
 ## How it is put together
 
-In the API, endpoints check the request, services hold the rules and stores run the SQL. The support page's reports have their own SQL in `TillReport` and `SalesReport`. In the till, the window binds to view models, which use the local store, head office and the printer through interfaces.
+In the API, endpoints check the request, services hold the rules and stores run the SQL. The support page's reports have their own SQL in `TillReport`, `SalesReport` and `StockReport`. In the till, the window binds to view models, which use the local store, head office and the printer through interfaces.
 
 `tests/StoreTill.UnitTests` tests the services and view models with fakes (`dotnet test tests/StoreTill.UnitTests`). `tests/StoreTill.Tests` runs everything against a real SQL Server.
 
@@ -75,7 +75,7 @@ The nightly check and `fill-totals` don't take the shop's lock. They only lock `
 
 **Tills.** An admin makes a code that works once, for a day. A new till's first code comes from the command line. Making another code cancels the one before. The till swaps it for its own key and keeps the key encrypted with Windows. SQL Server only holds a hash of it. An admin can block one till without touching the others.
 
-**Head office staff.** ASP.NET Core Identity, with a name, a password and a cookie. Five wrong passwords lock the account for 15 minutes. Support can look. Admin can also make codes, block tills and change a shop's staff, and each time is recorded with the person's name. There is no sign-up page and no default password.
+**Head office staff.** ASP.NET Core Identity, with a name, a password and a cookie. Five wrong passwords lock the account for 15 minutes. Support can look. Admin can also make codes, block tills, change a shop's staff, count stock and book in deliveries, and each time is recorded with the person's name. There is no sign-up page and no default password.
 
 **Shop staff.** A staff number and a six-digit PIN. The till keeps its own store's list, so this works offline. Five wrong PINs lock that number for five minutes, even if the till is restarted. Every refund needs a manager's PIN, even when a manager is signed in, and the sale keeps who sold it and who approved it.
 
@@ -100,9 +100,9 @@ The till numbers its sales 1, 2, 3 and prints the store, till and number on each
 
 Database changes are numbered scripts that add new things before old ones are removed, so old tills keep working. The API supports the current version of the till and the one before.
 
-## Targets to measure
+## Targets
 
-These are goals. The README will only give numbers from real runs, and will say that the tills, API and database shared one laptop, so there was no real network delay.
+These were the goals. The README gives the numbers from real runs. The tills, API and database shared one laptop, so there was no real network delay.
 
 | Test | Goal |
 |---|---|
