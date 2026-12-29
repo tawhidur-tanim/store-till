@@ -56,6 +56,36 @@ public class AloneTests(SqlServer sql)
         }
     }
 
+    // Store 0116 as if it were new, whatever other tests left in it.
+    private const string EmptyShop = """
+        delete from dbo.sale_lines where sale_id in (select id from dbo.sales where store = '0116');
+        delete from dbo.sales where store = '0116';
+        delete from dbo.daily_items where store = '0116';
+        delete from dbo.stock where store = '0116';
+        delete from dbo.stock_count_lines where form_id in (select form_id from dbo.stock_counts where store = '0116');
+        delete from dbo.stock_counts where store = '0116';
+        delete from dbo.delivery_lines where form_id in (select form_id from dbo.deliveries where store = '0116');
+        delete from dbo.deliveries where store = '0116';
+        """;
+
+    [Fact]
+    public async Task The_demos_stock_has_a_delivery_already_booked_in()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync(EmptyShop);
+        var stock = new StockStore(sql.Db);
+        // Before anything was counted, and after the time the demo's count is dated.
+        await stock.DeliverAsync(Guid.NewGuid(), "0116", "DN-7", new DateTime(2026, 6, 15, 8, 0, 0, DateTimeKind.Utc), [new("5000000000017", 12)], "Sam");
+        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), cancel);
+
+        await db.ExecuteAsync(script.Replace("sysutcdatetime() at", "cast('2026-06-15T18:00:00' as datetime2) at"));
+
+        Assert.Equal(45, await db.ExecuteScalarAsync<long>("select quantity from dbo.stock where store = '0116' and barcode = '5000000000017'"));
+        var history = await new StockReport(sql.Db, stock).HistoryAsync("0116", "5000000000017", new DateOnly(2026, 6, 15));
+        Assert.Equal(45, history[0].OnHand);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -63,17 +93,8 @@ public class AloneTests(SqlServer sql)
     {
         var cancel = TestContext.Current.CancellationToken;
         await using var db = new SqlConnection(sql.ConnectionString);
-        // Store 0116 as if it were new, whatever other tests left in it.
-        await db.ExecuteAsync("""
-            delete from dbo.sale_lines where sale_id in (select id from dbo.sales where store = '0116');
-            delete from dbo.sales where store = '0116';
-            delete from dbo.daily_items where store = '0116';
-            delete from dbo.stock where store = '0116';
-            delete from dbo.stock_count_lines where form_id in (select form_id from dbo.stock_counts where store = '0116');
-            delete from dbo.stock_counts where store = '0116';
-            delete from dbo.delivery_lines where form_id in (select form_id from dbo.deliveries where store = '0116');
-            delete from dbo.deliveries where store = '0116';
-            """);
+        await db.ExecuteAsync(EmptyShop);
+
         var stock = new StockStore(sql.Db);
         if (countedFirst)
             await stock.CountAsync(Guid.NewGuid(), "0116", [new("5000000000017", 100, new DateTime(2026, 6, 14, 12, 0, 0, DateTimeKind.Utc))], "Sam");

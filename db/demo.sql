@@ -10,6 +10,16 @@ declare @today date = @now;
 declare @back int = datediff(minute, '16:32', cast(@now as time));
 if @back > 0 set @back = 0;
 
+-- More to sell than the five the database starts with, so the till looks like a shop's.
+insert into dbo.products (barcode, name, price)
+select n.barcode, n.name, n.price
+from (values ('5000000001002', N'Black hoodie', 22.00), ('5000000001019', N'Canvas tote bag', 6.00), ('5000000001026', N'Cotton cushion', 9.00),
+      ('5000000001033', N'Denim jacket', 35.00), ('5000000001040', N'Double duvet set', 30.00), ('5000000001057', N'Grey jumper', 20.00),
+      ('5000000001064', N'Leather belt', 14.00), ('5000000001071', N'Linen shirt', 18.00), ('5000000001088', N'Navy coat', 55.00),
+      ('5000000001095', N'Rain jacket', 40.00), ('5000000001101', N'Red beanie hat', 7.00), ('5000000001118', N'Running trainers', 45.00),
+      ('5000000001125', N'Striped pyjamas', 16.00), ('5000000001132', N'Summer dress', 25.00), ('5000000001149', N'Winter gloves', 10.00)) as n (barcode, name, price)
+where not exists (select 1 from dbo.products as p where p.barcode = n.barcode);
+
 -- Sales are by the first cashier, and refunds are approved by the first manager.
 declare @cashier int = (select top 1 number from dbo.shop_staff where store = '0116' and left_at is null order by manager, number);
 declare @manager int = (select top 1 number from dbo.shop_staff where store = '0116' and left_at is null and manager = 1 order by number);
@@ -106,10 +116,14 @@ begin
     insert into dbo.delivery_lines (form_id, barcode, quantity)
     select @delivery, barcode, delivered from @shelf where delivered > 0;
 
-    -- What has sold since the count is already taken off.
+    -- What has been delivered since the count is added, whoever booked it in, and what has sold since is taken off.
     insert into dbo.stock (store, barcode, quantity, counted_at)
     select '0116', x.barcode,
-           x.counted + x.delivered
+           x.counted
+           + coalesce((select sum(l.quantity)
+                       from dbo.deliveries as d
+                       join dbo.delivery_lines as l on l.form_id = d.form_id
+                       where d.store = '0116' and d.arrived_at > @counted and l.barcode = x.barcode), 0)
            - coalesce((select sum(l.quantity)
                        from dbo.sales as s
                        join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
