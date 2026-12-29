@@ -112,6 +112,12 @@ All the tests, including the ones against SQL Server, which use their own databa
 dotnet test
 ```
 
+One more test works the real till window, from setting it up to selling while head office is down. It uses its own database, `store_till_window`. It opens a window, so it only runs when asked for:
+
+```powershell
+dotnet test --project tests/StoreTill.WindowTests --explicit only
+```
+
 `update-database` brings an older database up to date. On one that already has sales, `fill-totals` then adds them to the daily totals. It is run once, when the new API is already running, so no sales are missed:
 
 ```powershell

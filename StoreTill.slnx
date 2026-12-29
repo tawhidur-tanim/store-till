@@ -6,4 +6,5 @@
   <Project Path="src/StoreTill.Load/StoreTill.Load.csproj" />
   <Project Path="tests/StoreTill.Tests/StoreTill.Tests.csproj" />
   <Project Path="tests/StoreTill.UnitTests/StoreTill.UnitTests.csproj" />
+  <Project Path="tests/StoreTill.WindowTests/StoreTill.WindowTests.csproj" />
 </Solution>
