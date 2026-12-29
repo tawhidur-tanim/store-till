@@ -7,7 +7,7 @@ public record TillRow(string Store, int Till, string? Problem, DateTime? LastSee
 public record RefundRow(DateTime SoldAt, string Payment, decimal Total, string? SoldBy, string? ApprovedBy, string? Problem);
 public record ReceiptRow(Guid Id, DateTime SoldAt, string Payment, decimal Total, string? SoldBy, bool IsRefund, string? Problem, int Found);
 public record ReceiptLine(string Name, int Quantity, decimal UnitPrice, int Returned);
-public record TillEvent(DateTime At, string What, string Who);
+public record TillEvent(long Id, DateTime At, string What, string Who);
 
 /// <summary>What support needs to know about the tills.</summary>
 public class TillReport(string connectionString)
@@ -46,11 +46,11 @@ public class TillReport(string connectionString)
     {
         await using var db = new SqlConnection(connectionString);
         return await db.QueryAsync<TillEvent>("""
-            select top 20 e.at as At, e.what as What, e.who as Who
+            select top 20 e.id as Id, e.at as At, e.what as What, e.who as Who
             from dbo.till_events as e
             join dbo.tills as t on t.id = e.till_id
             where t.store = @store and t.till = @till
-            order by e.at desc
+            order by e.id desc
             """, new { store = Store(store), till });
     }
 

@@ -89,9 +89,60 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("Blocked", page);
         Assert.Null(await sql.Tills.CheckAsync(key.Id, key.Key));
 
-        page = await (await SendFormAsync(admin, "/support/tills/S3/1", "code")).Content.ReadAsStringAsync(Cancel);
+        page = await admin.GetStringAsync("/support/tills/S3/1", Cancel);
+        page = await (await SendFormAsync(admin, "/support/tills/S3/1", "code", ("after", LastEvent().Match(page).Groups[1].Value))).Content.ReadAsStringAsync(Cancel);
         var renewed = await sql.Tills.EnrolAsync(Code().Match(page).Groups[1].Value);
         Assert.NotNull(await sql.Tills.CheckAsync(renewed!.Id, renewed.Key));
+    }
+
+    [Fact]
+    public async Task Removing_or_blocking_twice_does_no_harm()
+    {
+        await sql.KeyAsync("S11", 1);
+        var staff = new ShopStaff(sql.ConnectionString);
+        await staff.AddAsync("S11", "Ann", false, "test", 100);
+        var admin = await SignInAsync("Admin");
+
+        foreach (var (page, form, fields) in new[]
+        {
+            ("/support/stores/S11/staff", "remove", new[] { ("number", "101") }),
+            ("/support/tills/S11/1", "block", [])
+        })
+        {
+            Assert.Equal(HttpStatusCode.Redirect, (await SendFormAsync(admin, page, form, fields)).StatusCode);
+            Assert.Equal(HttpStatusCode.Redirect, (await SendFormAsync(admin, page, form, fields)).StatusCode);
+        }
+
+        Assert.Empty(await staff.ListAsync("S11"));
+        Assert.Single(await new TillReport(sql.ConnectionString).EventsAsync("S11", 1), e => e.What == "Blocked");
+    }
+
+    [Fact]
+    public async Task A_till_never_set_up_can_be_blocked_again_to_cancel_a_new_code()
+    {
+        await sql.Tills.NewCodeAsync("S19", 1, "test");
+        await sql.Tills.BlockAsync("S19", 1, "test");
+        var code = await sql.Tills.NewCodeAsync("S19", 1, "test");
+
+        await sql.Tills.BlockAsync("S19", 1, "test");
+
+        Assert.Null(await sql.Tills.EnrolAsync(code));
+    }
+
+    [Fact]
+    public async Task Sending_the_set_up_code_form_again_does_not_cancel_the_code()
+    {
+        await sql.KeyAsync("S12", 1);
+        var admin = await SignInAsync("Admin");
+        var after = ("after", LastEvent().Match(await admin.GetStringAsync("/support/tills/S12/1", Cancel)).Groups[1].Value);
+        async Task<string> SendAsync() => await (await SendFormAsync(admin, "/support/tills/S12/1", "code", after)).Content.ReadAsStringAsync(Cancel);
+
+        var code = Code().Match(await SendAsync()).Groups[1].Value;
+        var again = await SendAsync();
+
+        Assert.Contains("no code was made", again);
+        Assert.DoesNotMatch(Code(), again);
+        Assert.NotNull(await sql.Tills.EnrolAsync(code));
     }
 
     [Fact]
@@ -213,9 +264,9 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("nobody was added", page);
         Assert.Contains("If it was this person, remove them and add them again.", page);
 
-        await SendFormAsync(await SignInAsync("Support"), "/support/stores/S8/staff", "remove-101");
+        await SendFormAsync(await SignInAsync("Support"), "/support/stores/S8/staff", "remove", ("number", "101"));
         Assert.Single((await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!);
-        await SendFormAsync(admin, "/support/stores/S8/staff", "remove-101");
+        await SendFormAsync(admin, "/support/stores/S8/staff", "remove", ("number", "101"));
         Assert.Empty((await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!);
     }
 
@@ -234,6 +285,9 @@ public partial class SupportTests(SqlServer sql)
 
     [GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
     private static partial Regex Token();
+
+    [GeneratedRegex("name=\"after\" value=\"([0-9]+)\"")]
+    private static partial Regex LastEvent();
 
     [GeneratedRegex("Code: <strong>([A-Z0-9]{10})</strong>")]
     private static partial Regex Code();

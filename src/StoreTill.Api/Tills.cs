@@ -13,29 +13,37 @@ public class Tills(string connectionString)
     private const string CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     /// <summary>Makes a code that enrols this till once, within a day.</summary>
-    public async Task<string> NewCodeAsync(string store, int till, string who)
+    public async Task<string> NewCodeAsync(string store, int till, string who) => (await NewCodeAsync(store, till, who, null))!;
+
+    /// <summary>Null, and no new code, if the till's newest event is no longer the one given.</summary>
+    public async Task<string?> NewCodeAsync(string store, int till, string who, long? after)
     {
         var code = RandomNumberGenerator.GetString(CodeLetters, 10);
         await using var db = new SqlConnection(connectionString);
-        await db.ExecuteAsync("""
+        var made = await db.ExecuteScalarAsync<bool>("""
             set xact_abort on;
             begin transaction;
             insert into dbo.tills (store, till)
             select @store, @till
             where not exists (select 1 from dbo.tills with (updlock, serializable) where store = @store and till = @till);
 
+            -- Locked first, so the same form sent twice at once can't pass the check twice.
+            declare @id int = (select id from dbo.tills with (updlock) where store = @store and till = @till);
+            declare @made bit = case when @after is null
+                or @after = (select coalesce(max(id), 0) from dbo.till_events where till_id = @id) then 1 else 0 end;
+
             -- A till has one code at a time, so this cancels the one before.
             update dbo.tills
             set code_hash = @hash, code_expires_at = dateadd(day, 1, sysutcdatetime())
-            where store = @store and till = @till;
+            where id = @id and @made = 1;
 
             insert into dbo.till_events (till_id, what, who)
-            select id, 'Code made', @who
-            from dbo.tills
-            where store = @store and till = @till;
+            select @id, 'Code made', @who
+            where @made = 1;
             commit;
-            """, new { store = Ansi(store), till, hash = Hash(code), who });
-        return code;
+            select @made;
+            """, new { store = Ansi(store), till, hash = Hash(code), who, after });
+        return made ? code : null;
     }
 
     /// <summary>Swaps a code for a new key. The till's old key stops working. Null means the code is wrong, used or too old.
@@ -83,14 +91,17 @@ public class Tills(string connectionString)
         await db.ExecuteAsync("""
             set xact_abort on;
             begin transaction;
+            -- Blocking again changes nothing, so it can't cancel a code made since. A till that was never set up
+            -- has no key to stop, only the code, so that one is still cancelled.
+            declare @blocked table (id int);
             update dbo.tills
             set blocked_at = sysutcdatetime(), code_hash = null, code_expires_at = null
-            where store = @store and till = @till;
+            output inserted.id into @blocked
+            where store = @store and till = @till and (blocked_at is null or (key_hash is null and code_hash is not null));
 
             insert into dbo.till_events (till_id, what, who)
             select id, 'Blocked', @who
-            from dbo.tills
-            where store = @store and till = @till;
+            from @blocked;
             commit;
             """, new { store = Ansi(store), till, who });
     }

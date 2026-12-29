@@ -23,10 +23,7 @@
                 <td>@(s.Manager ? "Yes" : "")</td>
                 <td>
                     <AuthorizeView Roles="Admin">
-                        <form method="post" @formname="@($"remove-{s.Number}")" @onsubmit="() => RemoveAsync(s.Number, context.User.Identity!.Name!)">
-                            <AntiforgeryToken />
-                            <button>Remove</button>
-                        </form>
+                        <button form="remove" name="number" value="@s.Number">Remove</button>
                     </AuthorizeView>
                 </td>
             </tr>
@@ -34,6 +31,11 @@
     </tbody>
 </table>
 <AuthorizeView Roles="Admin">
+    @* One form for every Remove button, so it is still there when a second click comes for someone already gone. *@
+    <form method="post" id="remove" @formname="remove" @onsubmit="() => RemoveAsync(context.User.Identity!.Name!)">
+        <AntiforgeryToken />
+    </form>
+
     <h2>Add someone</h2>
     <form method="post" @formname="add" @onsubmit="() => AddAsync(context.User.Identity!.Name!)" class="stack">
         <AntiforgeryToken />
@@ -52,6 +54,7 @@
 
     [Parameter] public string Store { get; set; } = "";
     [SupplyParameterFromForm(FormName = "add")] private AddForm? Form { get; set; }
+    [SupplyParameterFromForm(FormName = "remove", Name = "number")] private int Number { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -68,9 +71,9 @@
         await OnInitializedAsync();
     }
 
-    private async Task RemoveAsync(int number, string who)
+    private async Task RemoveAsync(string who)
     {
-        await Staff.RemoveAsync(Store, number, who);
+        await Staff.RemoveAsync(Store, Number, who);
         Navigation.NavigateTo($"/support/stores/{Uri.EscapeDataString(Store)}/staff");
     }
 
