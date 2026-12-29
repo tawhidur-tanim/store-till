@@ -22,6 +22,12 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.RespectNullableAnnotations = true;
 });
 builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, _, _) =>
+{
+    document.Info.Description = "Every call needs a till's key, sent as \"Authorization: Till id.key\". "
+        + "The two exceptions are /health and /tills/enrol.";
+    return Task.CompletedTask;
+}));
 var connectionString = builder.Configuration.GetConnectionString("StoreTill")
     ?? throw new InvalidOperationException("Set the StoreTill connection string.");
 builder.Services.AddStores(connectionString);
@@ -72,6 +78,9 @@ if (app.Environment.IsDevelopment())
 if (await app.RunCommandAsync(args))
     return;
 
+// What a till can call, at /openapi/v1.json.
+if (app.Environment.IsDevelopment())
+    app.MapOpenApi().AllowAnonymous();
 app.MapTills();
 app.MapSales();
 app.MapCash();

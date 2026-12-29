@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
@@ -25,6 +26,32 @@ public class ApiTests(SqlServer sql)
     }
 
     private async Task<SaleResult> SendAsync(Sale sale) => Assert.Single(await SendAllAsync(sale)).Result;
+
+    [Fact]
+    public async Task Every_call_a_till_makes_is_described()
+    {
+        await using var app = sql.In("Development");
+
+        var document = await app.CreateClient().GetFromJsonAsync<JsonElement>("openapi/v1.json", Cancel);
+
+        var calls = document.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject().Select(method => $"{method.Name} {path.Name}")).ToList();
+        string[] tillCalls = ["get /health", "post /tills/enrol", "put /tills/status", "get /products", "get /staff", "post /sales",
+            "get /banking/{day}", "put /banking/{day}", "get /banking/{day}/clues"];
+        Assert.Equal(tillCalls.Order(), calls.Order());
+        Assert.Contains("till's key", document.GetProperty("info").GetProperty("description").GetString());
+    }
+
+    [Fact]
+    public async Task The_description_is_not_served_in_production()
+    {
+        await using var app = sql.In("Production");
+        var till = app.CreateClient();
+        var key = await sql.KeyAsync("T90", 1);
+        till.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Till", $"{key.Id}.{key.Key}");
+
+        Assert.Equal(HttpStatusCode.NotFound, (await till.GetAsync("openapi/v1.json", Cancel)).StatusCode);
+    }
 
     private async Task<TillTotals> TotalsAsync(string store) =>
         Assert.Single((await (await sql.TillClientAsync(store)).GetFromJsonAsync<List<TillTotals>>("banking/2026-12-24", Cancel))!);

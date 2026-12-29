@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Http.HttpResults;
 using StoreTill.Api.Data;
 using StoreTill.Core;
 
@@ -10,22 +11,29 @@ public static class TillEndpoints
 {
     public static void MapTills(this WebApplication app)
     {
-        app.MapGet("/health", () => "OK").AllowAnonymous();
+        app.MapGet("/health", () => TypedResults.Text("OK"))
+            .WithSummary("Answers OK if head office is there.")
+            .AllowAnonymous();
 
-        app.MapPost("/tills/enrol", async (EnrolRequest request, Tills tills) =>
-            await tills.EnrolAsync(request.Code, request.Store, request.Till) is { } key
-                ? Results.Ok(key)
-                : Results.Problem("The code is wrong, used or too old.", statusCode: StatusCodes.Status400BadRequest))
+        app.MapPost("/tills/enrol", async Task<Results<Ok<TillKey>, ProblemHttpResult>> (EnrolRequest request, Tills tills) =>
+                await tills.EnrolAsync(request.Code, request.Store, request.Till) is { } key
+                    ? TypedResults.Ok(key)
+                    : TypedResults.Problem("The code is wrong, used or too old.", statusCode: StatusCodes.Status400BadRequest))
+            .WithSummary("Swaps a set-up code from support for a till's own key.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .AllowAnonymous().RequireRateLimiting("enrol");
 
-        app.MapPut("/tills/status", async (TillStatus status, Tills tills, ClaimsPrincipal user) =>
-        {
-            if (status.Version.Length > 20 || status.Waiting < 0 || status.Refused < 0)
-                return Results.Problem("The status is wrong.", statusCode: StatusCodes.Status400BadRequest);
-            await tills.SeenAsync(user.Store(), user.Till(), status);
-            return Results.NoContent();
-        });
+        app.MapPut("/tills/status", async Task<Results<NoContent, ProblemHttpResult>> (TillStatus status, Tills tills, ClaimsPrincipal user) =>
+            {
+                if (status.Version.Length > 20 || status.Waiting < 0 || status.Refused < 0)
+                    return TypedResults.Problem("The status is wrong.", statusCode: StatusCodes.Status400BadRequest);
+                await tills.SeenAsync(user.Store(), user.Till(), status);
+                return TypedResults.NoContent();
+            })
+            .WithSummary("A till says its version, its time and what is waiting.")
+            .ProducesProblem(StatusCodes.Status400BadRequest);
 
-        app.MapGet("/staff", (ShopStaff staff, ClaimsPrincipal user) => staff.ListAsync(user.Store()));
+        app.MapGet("/staff", async (ShopStaff staff, ClaimsPrincipal user) => TypedResults.Ok(await staff.ListAsync(user.Store())))
+            .WithSummary("The store's staff, for signing in at the till.");
     }
 }

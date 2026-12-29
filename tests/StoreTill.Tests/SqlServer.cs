@@ -62,6 +62,14 @@ public sealed class SqlServer : IAsyncLifetime
     /// <summary>Another copy of the API, with one setting changed.</summary>
     public WebApplicationFactory<DatabaseSetup> With(string setting, string value) => _app.WithWebHostBuilder(host => host.UseSetting(setting, value));
 
+    /// <summary>Another copy of the API, running as Development or Production.</summary>
+    public WebApplicationFactory<DatabaseSetup> In(string environment)
+    {
+        // appsettings.Development.json names a developer's own database, and this comes before it.
+        Environment.SetEnvironmentVariable("ConnectionStrings__StoreTill", ConnectionString);
+        return _app.WithWebHostBuilder(host => host.UseEnvironment(environment));
+    }
+
     public DatabaseSettings Db { get; } = new(Connection(Database));
 
     public Tills Tills { get; } = new(new DatabaseSettings(Connection(Database)));

@@ -96,6 +96,8 @@ dotnet run --no-build --project src/StoreTill.Api -- staff sam Admin
 
 With `-Demo`, five items in store 0116 have been counted and one of them delivered, and bath towels are running low. Open Stock and type 0116.
 
+In Development, http://localhost:5230/openapi/v1.json describes what a till can call.
+
 The quick tests use fakes and need no database. They run in under a second once built:
 
 ```powershell
