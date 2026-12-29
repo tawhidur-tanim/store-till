@@ -40,21 +40,12 @@ public class CashStore(DatabaseSettings settings) : ICashStore
             """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd") });
     }
 
-    /// <summary>What could explain a till's difference. Empty if it wasn't counted or matches.</summary>
-    public async Task<List<CashClue>> ExplainAsync(string store, DateOnly day, TillTotals? totals)
-    {
-        if (totals is not { SoldSinceCount: false, Difference: { } difference } || difference == 0)
-            return [];
-        var clues = await CluesAsync(store, day, totals.Till, difference);
-        return clues.Concat(CountMistakes.Find(totals.Cash, totals.Counted!.Value)).ToList();
-    }
-
     /// <summary>
     /// Finds sales and refunds that would explain the difference on their own.
     /// Something entered as cash that wasn't cash makes the till short by its total.
     /// Something entered as card that was cash makes it over by its total. Refunds have negative totals, so they work the other way round.
     /// </summary>
-    private async Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference)
+    public async Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         var rows = await db.QueryAsync<ClueSale>("""
