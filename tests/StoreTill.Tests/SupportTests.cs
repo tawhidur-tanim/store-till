@@ -248,6 +248,33 @@ public partial class SupportTests(SqlServer sql)
         Assert.Equal(new DateTime(2026, 7, 1, 14, 12, 0), new DateTime(2026, 7, 1, 13, 12, 0).ToUk());
 
     [Fact]
+    public async Task The_problem_list_shows_tills_with_a_lot_waiting_and_puts_silent_ones_first()
+    {
+        foreach (var (till, waiting, refused) in new[] { (1, 0, 1), (2, 99, 0), (3, 100, 0), (4, 0, 1) })
+        {
+            await sql.KeyAsync("S14", till);
+            await sql.Tills.SeenAsync("S14", till, new TillStatus("1.0.0", waiting, refused));
+        }
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(hour, -1, sysutcdatetime()) where store = 'S14' and till = 4");
+
+        var tills = await new TillReport(sql.ConnectionString).TillsAsync("S14");
+
+        Assert.Equal([(4, "Not heard from"), (3, "Sales waiting"), (1, "Sales refused"), (2, null)], tills.Select(t => (t.Till, t.Problem)));
+    }
+
+    [Fact]
+    public async Task A_cut_list_says_how_many_there_are()
+    {
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.ExecuteAsync("insert into dbo.tills (store, till) select top 101 'S15', row_number() over (order by object_id) from sys.all_objects");
+
+        var page = await (await SignInAsync("Support")).GetStringAsync("/support?store=S15", Cancel);
+
+        Assert.Contains("Showing 100 of 101.", page);
+    }
+
+    [Fact]
     public async Task An_admin_adds_and_removes_shop_staff_and_the_till_gets_the_list()
     {
         using var till = await sql.TillClientAsync("S8");

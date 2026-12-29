@@ -13,16 +13,19 @@ public record TillEvent(long Id, DateTime At, string What, string Who);
 public class TillReport(string connectionString)
 {
     // Tills report every five minutes, so three missed reports means something is wrong.
+    // A till sends 200 sales at a time, so only a few should ever be waiting. 100 is hours of selling that haven't arrived.
     private const string Rows = """
         select store as Store, till as Till,
                case when key_hash is null then 'Not set up'
                     when blocked_at is not null then 'Blocked'
-                    when refused > 0 then 'Sales refused'
                     when last_seen_at is null or last_seen_at < dateadd(minute, -15, sysutcdatetime()) then 'Not heard from'
+                    when waiting >= 100 then 'Sales waiting'
+                    when refused > 0 then 'Sales refused'
                end as Problem,
                last_seen_at as LastSeen, version as Version, waiting as Waiting, refused as Refused
         from dbo.tills
         """;
+    private const string Listed = $"from ({Rows}) as t where (@store is null and Problem is not null) or Store = @store";
 
     /// <summary>One store's tills, or without a store the first 100 that have a problem.</summary>
     public async Task<IEnumerable<TillRow>> TillsAsync(string? store)
@@ -30,10 +33,16 @@ public class TillReport(string connectionString)
         await using var db = new SqlConnection(connectionString);
         return await db.QueryAsync<TillRow>($"""
             select top 100 *
-            from ({Rows}) as t
-            where (@store is null and Problem is not null) or Store = @store
-            order by case Problem when 'Sales refused' then 1 when 'Not heard from' then 2 when 'Blocked' then 3 else 4 end, Store, Till
+            {Listed}
+            order by case Problem when 'Not heard from' then 1 when 'Sales waiting' then 2 when 'Sales refused' then 3 when 'Blocked' then 4 else 5 end, Store, Till
             """, new { store = Store(store) });
+    }
+
+    /// <summary>How many tills the list would have if it wasn't cut.</summary>
+    public async Task<int> CountAsync(string? store)
+    {
+        await using var db = new SqlConnection(connectionString);
+        return await db.ExecuteScalarAsync<int>($"select count(*) {Listed}", new { store = Store(store) });
     }
 
     public async Task<TillRow?> TillAsync(string store, int till)

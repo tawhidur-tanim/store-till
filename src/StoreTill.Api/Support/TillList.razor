@@ -17,6 +17,10 @@
 }
 else
 {
+    @if (_count > _tills.Count)
+    {
+        <p>Showing @_tills.Count of @_count.ToString("N0").</p>
+    }
     <table>
         <thead><tr><th>Store</th><th>Till</th><th>Problem</th><th>Last heard from</th><th>Waiting</th><th>Refused</th><th>Version</th></tr></thead>
         <tbody>
@@ -38,6 +42,7 @@ else
 
 @code {
     private List<TillRow> _tills = [];
+    private int _count;
 
     [SupplyParameterFromQuery] private string? Store { get; set; }
 
@@ -46,5 +51,6 @@ else
         if (string.IsNullOrWhiteSpace(Store))
             Store = null;
         _tills = (await Report.TillsAsync(Store)).ToList();
+        _count = await Report.CountAsync(Store);
     }
 }
