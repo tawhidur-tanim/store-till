@@ -33,7 +33,7 @@ try {
         sqlcmd -S localhost -d store_till -E -C -I -b -f 65001 -i db/demo.sql
         if ($LASTEXITCODE) { throw 'The demo day did not load.' }
     }
-    $till = Start-Process "src/StoreTill.Desktop/bin/Debug/net9.0-windows/StoreTill.Desktop.exe" -PassThru
+    $till = Start-Process "src/StoreTill.Desktop/bin/Debug/net10.0-windows/StoreTill.Desktop.exe" -PassThru
     Write-Host 'Press O to take head office offline, and O again to bring it back.'
     while (-not $till.HasExited) {
         Start-Sleep -Milliseconds 300

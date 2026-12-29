@@ -2,7 +2,7 @@
 # Leaves out the sales file and the key, because they hold staff PINs and the till's way in.
 param(
     [string]$Folder = "$env:LOCALAPPDATA\StoreTill",
-    [string]$Program = "$PSScriptRoot\..\src\StoreTill.Desktop\bin\Debug\net9.0-windows\StoreTill.Desktop.exe",
+    [string]$Program = "$PSScriptRoot\..\src\StoreTill.Desktop\bin\Debug\net10.0-windows\StoreTill.Desktop.exe",
     [string]$SaveTo = [Environment]::GetFolderPath('Desktop')
 )
 $ErrorActionPreference = 'Stop'

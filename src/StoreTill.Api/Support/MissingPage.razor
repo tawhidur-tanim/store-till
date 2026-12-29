@@ -8,5 +8,10 @@
     [CascadingParameter] private HttpContext Context { get; set; } = null!;
     [Parameter] public string? Address { get; set; }
 
-    protected override void OnInitialized() => Context.Response.StatusCode = StatusCodes.Status404NotFound;
+    // Set only as the answer goes out. A 404 set any sooner makes .NET drop this page and answer in JSON.
+    protected override void OnInitialized() => Context.Response.OnStarting(() =>
+    {
+        Context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return Task.CompletedTask;
+    });
 }

@@ -21,10 +21,15 @@ steps:
   - pwsh: dotnet list package --vulnerable --include-transitive | Tee-Object packages.txt; if (Select-String 'has the following vulnerable packages' packages.txt) { exit 1 }
     displayName: Check packages for known security problems
 
-  - task: DotNetCoreCLI@2
+  - pwsh: dotnet test -c Release --no-build --report-xunit-trx --results-directory $(Agent.TempDirectory)/tests
     displayName: Test
-    inputs:
-      command: test
-      arguments: -c Release --no-build
     env:
       STORE_TILL_TEST_SERVER: (localdb)\MSSQLLocalDB
+
+  - task: PublishTestResults@2
+    displayName: Publish test results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: VSTest
+      testResultsFiles: '*.trx'
+      searchFolder: $(Agent.TempDirectory)/tests

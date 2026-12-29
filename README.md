@@ -76,7 +76,7 @@ The table takes 293 MB and adds about 4 ms to saving 200 sales. The page for all
 
 ## Run it
 
-You need Windows, the .NET 9 SDK, and SQL Server on localhost with `sqlcmd`.
+You need Windows, the .NET 10 SDK, and SQL Server on localhost with `sqlcmd`.
 
 ```powershell
 .\start.ps1 -Demo
