@@ -240,6 +240,57 @@ public partial class SupportTests
         Assert.DoesNotContain("stock/count", await TextAsync(support, "/support/stores/P5/stock"));
     }
 
+    [Fact]
+    public async Task A_delivery_note_is_booked_once_and_says_who_did()
+    {
+        await sql.KeyAsync("P6", 1);
+        var admin = await StaffAsync("Admin");
+        const string page = "/support/stores/P6/stock/delivery";
+        await Stock.CountAsync(Guid.NewGuid(), "P6", [new(Shirt, 10, Ago(60))], "Sam");
+        var id = Guid.NewGuid();
+        var delivery = Form("save", Ago(10), id, $"{Shirt}, 24", ("note", "DN 77"));
+
+        Assert.Equal("/support/stores/P6/stock?delivered=1&after=0", await SentAsync(admin, page, "delivery", delivery));
+        Assert.Equal(34, await OnHandAsync("P6", Shirt));
+        Assert.Equal("/support/stores/P6/stock?already=1", await SentAsync(admin, page, "delivery", delivery));
+
+        var answer = await SentAsync(admin, page, "delivery", Form("save", Ago(5), lines: $"{Shirt}, 24", more: ("note", "DN 77")));
+        Assert.Matches(@"Delivery note DN 77 was already booked in on \d+ \w+ \d{4} at \d\d:\d\d by Admin", answer);
+        Assert.Contains($"{Shirt}, 24", answer);
+        Assert.Equal(34, await OnHandAsync("P6", Shirt));
+
+        answer = await SentAsync(admin, page, "delivery", Form("save", Ago(5), lines: $"{Shirt}, 0", more: ("note", " ")));
+        Assert.Contains("Give the delivery note number", answer);
+        Assert.Contains("give a whole number from 1 to 100,000.", answer);
+
+        var support = await StaffAsync("Support");
+        Assert.Equal(HttpStatusCode.Redirect, (await support.GetAsync(page, Cancel)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_delivery_says_which_items_were_counted_after_it_arrived()
+    {
+        await sql.KeyAsync("P9", 1);
+        var admin = await StaffAsync("Admin");
+        const string page = "/support/stores/P9/stock/delivery";
+        Assert.Contains("step=\"1\"", await TextAsync(admin, page));
+        await Stock.CountAsync(Guid.NewGuid(), "P9", [new(Shirt, 10, Ago(60)), new(Jeans, 10, Ago(1))], "Sam");
+
+        var next = await SentAsync(admin, page, "delivery", Form("save", Ago(10), lines: $"{Shirt}, 5\n{Jeans}, 5", more: ("note", "DN 1")));
+
+        Assert.Equal("/support/stores/P9/stock?delivered=2&after=1", next);
+        Assert.Contains("1 item was counted after it arrived, so its number stays the same.", await TextAsync(admin, next));
+        Assert.Equal((15, 10), (await OnHandAsync("P9", Shirt), await OnHandAsync("P9", Jeans)));
+
+        await using var db = new SqlConnection(sql.ConnectionString);
+        await db.OpenAsync(Cancel);
+        await using var other = await db.BeginTransactionAsync(Cancel);
+        await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-P9', @LockMode = 'Exclusive'", transaction: other);
+        var answer = await SentAsync(admin, page, "delivery", Form("save", Ago(1), lines: $"{Shirt}, 5", more: ("note", "DN 2")));
+        Assert.Contains("The shop is busy. Press Book in again.", answer);
+        Assert.Contains("value=\"DN 2\"", answer);
+    }
+
     [Theory]
     [InlineData("2026-03-29T01:30", "That time was skipped when the clocks went forward.")]
     [InlineData("2026-03-29T02:30", null)]

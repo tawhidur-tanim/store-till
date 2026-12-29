@@ -1,0 +1,83 @@
+@page "/support/stores/{Store}/stock/delivery"
+@attribute [Authorize(Roles = "Admin")]
+@inherits EntryPage
+@inject IStockStore Stock
+
+<PageTitle>Book in a delivery, store @Store</PageTitle>
+<h1>Book in a delivery, store @Store</h1>
+@if (!Exists)
+{
+    <p>There are no tills in store @Store.</p>
+    return;
+}
+<StockNav Store="@Store" Page="Delivery" />
+@if (Problems.Count > 0)
+{
+    <div class="alert" role="alert">
+        <p>Nothing was saved.</p>
+        <ul>
+            @foreach (var problem in Problems)
+            {
+                <li>@problem</li>
+            }
+        </ul>
+    </div>
+}
+<AuthorizeView>
+<form method="post" @formname="delivery" @onsubmit="() => SaveAsync(context.User.Identity!.Name!)">
+    <AntiforgeryToken />
+    <input type="hidden" name="form" value="@FormId" />
+    <div class="row">
+        <label>Delivery note number <input name="note" value="@_note" maxlength="50" /></label>
+        <label>Arrived at, UK time <input type="datetime-local" name="at" value="@At" min="2020-01-01T00:00" step="1" /></label>
+    </div>
+    <p class="muted">A delivery only adds to an item's stock if it arrived after the item was last counted. Otherwise the count already had it.</p>
+    <ItemEntry Rows="Rows" Boxes="Boxes" Total="Total" Search="@Search" Lines="@Lines" Heading="Delivered" />
+    @* After the Find button, so Enter in a box finds and doesn't save. *@
+    <p><button name="do" value="save" class="main">Book in</button></p>
+</form>
+</AuthorizeView>
+
+@code {
+    private string _note = "";
+
+    protected override Task OnInitializedAsync()
+    {
+        _note = Posted?["note"].ToString().Trim() ?? "";
+        return base.OnInitializedAsync();
+    }
+
+    private async Task SaveAsync(string who)
+    {
+        if (!Exists || !Saving)
+            return;
+        if (_note.Length is 0 or > 50)
+            Problems.Add("Give the delivery note number, 50 characters at most.");
+        var (at, problem) = StockForm.Time(At);
+        if (problem is not null)
+            Problems.Add(problem);
+        var items = await ReadAsync(1);
+        if (Problems.Count > 0)
+            return;
+        bool added;
+        try
+        {
+            added = await Stock.DeliverAsync(FormId, Store, _note, at, items.Select(i => new DeliveryLine(i.Key, i.Value)).ToList(), who);
+        }
+        catch (StoreBusyException)
+        {
+            Problems.Add("The shop is busy. Press Book in again.");
+            return;
+        }
+        if (added)
+        {
+            // Those counted since it arrived keep their number, and the next page says so.
+            var after = (await Report.ItemsAsync(Store, items.Keys)).Count(i => i.CountedAt >= at);
+            Done($"delivered={items.Count}&after={after}");
+        }
+        else if (await Report.DeliveryAsync(Store, _note) is { } booked && booked.FormId != FormId)
+            Problems.Add($"Delivery note {_note} was already booked in on {booked.SavedAt.ToUk():d MMM yyyy} at {booked.SavedAt.ToUk():HH:mm} by {booked.Who}.");
+        else
+            Done("already=1");
+    }
+}

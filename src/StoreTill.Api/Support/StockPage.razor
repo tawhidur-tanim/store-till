@@ -14,6 +14,16 @@
 {
     <p class="done" role="status">Saved the count of @(counted == 1 ? "1 item" : $"{counted} items").</p>
 }
+@if (int.TryParse(Delivered, out var delivered))
+{
+    <p class="done" role="status">
+        Booked in the delivery of @(delivered == 1 ? "1 item" : $"{delivered} items").
+        @if (int.TryParse(After, out var after) && after > 0)
+        {
+            @(after == 1 ? "1 item was counted after it arrived, so its number stays the same." : $"{after} items were counted after it arrived, so their number stays the same.")
+        }
+    </p>
+}
 @if (Already is not null)
 {
     <p class="done" role="status">That form had already been saved, so nothing changed.</p>
@@ -75,6 +85,8 @@
     [Parameter] public string Store { get; set; } = "";
     [SupplyParameterFromQuery] private string? Q { get; set; }
     [SupplyParameterFromQuery] private string? Counted { get; set; }
+    [SupplyParameterFromQuery] private string? Delivered { get; set; }
+    [SupplyParameterFromQuery] private string? After { get; set; }
     [SupplyParameterFromQuery] private string? Already { get; set; }
     [SupplyParameterFromQuery(Name = "page")] private string? PageNumber { get; set; }
 

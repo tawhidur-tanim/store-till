@@ -14,6 +14,9 @@ public record StockEvent(DateTime At, string Kind, long Quantity, string? Who);
 /// <summary>One day of an item's history. OnHand is what there was at the end of it, empty before the first count.</summary>
 public record StockDay(DateOnly Day, long Sold, long Back, long Delivered, IReadOnlyList<StockEvent> Counts, long? OnHand);
 
+/// <summary>Who booked a delivery note in, and when.</summary>
+public record BookedDelivery(Guid FormId, DateTime SavedAt, string Who);
+
 /// <summary>What the stock pages show.</summary>
 public class StockReport(DatabaseSettings settings, IStockStore stock)
 {
@@ -70,6 +73,14 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
             where p.barcode in (select barcode from openjson(@barcodes) with (barcode varchar(20) '$'))
             order by p.name, p.barcode
             """, new { store = Sql.Ansi(store), barcodes = JsonSerializer.Serialize(barcodes) })).ToList();
+    }
+
+    public async Task<BookedDelivery?> DeliveryAsync(string store, string note)
+    {
+        await using var db = new SqlConnection(settings.ConnectionString);
+        return await db.QuerySingleOrDefaultAsync<BookedDelivery>(
+            "select form_id as FormId, saved_at as SavedAt, who as Who from dbo.deliveries where store = @store and note = @note",
+            new { store = Sql.Ansi(store), note });
     }
 
     private static DynamicParameters Values(string store, string? search, object more)
