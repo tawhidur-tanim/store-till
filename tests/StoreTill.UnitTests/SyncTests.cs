@@ -1,0 +1,73 @@
+using System.Net;
+using StoreTill.Client;
+using StoreTill.Core;
+
+namespace StoreTill.UnitTests;
+
+public class SyncTests
+{
+    private readonly FakeTill _fake = new();
+    private Sync Sync => _fake.Till.Sync;
+
+    [Fact]
+    public async Task Sales_wait_while_the_network_is_down_and_go_when_it_is_back()
+    {
+        _fake.HeadOffice.Problem = new HttpRequestException();
+        await _fake.SellAsync();
+        Assert.Equal("Offline, 1 waiting to upload", Sync.Status);
+        Assert.Equal(Health.Warning, Sync.Health);
+
+        _fake.HeadOffice.Problem = null;
+        await Sync.RunAsync();
+
+        Assert.Equal("Online", Sync.Status);
+        Assert.Equal(Health.Good, Sync.Health);
+    }
+
+    [Fact]
+    public async Task A_busy_head_office_is_left_alone_for_as_long_as_it_asks()
+    {
+        _fake.HeadOffice.Problem = new HeadOfficeBusyException(TimeSpan.FromSeconds(30));
+        await Sync.RunAsync();
+        var calls = _fake.HeadOffice.Calls;
+        Assert.True(Sync.Wait >= TimeSpan.FromSeconds(30));
+
+        _fake.Clock.Pass(TimeSpan.FromSeconds(29));
+        await Sync.RunAsync();
+        Assert.Equal(calls, _fake.HeadOffice.Calls);
+        Assert.Equal("Head office busy", Sync.Status);
+
+        _fake.HeadOffice.Problem = null;
+        _fake.Clock.Pass(TimeSpan.FromSeconds(10));
+        await Sync.RunAsync();
+        Assert.Equal("Online", Sync.Status);
+    }
+
+    [Fact]
+    public async Task A_refused_sale_is_shown_and_the_rest_go_up()
+    {
+        _fake.HeadOffice.RefuseFrom = 2;
+        _fake.HeadOffice.Problem = new HttpRequestException();
+        await _fake.SellAsync();
+        _fake.Scan();
+        await _fake.SellAsync();
+
+        _fake.HeadOffice.Problem = null;
+        await Sync.RunAsync();
+
+        Assert.Equal("Online, 1 refused by head office", Sync.Status);
+        Assert.Equal(Health.Warning, Sync.Health);
+    }
+
+    [Fact]
+    public async Task A_blocked_key_turns_the_light_red()
+    {
+        _fake.HeadOffice.Problem = new HttpRequestException("no", null, HttpStatusCode.Unauthorized);
+
+        await Sync.RunAsync();
+
+        Assert.True(Sync.KeyRefused);
+        Assert.Equal(Health.Bad, Sync.Health);
+        Assert.Equal("Head office has blocked this till or changed its key", Sync.Status);
+    }
+}

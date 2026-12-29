@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using StoreTill.Client;
 
-namespace StoreTill.Tests;
+namespace StoreTill;
 
 /// <summary>Puts the view models together the way the till does.</summary>
 public static class TestTill

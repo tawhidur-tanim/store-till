@@ -4,6 +4,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\StoreTill.UnitTests\TestTill.cs" Link="TestTill.cs" />
     <None Include="..\..\db\demo.sql" Link="demo.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
