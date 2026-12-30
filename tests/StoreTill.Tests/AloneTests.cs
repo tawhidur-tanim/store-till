@@ -98,7 +98,7 @@ public class AloneTests(SqlServer sql)
         await db.ExecuteAsync(EmptyShop);
         var staff = new ShopStaff(sql.Db);
         foreach (var (name, manager) in new[] { ("Alex", true), ("Sam", false) })
-            await staff.AddAsync("0116", name, manager, "test", await staff.LastNumberAsync("0116"));
+            await staff.AddAsync("0116", name, manager, "test");
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), Cancel);
         await db.ExecuteAsync(script.Replace("sysutcdatetime() at", "cast('2026-06-15T18:00:00' as datetime2) at"));
         var report = new TillReport(sql.Db);

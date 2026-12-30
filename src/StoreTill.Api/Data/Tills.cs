@@ -17,35 +17,26 @@ public class Tills(DatabaseSettings settings)
         return await db.ExecuteScalarAsync<int>("select count(*) from dbo.tills where store = @store", new { store = Sql.Ansi(store) }) > 0;
     }
 
-    public async Task<string> NewCodeAsync(string store, int till, string who) => (await NewCodeAsync(store, till, who, null))!;
-
-    public async Task<string?> NewCodeAsync(string store, int till, string who, long? after)
+    public async Task<string> NewCodeAsync(string store, int till, string who)
     {
         var code = RandomNumberGenerator.GetString(CodeLetters, 10);
         await using var db = new SqlConnection(settings.ConnectionString);
-        var made = await db.ExecuteScalarAsync<bool>("""
+        await db.ExecuteAsync("""
             set xact_abort on;
             begin transaction;
             insert into dbo.tills (store, till)
             select @store, @till
             where not exists (select 1 from dbo.tills with (updlock, serializable) where store = @store and till = @till);
 
-            -- Locked first, so the same form sent twice can't pass twice.
-            declare @id int = (select id from dbo.tills with (updlock) where store = @store and till = @till);
-            declare @made bit = case when @after is null
-                or @after = (select coalesce(max(id), 0) from dbo.till_events where till_id = @id) then 1 else 0 end;
-
             update dbo.tills
             set code_hash = @hash, code_expires_at = dateadd(day, 1, sysutcdatetime())
-            where id = @id and @made = 1;
+            where store = @store and till = @till;
 
             insert into dbo.till_events (till_id, what, who)
-            select @id, 'Code made', @who
-            where @made = 1;
+            select id, 'Code made', @who from dbo.tills where store = @store and till = @till;
             commit;
-            select @made;
-            """, new { store = Sql.Ansi(store), till, hash = Hash(code), who, after });
-        return made ? code : null;
+            """, new { store = Sql.Ansi(store), till, hash = Hash(code), who });
+        return code;
     }
 
     // Another till's code changes nothing on a till already set up.

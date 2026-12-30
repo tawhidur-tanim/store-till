@@ -133,8 +133,7 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("Blocked", page);
         Assert.Null(await sql.Tills.CheckAsync(key.Id, key.Key));
 
-        page = await admin.GetStringAsync("/support/tills/S3/1", Cancel);
-        page = await (await SendFormAsync(admin, "/support/tills/S3/1", "code", ("after", LastEvent().Match(page).Groups[1].Value))).Content.ReadAsStringAsync(Cancel);
+        page = await (await SendFormAsync(admin, "/support/tills/S3/1", "code")).Content.ReadAsStringAsync(Cancel);
         var renewed = await sql.Tills.EnrolAsync(Code().Match(page).Groups[1].Value);
         Assert.NotNull(await sql.Tills.CheckAsync(renewed!.Id, renewed.Key));
     }
@@ -144,7 +143,7 @@ public partial class SupportTests(SqlServer sql)
     {
         await sql.KeyAsync("S11", 1);
         var staff = new ShopStaff(sql.Db);
-        await staff.AddAsync("S11", "Ann", false, "test", 100);
+        await staff.AddAsync("S11", "Ann", false, "test");
         var admin = await SignInAsync("Admin");
 
         foreach (var (page, form, fields) in new[]
@@ -174,19 +173,17 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Resending_the_code_form_keeps_the_code()
+    public async Task Sending_the_code_form_again_makes_a_new_code()
     {
         await sql.KeyAsync("S12", 1);
         var admin = await SignInAsync("Admin");
-        var after = ("after", LastEvent().Match(await admin.GetStringAsync("/support/tills/S12/1", Cancel)).Groups[1].Value);
-        async Task<string> SendAsync() => await (await SendFormAsync(admin, "/support/tills/S12/1", "code", after)).Content.ReadAsStringAsync(Cancel);
+        async Task<string> SendAsync() => Code().Match(await (await SendFormAsync(admin, "/support/tills/S12/1", "code")).Content.ReadAsStringAsync(Cancel)).Groups[1].Value;
 
-        var code = Code().Match(await SendAsync()).Groups[1].Value;
-        var again = await SendAsync();
+        var first = await SendAsync();
+        var second = await SendAsync();
 
-        Assert.Contains("no code was made", again);
-        Assert.DoesNotMatch(Code(), again);
-        Assert.NotNull(await sql.Tills.EnrolAsync(code));
+        Assert.Null(await sql.Tills.EnrolAsync(first));
+        Assert.NotNull(await sql.Tills.EnrolAsync(second));
     }
 
     [Fact]
@@ -561,15 +558,16 @@ public partial class SupportTests(SqlServer sql)
         using var till = await sql.TillClientAsync("S8");
         var admin = await SignInAsync("Admin");
 
-        var page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"), ("Form.Manager", "true"))).Content.ReadAsStringAsync(Cancel);
+        var page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.Name", "Alex"), ("Form.Manager", "true"))).Content.ReadAsStringAsync(Cancel);
 
         var alex = Assert.Single((await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!);
         Assert.Equal((101, "Alex", true), (alex.Number, alex.Name, alex.Manager));
         Assert.True(Pin.Matches(PinShown().Match(page).Groups[1].Value, alex.PinHash));
 
-        page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"))).Content.ReadAsStringAsync(Cancel);
-        Assert.Contains("nobody was added", page);
-        Assert.Contains("If it was this person, remove them and add them again.", page);
+        await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.Name", "Alex"), ("Form.Manager", "true"));
+        // Sent again, it adds them again.
+        Assert.Equal([101, 102], (await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!.Select(s => s.Number));
+        await SendFormAsync(admin, "/support/stores/S8/staff", "remove", ("number", "102"));
 
         await SendFormAsync(await SignInAsync("Support"), "/support/stores/S8/staff", "remove", ("number", "101"));
         Assert.Single((await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!);
@@ -584,7 +582,7 @@ public partial class SupportTests(SqlServer sql)
         Assert.DoesNotContain("Staff in this store", await admin.GetStringAsync("/support?store=S13", Cancel));
         Assert.Contains("There are no tills in store S13.", await admin.GetStringAsync("/support/stores/S13/staff", Cancel));
 
-        await SendFormAsync(admin, "/support/stores/S13/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"));
+        await SendFormAsync(admin, "/support/stores/S13/staff", "add", ("Form.Name", "Alex"));
 
         Assert.Empty(await new ShopStaff(sql.Db).ListAsync("S13", Cancel));
     }
@@ -593,10 +591,10 @@ public partial class SupportTests(SqlServer sql)
     public async Task New_staff_never_share_or_reuse_numbers()
     {
         var staff = new ShopStaff(sql.Db);
-        var both = await Task.WhenAll(staff.AddAsync("S9", "Ann", false, "test", 100), staff.AddAsync("S9", "Bea", false, "test", 100));
-        Assert.Equal(101, Assert.Single(both, b => b is not null)!.Value.Number);
-        await staff.RemoveAsync("S9", 101, "test");
-        Assert.Equal(102, (await staff.AddAsync("S9", "Cat", false, "test", await staff.LastNumberAsync("S9")))!.Value.Number);
+        var both = await Task.WhenAll(staff.AddAsync("S9", "Ann", false, "test"), staff.AddAsync("S9", "Bea", false, "test"));
+        Assert.Equal([101, 102], both.Select(b => b.Number).Order());
+        await staff.RemoveAsync("S9", 102, "test");
+        Assert.Equal(103, (await staff.AddAsync("S9", "Cat", false, "test")).Number);
     }
 
     [GeneratedRegex("PIN <strong>([0-9]{6})</strong>")]
@@ -604,9 +602,6 @@ public partial class SupportTests(SqlServer sql)
 
     [GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
     private static partial Regex Token();
-
-    [GeneratedRegex("name=\"after\" value=\"([0-9]+)\"")]
-    private static partial Regex LastEvent();
 
     [GeneratedRegex("Code: <strong>([A-Z0-9]{10})</strong>")]
     private static partial Regex Code();

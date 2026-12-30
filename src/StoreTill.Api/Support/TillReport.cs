@@ -11,7 +11,7 @@ public record ReceiptLine(string Name, int Quantity, decimal UnitPrice, int Retu
 public record RefundTotal(int Till, int Number, decimal Value, int Kept, decimal KeptValue);
 public record EarlierCount(decimal Counted, string CountedBy, DateTime CountedAt);
 public record RefusedRow(int? Receipt, DateTime TradingDay, decimal? Total, string Reason);
-public record TillEvent(long Id, DateTime At, string What, string Who);
+public record TillEvent(DateTime At, string What, string Who);
 
 public class TillReport(DatabaseSettings settings)
 {
@@ -59,7 +59,7 @@ public class TillReport(DatabaseSettings settings)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<TillEvent>("""
-            select top 20 e.id as Id, e.at as At, e.what as What, e.who as Who
+            select top 20 e.at as At, e.what as What, e.who as Who
             from dbo.till_events as e
             join dbo.tills as t on t.id = e.till_id
             where t.store = @store and t.till = @till

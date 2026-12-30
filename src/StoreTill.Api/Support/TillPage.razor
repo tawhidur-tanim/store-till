@@ -17,7 +17,6 @@
     <div class="row">
         <form method="post" @formname="code" @onsubmit="() => NewCodeAsync(context.User.Identity!.Name!)">
             <AntiforgeryToken />
-            <input type="hidden" name="after" value="@(_events.FirstOrDefault()?.Id ?? 0)" />
             <button>Make a set-up code</button>
         </form>
         @* Hidden, not removed, so a second click still has a form. *@
@@ -27,10 +26,6 @@
         </form>
     </div>
 </AuthorizeView>
-@if (_changed)
-{
-    <p role="alert">Something happened to this till since you opened this page, so no code was made. Check the history below and try again.</p>
-}
 @if (_code is not null)
 {
     <p role="status">Code: <strong>@_code</strong>. It works once, for a day. The till's old key stops working when it is used.</p>
@@ -168,13 +163,11 @@ else
     private int _number;
     private int _ahead;
     private string? _code;
-    private bool _changed;
 
     [Parameter] public string Store { get; set; } = "";
     [Parameter] public int Till { get; set; }
     [SupplyParameterFromQuery] private string? Day { get; set; }
     [SupplyParameterFromQuery] private string? Receipt { get; set; }
-    [SupplyParameterFromForm(FormName = "code", Name = "after")] private long After { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -206,8 +199,7 @@ else
 
     private async Task NewCodeAsync(string who)
     {
-        _code = await Tills.NewCodeAsync(Store, Till, who, After);
-        _changed = _code is null;
+        _code = await Tills.NewCodeAsync(Store, Till, who);
         await LoadAsync();
     }
 

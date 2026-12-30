@@ -17,26 +17,19 @@ public class ShopStaff(DatabaseSettings settings)
             """, new { store = Sql.Ansi(store) }, cancel);
     }
 
-    public async Task<int> LastNumberAsync(string store)
-    {
-        await using var db = new SqlConnection(settings.ConnectionString);
-        return await db.QuerySingleAsync<int>("select coalesce(max(number), 100) from dbo.shop_staff where store = @store", new { store = Sql.Ansi(store) });
-    }
-
-    public async Task<(int Number, string Pin)?> AddAsync(string store, string name, bool manager, string who, int after)
+    public async Task<(int Number, string Pin)> AddAsync(string store, string name, bool manager, string who)
     {
         var pin = Pin.New();
         await using var db = new SqlConnection(settings.ConnectionString);
         // Numbers are never reused.
-        var number = await db.QuerySingleOrDefaultAsync<int?>("""
+        var number = await db.QuerySingleAsync<int>("""
             insert into dbo.shop_staff (store, number, name, manager, pin_hash, added_by)
             output inserted.number
             select @store, coalesce(max(number), 100) + 1, @name, @manager, @hash, @who
             from dbo.shop_staff with (updlock, serializable)
             where store = @store
-            having coalesce(max(number), 100) = @after
-            """, new { store = Sql.Ansi(store), name, manager, hash = Pin.Hash(pin), who, after });
-        return number is { } added ? (added, pin) : null;
+            """, new { store = Sql.Ansi(store), name, manager, hash = Pin.Hash(pin), who });
+        return (number, pin);
     }
 
     public async Task RemoveAsync(string store, int number, string who)

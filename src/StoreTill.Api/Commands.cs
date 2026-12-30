@@ -40,8 +40,8 @@ public static class Commands
                     break;
                 }
                 var staff = app.Services.GetRequiredService<ShopStaff>();
-                var added = await staff.AddAsync(store, name, args[3] == "Manager", "Command line", await staff.LastNumberAsync(store));
-                Answer(added is not null, added is null ? "Someone else was added at the same time. Try again." : $"{name}, {args[3].ToLowerInvariant()}: number {added?.Number}, PIN {added?.Pin}");
+                var added = await staff.AddAsync(store, name, args[3] == "Manager", "Command line");
+                Answer(true, $"{name}, {args[3].ToLowerInvariant()}: number {added.Number}, PIN {added.Pin}");
                 break;
 
             case ["staff", var name, var role]:
