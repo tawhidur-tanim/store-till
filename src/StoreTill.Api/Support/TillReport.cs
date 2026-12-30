@@ -1,4 +1,3 @@
-using System.Globalization;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api.Data;
@@ -77,7 +76,7 @@ public class TillReport(DatabaseSettings settings)
                   union all
                   select store, till, trading_day, sold_at, received_at from dbo.refund_exceptions) as s
             where trading_day = cast(@day as date) and store = @store and till = @till and sold_at > dateadd(minute, 5, received_at)
-            """, new { store = Sql.Ansi(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel)).Single();
+            """, new { store = Sql.Ansi(store), till, day = Sql.Date(day) }, cancel)).Single();
     }
 
     public async Task<IEnumerable<RefusedRow>> RefusedAsync(string store, int till, CancellationToken cancel = default)
@@ -103,7 +102,7 @@ public class TillReport(DatabaseSettings settings)
             join dbo.cash_counts as c on c.store = e.store and c.trading_day = e.trading_day and c.till = e.till
             where e.store = @store and e.trading_day = cast(@day as date)
               and (e.counted <> c.counted or e.counted_by <> c.counted_by)
-            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
+            """, new { store = Sql.Ansi(store), day = Sql.Date(day) }, cancel);
     }
 
     public async Task<List<EarlierCount>> EarlierCountsAsync(string store, int till, DateOnly day, CancellationToken cancel = default)
@@ -114,7 +113,7 @@ public class TillReport(DatabaseSettings settings)
             from dbo.earlier_counts
             where store = @store and trading_day = cast(@day as date) and till = @till
             order by counted_at
-            """, new { store = Sql.Ansi(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
+            """, new { store = Sql.Ansi(store), till, day = Sql.Date(day) }, cancel);
     }
 
     public async Task<IEnumerable<RefundRow>> RefundsAsync(string store, int till, DateOnly day, CancellationToken cancel = default)
@@ -132,7 +131,7 @@ public class TillReport(DatabaseSettings settings)
             left join dbo.shop_staff as approver on approver.store = r.store and approver.number = r.approved_by
             where r.trading_day = cast(@day as date) and r.store = @store and r.till = @till
             order by r.sold_at
-            """, new { store = Sql.Ansi(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
+            """, new { store = Sql.Ansi(store), till, day = Sql.Date(day) }, cancel);
     }
 
     public async Task<IEnumerable<RefundTotal>> RefundTotalsAsync(string store, DateOnly day, CancellationToken cancel = default)
@@ -149,7 +148,7 @@ public class TillReport(DatabaseSettings settings)
                   from dbo.refund_exceptions
                   where store = @store and trading_day = cast(@day as date)) as refunds
             group by till
-            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
+            """, new { store = Sql.Ansi(store), day = Sql.Date(day) }, cancel);
     }
 
     public async Task<(ReceiptRow Sale, List<ReceiptLine> Lines)?> ReceiptAsync(string store, int till, DateOnly day, int receipt, CancellationToken cancel = default)
@@ -168,7 +167,7 @@ public class TillReport(DatabaseSettings settings)
             left join dbo.shop_staff as seller on seller.store = s.store and seller.number = s.sold_by
             where s.trading_day = cast(@day as date) and s.store = @store and s.till = @till and s.receipt = @receipt
             order by s.sold_at desc
-            """, new { store = Sql.Ansi(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), receipt }, cancel)).FirstOrDefault();
+            """, new { store = Sql.Ansi(store), till, day = Sql.Date(day), receipt }, cancel)).FirstOrDefault();
         if (sale is null)
             return null;
         var lines = await db.ReadAsync<ReceiptLine>("""
@@ -180,7 +179,7 @@ public class TillReport(DatabaseSettings settings)
             from dbo.sale_lines as l
             where l.trading_day = cast(@day as date) and l.sale_id = @Id
             order by l.line_number
-            """, new { sale.Id, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
+            """, new { sale.Id, day = Sql.Date(day) }, cancel);
         return (sale, lines.ToList());
     }
 }

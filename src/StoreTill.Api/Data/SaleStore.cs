@@ -62,7 +62,7 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
             where not exists (select 1 from dbo.refused_sales with (updlock, serializable) where store = @store and till = @till and id = @Id)
             """, refused.Select(r => new
         {
-            store = Sql.Ansi(store), till, r.Sale.Id, r.Sale.Receipt, TradingDay = r.Sale.TradingDay.ToDateTime(default),
+            store = Sql.Ansi(store), till, r.Sale.Id, r.Sale.Receipt, TradingDay = Sql.Date(r.Sale.TradingDay),
             Total = SaleRules.IsMoney(r.Sale.Total) ? r.Sale.Total : (decimal?)null, r.Reason
         }));
         // Only the newest, so a stolen key can't fill the database.

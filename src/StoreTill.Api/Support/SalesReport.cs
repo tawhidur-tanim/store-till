@@ -71,6 +71,6 @@ public class SalesReport(DatabaseSettings settings)
     private async Task<List<T>> QueryAsync<T>(string sql, string? store, DateOnly from, DateOnly to, CancellationToken cancel)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        return await db.ReadAsync<T>(sql, new { store = Sql.Ansi(store), from = from.ToDateTime(default), to = to.ToDateTime(default) }, cancel);
+        return await db.ReadAsync<T>(sql, new { store = Sql.Ansi(store), from = Sql.Date(from), to = Sql.Date(to) }, cancel);
     }
 }

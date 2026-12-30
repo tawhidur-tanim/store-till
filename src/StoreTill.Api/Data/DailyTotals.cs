@@ -20,7 +20,7 @@ public class DailyTotals(DatabaseSettings settings) : IDailyTotals
         foreach (var (store, day) in arrived)
         {
             stop.ThrowIfCancellationRequested();
-            var shopDay = new { store = Sql.Ansi(store), day };
+            var shopDay = new { store = Sql.Ansi(store), day = Sql.Date(DateOnly.FromDateTime(day)) };
             await using var transaction = await db.BeginTransactionAsync(stop);
             // Locks the day's rows first, so the next read sees every sale that got in.
             await db.ExecuteAsync(new CommandDefinition(

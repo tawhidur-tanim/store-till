@@ -98,7 +98,7 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
             where s.store = @store and d.trading_day between cast(@from as date) and cast(@to as date)
             group by p.barcode, p.name, s.quantity
             having sum(d.quantity) > 0
-            """, new { store = Sql.Ansi(store), from = today.AddDays(1 - SalesDays).ToDateTime(default), to = today.ToDateTime(default) }, cancel);
+            """, new { store = Sql.Ansi(store), from = Sql.Date(today.AddDays(1 - SalesDays)), to = Sql.Date(today) }, cancel);
         return sold.Where(i => i.Order > 0).OrderBy(i => i.DaysLeft).ThenBy(i => i.Name).ToList();
     }
 

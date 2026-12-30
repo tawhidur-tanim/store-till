@@ -100,7 +100,7 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
         await db.ExecuteAsync("""
             insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
             select @day, sale_id, line_number, barcode, name, quantity, unit_price from @lines
-            """, new { day = refund.TradingDay.ToDateTime(default), lines = Lines(refund) }, transaction);
+            """, new { day = Sql.Date(refund.TradingDay), lines = Lines(refund) }, transaction);
         // It is stored now, so the kept copy goes or it would count twice.
         await db.ExecuteAsync("delete from dbo.refund_exceptions where id = @Id", Sql.Row(refund), transaction);
     }

@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Core;
@@ -28,6 +29,9 @@ internal static class Sql
             throw new OperationCanceledException("The read was cancelled.", e, cancel);
         }
     }
+
+    // As text, which SQL Server reads the same in any language.
+    public static string Date(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     // store is varchar. As nvarchar the index isn't used.
     public static DbString Ansi(string? value) => new() { Value = value, IsAnsi = true };
@@ -129,7 +133,7 @@ internal static class Sql
 
     public static object Row(Sale sale, string? problem = null) => new
     {
-        sale.Id, Store = Ansi(sale.Store), sale.Till, TradingDay = sale.TradingDay.ToDateTime(default),
+        sale.Id, Store = Ansi(sale.Store), sale.Till, TradingDay = Date(sale.TradingDay),
         SoldAt = sale.SoldAt.UtcDateTime, Payment = sale.Payment.ToString(), sale.Total, sale.RefundOf, sale.SoldBy, sale.ApprovedBy, sale.Receipt, sale.Restock, problem
     };
 }
