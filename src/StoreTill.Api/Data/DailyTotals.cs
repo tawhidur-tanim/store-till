@@ -55,21 +55,6 @@ public class DailyTotals(DatabaseSettings settings) : IDailyTotals
         }
     }
 
-    public async Task<int> FillAsync(Action<DateTime>? filled = null)
-    {
-        await using var db = new SqlConnection(settings.ConnectionString);
-        await db.OpenAsync();
-        var days = (await db.QueryAsync<DateTime>("select distinct trading_day from dbo.sales order by trading_day", commandTimeout: 600)).ToList();
-        foreach (var day in days)
-        {
-            await using var transaction = await db.BeginTransactionAsync();
-            await FillDayAsync(db, transaction, day);
-            await transaction.CommitAsync();
-            filled?.Invoke(day);
-        }
-        return days.Count;
-    }
-
     // Locks the whole table, so new sales wait and are added on top.
     public static Task FillDayAsync(SqlConnection db, DbTransaction transaction, DateTime day) => db.ExecuteAsync("""
         -- On its own, so the lock is taken before the shops are read.

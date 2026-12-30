@@ -37,10 +37,7 @@ dotnet test --project tests/StoreTill.WindowTests --explicit only
 ```powershell
 dotnet build
 dotnet run --no-build --project src/StoreTill.Api -- update-database
-dotnet run --no-build --project src/StoreTill.Api -- fill-totals
 ```
-
-`fill-totals` is only for a database that already had sales. Run it once, after the new API is running.
 
 ## A till with a problem
 

@@ -49,68 +49,6 @@ public class LoadTests(SqlServer sql)
     }
 
     [Fact]
-    public async Task Sales_wait_while_totals_are_refilled()
-    {
-        var cancel = TestContext.Current.CancellationToken;
-        var store = new SaleStore(sql.Db);
-        var totals = new DailyTotals(sql.Db);
-        var day = new DateOnly(2021, 7, 1);
-        Sale Sale(string code, string item) => new(Guid.NewGuid(), code, 1, day, DateTimeOffset.UtcNow, PaymentMethod.Card, 2m, [new SaleLine(item, "Item", 1, 2m)]);
-        await store.SaveSalesAsync([Sale("F1", "1"), Sale("F1", "1"), Sale("F1", "2")]);
-        await using var db = new SqlConnection(sql.ConnectionString);
-        async Task<List<(string, long, decimal)>> TotalsAsync() => (await db.QueryAsync<(string, long, decimal)>(
-            "select store, quantity, amount from dbo.daily_items where store in ('F1', 'F2') and trading_day = '2021-07-01' order by store, barcode")).ToList();
-        await db.ExecuteAsync("delete from dbo.daily_items where store = 'F1'");
-
-        await totals.FillAsync();
-        await totals.FillAsync();
-        Assert.Equal([("F1", 2L, 4m), ("F1", 1L, 2m)], await TotalsAsync());
-
-        await db.OpenAsync(cancel);
-        var transaction = await db.BeginTransactionAsync(cancel);
-        await DailyTotals.FillDayAsync(db, transaction, day.ToDateTime(default));
-        var selling = store.SaveSalesAsync([Sale("F2", "1")]);
-        await Task.Delay(500, cancel);
-        Assert.False(selling.IsCompleted);
-        await transaction.CommitAsync(cancel);
-        await selling;
-
-        Assert.Equal([("F1", 2L, 4m), ("F1", 1L, 2m), ("F2", 1L, 2m)], await TotalsAsync());
-    }
-
-    [Fact]
-    public async Task A_first_sale_can_arrive_during_a_fill()
-    {
-        var cancel = TestContext.Current.CancellationToken;
-        await using var saving = new SqlConnection(sql.ConnectionString);
-        await saving.OpenAsync(cancel);
-        // Enough rows to get the query plan a real database would.
-        await saving.ExecuteAsync("""
-            insert into dbo.daily_items (store, trading_day, barcode, quantity, amount)
-            select 'FILLER', '2021-07-03', concat('', row_number() over (order by (select null))), 1, 1
-            from sys.all_columns as a cross join (values (1), (2), (3), (4), (5), (6), (7), (8), (9), (10)) as b (n)
-            """);
-        var sale = await saving.BeginTransactionAsync(cancel);
-        var id = Guid.NewGuid();
-        await saving.ExecuteAsync("""
-            insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total) values (@id, 'F3', 1, '2021-07-02', '2021-07-02T10:00:00', 'Card', 2);
-            insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price) values ('2021-07-02', @id, 1, '1', 'Item', 1, 2);
-            insert into dbo.daily_items (store, trading_day, barcode, quantity, amount) values ('F3', '2021-07-02', '1', 1, 2);
-            """, new { id }, sale);
-        await using var filling = new SqlConnection(sql.ConnectionString);
-        await filling.OpenAsync(cancel);
-        var fill = await filling.BeginTransactionAsync(cancel);
-
-        var filled = DailyTotals.FillDayAsync(filling, fill, new DateTime(2021, 7, 2));
-        await Task.Delay(1000, cancel);
-        await sale.CommitAsync(cancel);
-        await filled;
-        await fill.CommitAsync(cancel);
-
-        Assert.Equal(1, await saving.ExecuteScalarAsync<long>("select sum(quantity) from dbo.daily_items where store = 'F3'"));
-    }
-
-    [Fact]
     public async Task The_load_tools_products_have_their_own_barcodes()
     {
         await new History(sql.ConnectionString).LoadAsync(new DateOnly(2021, 5, 1), 1, 1);

@@ -24,11 +24,6 @@ public static class Commands
                 Console.WriteLine(wrong == 0 ? "The daily totals are right." : $"Put right {wrong} daily totals.");
                 break;
 
-            case ["fill-totals"]:
-                var days = await app.Services.GetRequiredService<DailyTotals>().FillAsync(day => Console.WriteLine($"{day:dd MMM yyyy}"));
-                Console.WriteLine($"Filled the daily totals for {days} days.");
-                break;
-
             // code 0116 1: a set-up code for store 0116, till 1
             case ["code", var store, var till] when int.TryParse(till, out var number) && number > 0:
                 if (IsStoreCode(store))
@@ -59,7 +54,7 @@ public static class Commands
                 Answer(removal.Problem is null, removal.Problem ?? $"Removed {leaver}.");
                 break;
 
-            case ["code" or "person" or "staff" or "remove-staff" or "update-database" or "check-totals" or "fill-totals", ..]:
+            case ["code" or "person" or "staff" or "remove-staff" or "update-database" or "check-totals", ..]:
                 Answer(false, "The command is wrong. They are listed in Commands.cs.");
                 break;
 
