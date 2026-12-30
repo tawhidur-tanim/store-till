@@ -11,7 +11,8 @@ public record RefundableSale(Sale Sale, string Time, string Paid, decimal Total,
     public override string ToString() => $"{Time}, {Paid}, {Total.Pounds()}";
 }
 
-public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewModel signIn, StaffCheck check, IReceiptPrinter printer, Sync sync, TimeProvider clock) : ObservableObject
+public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewModel signIn, StaffCheck check, IReceiptPrinter printer, Sync sync,
+    TimeProvider clock) : ObservableObject
 {
     private const int DaysToReturn = 28;
 

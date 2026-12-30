@@ -55,7 +55,7 @@ else
                 @foreach (var shop in _shops)
                 {
                     <tr>
-                        <td><a href="/support/sales?store=@Uri.EscapeDataString(shop.Store)&from=@_from.ToString("yyyy-MM-dd")&to=@_to.ToString("yyyy-MM-dd")">@shop.Store</a></td>
+                        <td><a href="@ShopLink(shop.Store)">@shop.Store</a></td>
                         <td>@shop.Quantity.ToString("N0")</td>
                         <td>@shop.Amount.ToString("C")</td>
                     </tr>
@@ -118,6 +118,8 @@ else
         if (Store is not null)
             _hours = await Report.HoursAsync(Store, _day, cancel);
     }
+
+    private string ShopLink(string store) => $"/support/sales?store={Uri.EscapeDataString(store)}&from={_from:yyyy-MM-dd}&to={_to:yyyy-MM-dd}";
 
     private IEnumerable<(string, decimal)> EveryHour() => _hours.Select(h => ($"{h.Hour:00}:00", h.Amount));
 

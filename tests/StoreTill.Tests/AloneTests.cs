@@ -130,7 +130,8 @@ public class AloneTests(SqlServer sql)
             await stock.CountAsync(Guid.NewGuid(), "0116", [new("5000000000017", 100, new DateTime(2026, 6, 14, 12, 0, 0, DateTimeKind.Utc))], "Sam");
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), cancel);
         Task RunAsync(string now) => db.ExecuteAsync(script.Replace("sysutcdatetime() at", $"cast('{now}' as datetime2) at"));
-        Task<IEnumerable<(string, long)>> KeptAsync() => db.QueryAsync<(string, long)>("select barcode, quantity from dbo.stock where store = '0116' order by barcode");
+        Task<IEnumerable<(string, long)>> KeptAsync() => db.QueryAsync<(string, long)>(
+            "select barcode, quantity from dbo.stock where store = '0116' order by barcode");
 
         await RunAsync("2026-06-15T18:00:00");
         if (!countedFirst)
@@ -208,7 +209,8 @@ public class AloneTests(SqlServer sql)
     [Fact]
     public async Task A_refund_racing_its_sale_counts_once()
     {
-        var sale = new Sale(Guid.NewGuid(), "W3", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        var sale = new Sale(Guid.NewGuid(), "W3", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m,
+            [new SaleLine("1", "T-shirt", 1, 8m)]);
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow);
         var database = new RefundRepository(sql.Db);
         await using var db = new SqlConnection(sql.ConnectionString);
@@ -234,7 +236,8 @@ public class AloneTests(SqlServer sql)
     [Fact]
     public async Task A_refund_picked_to_end_a_deadlock_is_tried_again()
     {
-        var sale = new Sale(Guid.NewGuid(), "W2", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        var sale = new Sale(Guid.NewGuid(), "W2", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m,
+            [new SaleLine("1", "T-shirt", 1, 8m)]);
         var database = new RefundRepository(sql.Db);
         await new SaleRepository(sql.Db).SaveSalesAsync([sale]);
         await using var db = new SqlConnection(sql.ConnectionString);

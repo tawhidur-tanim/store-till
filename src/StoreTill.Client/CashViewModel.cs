@@ -14,7 +14,8 @@ public record ClueRow(string Time, string Amount, string Items, string Explanati
 
 public enum CashResult { None, Matches, Short, Over }
 
-public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice headOffice, SignInViewModel signIn, Sync sync, TimeProvider clock, ITillLog log) : ObservableObject
+public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice headOffice, SignInViewModel signIn, Sync sync, TimeProvider clock,
+    ITillLog log) : ObservableObject
 {
     private const string Start = "Count the cash, without the float.";
     [ObservableProperty] private string _countedCash = "";

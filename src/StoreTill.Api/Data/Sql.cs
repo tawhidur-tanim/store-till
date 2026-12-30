@@ -107,7 +107,8 @@ internal static class Sql
             Columns =
             {
                 { "id", typeof(Guid) }, { "store", typeof(string) }, { "till", typeof(int) }, { "trading_day", typeof(DateTime) },
-                { "sold_at", typeof(DateTime) }, { "payment", typeof(string) }, { "total", typeof(decimal) }, { "sold_by", typeof(int) }, { "receipt", typeof(int) }
+                { "sold_at", typeof(DateTime) }, { "payment", typeof(string) }, { "total", typeof(decimal) },
+                { "sold_by", typeof(int) }, { "receipt", typeof(int) }
             }
         };
         foreach (var s in sales)
@@ -134,6 +135,7 @@ internal static class Sql
     public static object Row(Sale sale, string? problem = null) => new
     {
         sale.Id, Store = Ansi(sale.Store), sale.Till, TradingDay = Date(sale.TradingDay),
-        SoldAt = sale.SoldAt.UtcDateTime, Payment = sale.Payment.ToString(), sale.Total, sale.RefundOf, sale.SoldBy, sale.ApprovedBy, sale.Receipt, sale.Restock, problem
+        SoldAt = sale.SoldAt.UtcDateTime, Payment = sale.Payment.ToString(), sale.Total,
+        sale.RefundOf, sale.SoldBy, sale.ApprovedBy, sale.Receipt, sale.Restock, problem
     };
 }

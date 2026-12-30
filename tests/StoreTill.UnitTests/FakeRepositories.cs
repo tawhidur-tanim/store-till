@@ -37,7 +37,8 @@ public class FakeCashRepository : ICashRepository
 
     public decimal? LookedFor { get; private set; }
 
-    public Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day, CancellationToken cancel = default) => Task.FromResult<IEnumerable<TillTotals>>(Totals);
+    public Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day, CancellationToken cancel = default) =>
+        Task.FromResult<IEnumerable<TillTotals>>(Totals);
 
     public Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference, CancellationToken cancel = default)
     {

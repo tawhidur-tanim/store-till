@@ -30,7 +30,8 @@ public class StockReport(DatabaseSettings settings, IStockRepository stock)
 
     private const string Matches = " (@search is null or p.name like @like escape '\\' or p.barcode = @code) ";
 
-    public async Task<(List<(StockRow Item, string? Recount)> Rows, int Total)> PageAsync(string store, string? search, int page, CancellationToken cancel = default)
+    public async Task<(List<(StockRow Item, string? Recount)> Rows, int Total)> PageAsync(string store, string? search, int page,
+        CancellationToken cancel = default)
     {
         var recount = (await stock.ToRecountAsync(store, cancel)).GroupBy(r => r.Barcode)
             .ToDictionary(g => g.Key, g => string.Join(". ", g.Select(r => r.Why)));
@@ -86,7 +87,8 @@ public class StockReport(DatabaseSettings settings, IStockRepository stock)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return (await db.ReadAsync<BookedDelivery>(
-            "select form_id as FormId, saved_at as SavedAt, who as Who from dbo.deliveries where store = @store and note = @note", new { store = Sql.Ansi(store), note }, cancel)).SingleOrDefault();
+            "select form_id as FormId, saved_at as SavedAt, who as Who from dbo.deliveries where store = @store and note = @note",
+                new { store = Sql.Ansi(store), note }, cancel)).SingleOrDefault();
     }
 
     private static DynamicParameters Values(string store, string? search, object more)

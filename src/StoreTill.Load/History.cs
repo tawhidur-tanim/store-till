@@ -24,7 +24,8 @@ public class History(string connectionString)
         var dates = new List<DateOnly>();
         await using (var db = new SqlConnection(connectionString))
             foreach (var day in Enumerable.Range(0, days).Select(d => lastDay.AddDays(d - days + 1)))
-                if (!await db.ExecuteScalarAsync<bool>("select cast(case when exists (select 1 from dbo.sales where trading_day = cast(@day as date)) then 1 else 0 end as bit)",
+                if (!await db.ExecuteScalarAsync<bool>(
+                        "select cast(case when exists (select 1 from dbo.sales where trading_day = cast(@day as date)) then 1 else 0 end as bit)",
                         new { day = day.ToString("yyyy-MM-dd") }))
                     dates.Add(day);
         if (dates.Count < days)
@@ -103,7 +104,8 @@ public class History(string connectionString)
     {
         var date = day.ToDateTime(default);
         var shop = new Shop(day.DayNumber);
-        var sales = Table(SaleColumns, typeof(Guid), typeof(string), typeof(int), typeof(DateTime), typeof(DateTime), typeof(string), typeof(decimal), typeof(Guid), typeof(int));
+        var sales = Table(SaleColumns, typeof(Guid), typeof(string), typeof(int), typeof(DateTime), typeof(DateTime), typeof(string), typeof(decimal),
+            typeof(Guid), typeof(int));
         var lines = Table(LineColumns, typeof(DateTime), typeof(Guid), typeof(int), typeof(string), typeof(string), typeof(int), typeof(decimal));
         var counts = Table(CountColumns, typeof(string), typeof(DateTime), typeof(int), typeof(decimal), typeof(string));
 
@@ -119,7 +121,8 @@ public class History(string connectionString)
 
                 foreach (var (receipt, sale) in made.Index())
                 {
-                    sales.Rows.Add(sale.Id, store, till, date, sale.SoldAt.UtcDateTime, sale.Payment, sale.Total, (object?)sale.RefundOf ?? DBNull.Value, receipt + 1);
+                    sales.Rows.Add(sale.Id, store, till, date, sale.SoldAt.UtcDateTime, sale.Payment, sale.Total, (object?)sale.RefundOf ?? DBNull.Value,
+                        receipt + 1);
                     for (var i = 0; i < sale.Lines.Count; i++)
                         lines.Rows.Add(date, sale.Id, i + 1, sale.Lines[i].Barcode, sale.Lines[i].Name, sale.Lines[i].Quantity, sale.Lines[i].UnitPrice);
                 }
@@ -157,7 +160,8 @@ public class History(string connectionString)
 
         static async Task CopyAsync(SqlTransaction transaction, string name, DataTable table)
         {
-            using var copy = new SqlBulkCopy(transaction.Connection!, SqlBulkCopyOptions.TableLock | SqlBulkCopyOptions.CheckConstraints, transaction) { DestinationTableName = name, BulkCopyTimeout = 600 };
+            using var copy = new SqlBulkCopy(transaction.Connection!, SqlBulkCopyOptions.TableLock | SqlBulkCopyOptions.CheckConstraints,
+                transaction) { DestinationTableName = name, BulkCopyTimeout = 600 };
             foreach (DataColumn column in table.Columns)
                 copy.ColumnMappings.Add(column.ColumnName, column.ColumnName);
             await copy.WriteToServerAsync(table);

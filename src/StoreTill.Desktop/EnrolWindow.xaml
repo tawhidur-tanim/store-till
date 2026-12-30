@@ -8,6 +8,7 @@
         <Label Content="_Code from support" Target="{Binding ElementName=CodeBox}" Padding="0,0,0,4" />
         <TextBox x:Name="CodeBox" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" MaxLength="20" />
         <TextBlock local:Live.Text="{Binding Message}" TextWrapping="Wrap" Margin="0,12" AutomationProperties.LiveSetting="Polite" />
-        <Button Content="Set up" IsDefault="True" Padding="32,10" Style="{StaticResource Primary}" HorizontalAlignment="Left" Command="{Binding EnrolCommand}" />
+        <Button Content="Set up" IsDefault="True" Padding="32,10" Style="{StaticResource Primary}" HorizontalAlignment="Left"
+                Command="{Binding EnrolCommand}" />
     </StackPanel>
 </Window>

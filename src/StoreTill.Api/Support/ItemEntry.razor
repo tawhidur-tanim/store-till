@@ -21,7 +21,8 @@ else
                     <td>@item.Name</td>
                     <td class="muted">@item.Barcode</td>
                     <td class="number">@(item.OnHand?.ToString() ?? "Not counted yet")</td>
-                    <td><input name="n_@item.Barcode" value="@Boxes.GetValueOrDefault(item.Barcode)" inputmode="numeric" size="6" maxlength="6" aria-label="@Heading, @item.Name" /></td>
+                    <td><input name="n_@item.Barcode" value="@Boxes.GetValueOrDefault(item.Barcode)"
+                        inputmode="numeric" size="6" maxlength="6" aria-label="@Heading, @item.Name" /></td>
                 </tr>
             }
         </tbody>

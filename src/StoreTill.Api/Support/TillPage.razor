@@ -11,7 +11,8 @@
     <p>There is no such till.</p>
     return;
 }
-<p>@(_till.Problem ?? "No problems"). Last heard from: @(_till.LastSeen?.ToUk().ToString("dd MMM HH:mm") ?? "never"). Waiting: @_till.Waiting. Refused: @_till.Refused.</p>
+<p>@(_till.Problem ?? "No problems"). Last heard from: @(_till.LastSeen?.ToUk().ToString("dd MMM HH:mm") ?? "never").
+    Waiting: @_till.Waiting. Refused: @_till.Refused.</p>
 
 <AuthorizeView Roles="Admin">
     <div class="row">
@@ -39,7 +40,8 @@
 @if (_receipt is var (sale, lines))
 {
     <h2>Receipt @Store-@Till-@_number</h2>
-    <p>@(sale.IsRefund ? "Refund" : "Sale") at @sale.SoldAt.ToUk().ToString("HH:mm"), @sale.Total.ToString("C") by @sale.Payment.ToLowerInvariant()@(sale.SoldBy is null ? "" : $", served by {sale.SoldBy}").</p>
+    <p>@(sale.IsRefund ? "Refund" : "Sale") at @sale.SoldAt.ToUk().ToString("HH:mm"),
+        @sale.Total.ToString("C") by @sale.Payment.ToLowerInvariant()@(sale.SoldBy is null ? "" : $", served by {sale.SoldBy}").</p>
     @if (sale.Found > 1)
     {
         <p>The till used this number @sale.Found times that day. This is the latest.</p>
@@ -95,7 +97,8 @@ else
         }
         else if (_totals.Difference is { } difference)
         {
-            <text>Counted @_totals.Counted!.Value.ToString("C") by @_totals.CountedBy, @(difference == 0 ? "which matches" : TillTotals.OverOrShort(difference)).</text>
+            <text>Counted @_totals.Counted!.Value.ToString("C") by @_totals.CountedBy,
+                @(difference == 0 ? "which matches" : TillTotals.OverOrShort(difference)).</text>
         }
         else
         {
@@ -119,7 +122,8 @@ else
         <tbody>
             @foreach (var c in _clues)
             {
-                <tr><td>@c.SoldAt?.UtcDateTime.ToUk().ToString("HH:mm")</td><td>@c.Amount.ToString("C")</td><td>@c.Items</td><td>@c.Kind.Explain(c.Amount)</td></tr>
+                <tr><td>@c.SoldAt?.UtcDateTime.ToUk().ToString("HH:mm")</td><td>@c.Amount.ToString("C")</td>
+                    <td>@c.Items</td><td>@c.Kind.Explain(c.Amount)</td></tr>
             }
         </tbody>
     </table>
@@ -132,7 +136,8 @@ else
         <tbody>
             @foreach (var r in _refunds)
             {
-                <tr><td>@r.SoldAt.ToUk().ToString("HH:mm")</td><td>@r.Total.ToString("C")</td><td>@r.Payment</td><td>@r.SoldBy</td><td>@r.ApprovedBy</td><td>@r.Problem</td></tr>
+                <tr><td>@r.SoldAt.ToUk().ToString("HH:mm")</td><td>@r.Total.ToString("C")</td><td>@r.Payment</td>
+                    <td>@r.SoldBy</td><td>@r.ApprovedBy</td><td>@r.Problem</td></tr>
             }
         </tbody>
     </table>

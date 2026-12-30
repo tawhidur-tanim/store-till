@@ -5,7 +5,8 @@ namespace StoreTill;
 
 public static class TestTill
 {
-    public static TillViewModel Build(string store, ILocalSales sales, IHeadOffice headOffice, IReceiptPrinter printer, TimeProvider clock, TestLog? log = null) =>
+    public static TillViewModel Build(string store, ILocalSales sales, IHeadOffice headOffice, IReceiptPrinter printer, TimeProvider clock,
+        TestLog? log = null) =>
         new ServiceCollection()
             .AddSingleton(new ThisTill(store, 1))
             .AddSingleton(sales)

@@ -21,7 +21,8 @@ public class ApiTests(SqlServer sql)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private static Sale NewSale(string store, PaymentMethod payment = PaymentMethod.Cash, decimal price = 8m, int till = 1) =>
-        new(Guid.NewGuid(), store, till, Day, new DateTimeOffset(Day.ToDateTime(TimeOnly.FromDateTime(DateTime.UtcNow)), TimeSpan.Zero), payment, price, [new SaleLine("5000000000017", "White T-shirt", 1, price)]);
+        new(Guid.NewGuid(), store, till, Day, new DateTimeOffset(Day.ToDateTime(TimeOnly.FromDateTime(DateTime.UtcNow)), TimeSpan.Zero), payment, price,
+            [new SaleLine("5000000000017", "White T-shirt", 1, price)]);
 
     private async Task<List<SaleReply>> SendAllAsync(params Sale[] sales)
     {
@@ -63,7 +64,8 @@ public class ApiTests(SqlServer sql)
     public async Task Outside_Development_https_is_required()
     {
         await using var app = sql.With("https_port", "443");
-        HttpClient Browser(string address) => app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri(address) });
+        HttpClient Browser(string address) => app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false,
+            BaseAddress = new Uri(address) });
 
         var moved = await Browser("http://head-office").GetAsync("support/login", Cancel);
         var page = await Browser("https://head-office").GetAsync("support/login", Cancel);

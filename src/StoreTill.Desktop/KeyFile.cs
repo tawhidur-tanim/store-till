@@ -15,7 +15,8 @@ public class KeyFile(string path)
         var saved = JsonSerializer.Deserialize<TillKey>(File.ReadAllText(path))!;
         try
         {
-            return saved with { Key = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(saved.Key), null, DataProtectionScope.CurrentUser)) };
+            var key = ProtectedData.Unprotect(Convert.FromBase64String(saved.Key), null, DataProtectionScope.CurrentUser);
+            return saved with { Key = Encoding.UTF8.GetString(key) };
         }
         catch (Exception e) when (e is CryptographicException or FormatException)
         {

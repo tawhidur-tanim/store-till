@@ -30,7 +30,8 @@
     <div class="row">
         <label>Counted at, UK time <input type="datetime-local" name="at" value="@At" min="2020-01-01T00:00" step="1" /></label>
     </div>
-    <p class="muted">Everything on this form counts as counted at this time, so set it to when you were at the shelf. Sales and deliveries after it are taken into account.</p>
+    <p class="muted">Everything on this form counts as counted at this time, so set it to when you were at the shelf.
+        Sales and deliveries after it are taken into account.</p>
     <ItemEntry Rows="Rows" Boxes="Boxes" Total="Total" Search="@Search" Lines="@Lines" Heading="Counted" />
     @* After Find, so Enter doesn't save. *@
     <p><button name="do" value="save" class="main">Save count</button></p>

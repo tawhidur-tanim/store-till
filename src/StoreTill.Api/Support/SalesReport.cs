@@ -23,7 +23,8 @@ public class SalesReport(DatabaseSettings settings)
         order by trading_day
         """, store, from, to, cancel);
 
-    public async Task<RefundsMade> RefundsAsync(string? store, DateOnly from, DateOnly to, CancellationToken cancel = default) => (await QueryAsync<RefundsMade>($"""
+    public async Task<RefundsMade> RefundsAsync(string? store, DateOnly from, DateOnly to, CancellationToken cancel = default) =>
+        (await QueryAsync<RefundsMade>($"""
         select count(*) as Number, coalesce(-sum(total), 0) as Value
         from dbo.sales
         where refund_of is not null and {Where(store)}

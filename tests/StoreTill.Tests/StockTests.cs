@@ -329,7 +329,8 @@ public class StockTests(SqlServer sql)
     {
         var old = new DateTime(2019, 12, 31, 0, 0, 0, DateTimeKind.Utc);
 
-        var twice = await Assert.ThrowsAsync<ArgumentException>(() => Stock.CountAsync(Guid.NewGuid(), "K18", [new("1", 1, Ago(1)), new("1", 2, Ago(1))], "Sam"));
+        var twice = await Assert.ThrowsAsync<ArgumentException>(() =>
+            Stock.CountAsync(Guid.NewGuid(), "K18", [new("1", 1, Ago(1)), new("1", 2, Ago(1))], "Sam"));
         Assert.Equal("Item 1 is there twice.", twice.Message);
         await Assert.ThrowsAsync<ArgumentException>(() => Stock.DeliverAsync(Guid.NewGuid(), "K18", "DN-1", Ago(1), [new("1", 1), new("1", 2)], "Sam"));
         await Assert.ThrowsAsync<ArgumentException>(() => CountAsync("K18", 1, old));

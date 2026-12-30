@@ -558,7 +558,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await till.Sync.RunAsync();
         await SellAsync(till);
         var sale = Assert.Single(sales.Recent(Today));
-        var other = await (await sql.TillClientAsync("T11", 2)).PostAsJsonAsync("sales", new[] { sale.Refund(sale.Lines[0], 2, PaymentMethod.Cash, DateTimeOffset.Now) },
+        var other = await (await sql.TillClientAsync("T11", 2)).PostAsJsonAsync("sales",
+            new[] { sale.Refund(sale.Lines[0], 2, PaymentMethod.Cash, DateTimeOffset.Now) },
             TestContext.Current.CancellationToken);
         Assert.Contains("Stored", await other.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
@@ -568,7 +569,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
         Assert.Equal("Online", till.Sync.Status);
         Assert.Empty(till.Refunds.Sales);
-        var totals = await (await sql.TillClientAsync("T11")).GetFromJsonAsync<List<TillTotals>>($"cash/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken);
+        var totals = await (await sql.TillClientAsync("T11")).GetFromJsonAsync<List<TillTotals>>($"cash/{Today:yyyy-MM-dd}",
+            TestContext.Current.CancellationToken);
         Assert.Equal(-8m, totals!.Sum(t => t.Cash));
     }
 
@@ -615,7 +617,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal("Head office has blocked this till or changed its key, 1 waiting to upload", till.Sync.Status);
         Assert.True(till.Sync.KeyRefused);
 
-        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T14", 1, ""), new TestLog()) { Code = (await sql.Tills.NewCodeAsync("T14", 1, "test")).ToLowerInvariant() };
+        var enrol = new EnrolViewModel(sql.Client(), new TillKey(0, "T14", 1, ""),
+            new TestLog()) { Code = (await sql.Tills.NewCodeAsync("T14", 1, "test")).ToLowerInvariant() };
         await enrol.EnrolCommand.ExecuteAsync(null);
         headOffice.Use(enrol.Key!);
         await till.Sync.RunAsync();
@@ -624,7 +627,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.False(till.Sync.KeyRefused);
         using var api = sql.Client();
         SqlServer.Use(api, enrol.Key!);
-        Assert.Equal(1, Assert.Single((await api.GetFromJsonAsync<List<TillTotals>>($"cash/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken))!).Sales);
+        Assert.Equal(1, Assert.Single((await api.GetFromJsonAsync<List<TillTotals>>($"cash/{Today:yyyy-MM-dd}",
+            TestContext.Current.CancellationToken))!).Sales);
     }
 
     [Fact]
@@ -811,7 +815,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Matches(@"\d\d/\d\d/\d{4} \d\d:\d\d", text);
 
         var sale = Assert.Single(sales.Recent(Today));
-        await (await sql.TillClientAsync("T23")).PostAsJsonAsync("sales", new[] { sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.Now) }, TestContext.Current.CancellationToken);
+        await (await sql.TillClientAsync("T23")).PostAsJsonAsync("sales", new[] { sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.Now) },
+            TestContext.Current.CancellationToken);
         var report = new TillReport(sql.Db);
         var found = await report.ReceiptAsync("T23", 1, Today, 1, TestContext.Current.CancellationToken);
         Assert.Equal((sale.Id, 8m), (found!.Value.Sale.Id, found.Value.Sale.Total));
@@ -822,7 +827,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public void A_name_cannot_send_the_printer_a_command()
     {
-        var sale = new Sale(Guid.NewGuid(), "T25", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "a\u001Bp\u2190p\nb", 1, 8m)], Receipt: 1);
+        var sale = new Sale(Guid.NewGuid(), "T25", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m,
+            [new SaleLine(TShirt, "a\u001Bp\u2190p\nb", 1, 8m)], Receipt: 1);
         Assert.True(new ReceiptPrinter(Receipts).Print(sale, "Sam\u001Bp\nx", TimeZoneInfo.Utc));
         var bytes = File.ReadAllBytes(Directory.GetFiles(Receipts).Single());
         Assert.DoesNotContain((byte)0x1B, bytes[1..]);
@@ -833,7 +839,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     public async Task Support_can_find_the_receipt_of_a_refused_refund()
     {
         var api = await sql.TillClientAsync("T26");
-        var sale = new Sale(Guid.NewGuid(), "T26", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)], Receipt: 1);
+        var sale = new Sale(Guid.NewGuid(), "T26", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)],
+            Receipt: 1);
         var first = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { Receipt = 2 };
         var second = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { Receipt = 3 };
         foreach (var sent in new[] { sale, first, second })
@@ -919,7 +926,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var (till, sales) = await OpenAsync("T16");
         await till.Sync.RunAsync();
         var yesterday = Today.AddDays(-1);
-        sales.Save(new Sale(Guid.NewGuid(), "T16", 1, yesterday, DateTimeOffset.UtcNow.AddDays(-1), PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]));
+        sales.Save(new Sale(Guid.NewGuid(), "T16", 1, yesterday, DateTimeOffset.UtcNow.AddDays(-1), PaymentMethod.Cash, 8m,
+            [new SaleLine(TShirt, "White T-shirt", 1, 8m)]));
 
         till.Cash.Day = yesterday.ToDateTime(default);
         till.Cash.CountedCash = "8";

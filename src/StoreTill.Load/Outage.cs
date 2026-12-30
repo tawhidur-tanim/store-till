@@ -28,7 +28,8 @@ public class Outage(string connectionString, Uri api)
         try
         {
             Console.WriteLine($"Filling {tills:N0} tills with {salesPerTill} sales each...");
-            var stores = Enumerable.Range(0, tills).Select(i => (Store: $"{_run}-{i / 5 + 1:000}", Till: i % 5 + 1, File: Path.Combine(folder, $"{i}.db"))).ToList();
+            var stores = Enumerable.Range(0, tills).Select(i =>
+                (Store: $"{_run}-{i / 5 + 1:000}", Till: i % 5 + 1, File: Path.Combine(folder, $"{i}.db"))).ToList();
             var expected = new ConcurrentDictionary<Guid, int>();
             Parallel.For(0, tills, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i =>
             {
@@ -53,8 +54,10 @@ public class Outage(string connectionString, Uri api)
 
             var times = _times.Order().ToList();
             Console.WriteLine($"All tills empty after {seconds:N1} s, {expected.Count / seconds:N0} sales a second.");
-            Console.WriteLine($"Batches saved: {times.Count:N0}. Middle time {times[times.Count / 2]:N0} ms, slowest 1 in 20 over {times[(int)(times.Count * 0.95)]:N0} ms.");
-            Console.WriteLine($"Told to wait: {_busy:N0}. Timed out: {_timeouts:N0}. Other errors: {_errors:N0}. Replies lost on purpose: {_lost:N0}. Tills restarted: {_restarts:N0}.");
+            Console.WriteLine($"Batches saved: {times.Count:N0}. Middle time {times[times.Count / 2]:N0} ms, "
+                + $"slowest 1 in 20 over {times[(int)(times.Count * 0.95)]:N0} ms.");
+            Console.WriteLine($"Told to wait: {_busy:N0}. Timed out: {_timeouts:N0}. Other errors: {_errors:N0}. "
+                + $"Replies lost on purpose: {_lost:N0}. Tills restarted: {_restarts:N0}.");
             var sales = await CheckAsync(expected);
             return await CheckStockAsync(stores.Select(s => s.Store).Distinct().ToList()) && sales;
         }
@@ -165,7 +168,8 @@ public class Outage(string connectionString, Uri api)
 
     // SQL Server rounds to a millisecond; the 5,000 ticks match it.
     private static string Describe(Sale s) =>
-        $"{s.Store} {s.Till} {s.Receipt} {s.TradingDay:yyyy-MM-dd} {s.SoldAt.UtcDateTime.AddTicks(5_000):HH:mm:ss.fff} {s.Payment} {s.Total:0.00} {s.RefundOf} {(s.Restock is { } back ? back ? "1" : "0" : "")} "
+        $"{s.Store} {s.Till} {s.Receipt} {s.TradingDay:yyyy-MM-dd} {s.SoldAt.UtcDateTime.AddTicks(5_000):HH:mm:ss.fff} {s.Payment} "
+        + $"{s.Total:0.00} {s.RefundOf} {(s.Restock is { } back ? back ? "1" : "0" : "")} "
         + string.Join(",", s.Lines.Select(l => $"{l.Barcode} {l.Name} {l.Quantity} {l.UnitPrice:0.00}"));
 
     private async Task<bool> CheckAsync(ConcurrentDictionary<Guid, int> expected)
@@ -173,9 +177,11 @@ public class Outage(string connectionString, Uri api)
         await using var db = new SqlConnection(connectionString);
         var run = new { day = Day.ToDateTime(default), run = new DbString { Value = _run + "-%", IsAnsi = true, Length = 10 } };
         var stored = db.QueryUnbufferedAsync<(Guid Id, string Text)>("""
-            select s.id, concat(s.store, ' ', s.till, ' ', s.receipt, ' ', convert(char(10), s.trading_day, 23), ' ', convert(char(12), cast(s.sold_at as time(3)), 114), ' ',
+            select s.id, concat(s.store, ' ', s.till, ' ', s.receipt, ' ', convert(char(10), s.trading_day, 23), ' ',
+                                convert(char(12), cast(s.sold_at as time(3)), 114), ' ',
                                 s.payment, ' ', s.total, ' ', lower(s.refund_of), ' ', s.restock, ' ',
-                                (select string_agg(concat(l.barcode, ' ', l.name, ' ', l.quantity, ' ', l.unit_price), ',') within group (order by l.line_number)
+                                (select string_agg(concat(l.barcode, ' ', l.name, ' ', l.quantity, ' ', l.unit_price), ',')
+                                        within group (order by l.line_number)
                                  from dbo.sale_lines as l
                                  where l.trading_day = s.trading_day and l.sale_id = s.id))
             from dbo.sales as s
@@ -193,7 +199,8 @@ public class Outage(string connectionString, Uri api)
         }
         var missing = expected.Count - (found - extra);
         var exceptions = await db.ExecuteScalarAsync<int>("select count(*) from dbo.refund_exceptions where trading_day = @day and store like @run", run);
-        Console.WriteLine($"Checked in SQL Server: {found:N0} sales, {missing} missing, {extra} not from these tills, {changed} changed, {exceptions} refunds not accepted.");
+        Console.WriteLine($"Checked in SQL Server: {found:N0} sales, {missing} missing, {extra} not from these tills, {changed} changed, "
+            + $"{exceptions} refunds not accepted.");
         return missing == 0 && extra == 0 && changed == 0 && exceptions == 0;
     }
 

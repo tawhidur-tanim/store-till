@@ -33,7 +33,8 @@ public class Receipts(string connectionString)
             times.Add(watch.Elapsed.TotalMilliseconds);
         }
         times.Sort();
-        Console.WriteLine($"{times.Count:N0} searches. Middle {times[times.Count / 2]:N1} ms, 95% under {times[times.Count * 95 / 100]:N1} ms, slowest {times[^1]:N1} ms.");
+        Console.WriteLine($"{times.Count:N0} searches. Middle {times[times.Count / 2]:N1} ms, "
+            + $"95% under {times[times.Count * 95 / 100]:N1} ms, slowest {times[^1]:N1} ms.");
         return true;
     }
 

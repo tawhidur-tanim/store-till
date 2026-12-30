@@ -73,7 +73,8 @@ public sealed class SqlServer : IAsyncLifetime
 
     public HttpClient Client(params DelegatingHandler[] handlers) => _app.CreateDefaultClient(handlers);
 
-    public HttpClient Browser() => _app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+    public HttpClient Browser() => _app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false,
+        BaseAddress = new Uri("https://localhost") });
 
     public async Task<string> AddAccountAsync(string name, string role) => (await SupportSetup.AddAccountAsync(_app.Services, name, role)).Password!;
 

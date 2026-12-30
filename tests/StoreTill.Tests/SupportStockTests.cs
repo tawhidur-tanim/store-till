@@ -181,10 +181,13 @@ public partial class SupportTests
         Assert.Contains("Line 1: White T-shirt is entered twice.",
             await SentAsync(admin, page, "count", Form("save", Ago(1), lines: $"{Shirt}, 5", more: ($"n_{Shirt}", "5"))));
         Assert.Contains("Type a number for at least one item.", await SentAsync(admin, page, "count", Form("save", Ago(1))));
-        Assert.Contains("from 2020 on", await SentAsync(admin, page, "count", Form("save", new DateTime(2019, 6, 1, 12, 0, 0, DateTimeKind.Utc), lines: $"{Shirt}, 5")));
-        Assert.Contains("At most 500 items", await SentAsync(admin, page, "count", Form("save", Ago(1), lines: string.Join("\n", Enumerable.Repeat($"{Shirt}, 1", 501)))));
+        Assert.Contains("from 2020 on", await SentAsync(admin, page, "count",
+            Form("save", new DateTime(2019, 6, 1, 12, 0, 0, DateTimeKind.Utc), lines: $"{Shirt}, 5")));
+        Assert.Contains("At most 500 items", await SentAsync(admin, page, "count",
+            Form("save", Ago(1), lines: string.Join("\n", Enumerable.Repeat($"{Shirt}, 1", 501)))));
 
-        answer = await SentAsync(admin, page, "count", [("form", $"{Guid.NewGuid()}"), ("at", "x"), ("lines", ""), ("q", "scarf"), ("do", "find"), ($"n_{Shirt}", "3")]);
+        answer = await SentAsync(admin, page, "count", [("form", $"{Guid.NewGuid()}"), ("at", "x"), ("lines", ""), ("q", "scarf"), ("do", "find"),
+            ($"n_{Shirt}", "3")]);
         Assert.Contains("Wool scarf", answer);
         Assert.Contains("value=\"3\"", answer);
         Assert.DoesNotContain("Nothing was saved.", answer);
@@ -287,7 +290,8 @@ public partial class SupportTests
 
         Assert.Equal(HttpStatusCode.Redirect, (await support.GetAsync("/support/stores/P5/stock/count", Cancel)).StatusCode);
         var answer = await support.PostAsync("/support/stores/P5/stock/count",
-            new FormUrlEncodedContent(Form("save", Ago(1), lines: $"{Shirt}, 5").Append(("_handler", "count")).Select(f => KeyValuePair.Create(f.Item1, f.Item2))), Cancel);
+            new FormUrlEncodedContent(Form("save", Ago(1), lines: $"{Shirt}, 5").Append(("_handler", "count")).Select(f =>
+                KeyValuePair.Create(f.Item1, f.Item2))), Cancel);
         Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
         Assert.Null(await OnHandAsync("P5", Shirt));
         Assert.DoesNotContain("stock/count", await TextAsync(support, "/support/stores/P5/stock"));

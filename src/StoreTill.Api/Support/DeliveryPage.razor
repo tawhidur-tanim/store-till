@@ -75,7 +75,8 @@
             Done($"delivered={items.Count}&after={after}");
         }
         else if (await Report.DeliveryAsync(Store, _note) is { } booked && booked.FormId != FormId)
-            Problems.Add($"Delivery note {_note} was already booked in on {booked.SavedAt.ToUk():d MMM yyyy} at {booked.SavedAt.ToUk():HH:mm} by {booked.Who}.");
+            Problems.Add($"Delivery note {_note} was already booked in on {booked.SavedAt.ToUk():d MMM yyyy} "
+                + $"at {booked.SavedAt.ToUk():HH:mm} by {booked.Who}.");
         else
             Done("already=1");
     }

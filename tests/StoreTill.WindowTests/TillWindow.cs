@@ -60,7 +60,8 @@ internal sealed class TillWindow : IDisposable
             $"the button {button}").Patterns.Invoke.Pattern.Invoke();
 
     public void Choose(string name) =>
-        Find(() => _window.FindFirstDescendant(c => c.ByName(name).And(c.ByControlType(ControlType.TabItem).Or(c.ByControlType(ControlType.RadioButton)))), name)
+        Find(() => _window.FindFirstDescendant(c => c.ByName(name).And(c.ByControlType(ControlType.TabItem).Or(c.ByControlType(ControlType.RadioButton)))),
+            name)
             .Patterns.SelectionItem.Pattern.Select();
 
     // The heading has the same name as the list.

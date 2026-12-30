@@ -38,7 +38,8 @@ public abstract class EntryPage : ComponentBase
             Lines = form["lines"].ToString();
             Search = form["q"].ToString().Trim() is { Length: > 0 and <= 100 } q ? q : null;
             Saving = form["do"] == "save";
-            Boxes = form.Where(f => f.Key.StartsWith("n_", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(f.Value)).ToDictionary(f => f.Key[2..], f => f.Value.ToString());
+            var filled = form.Where(f => f.Key.StartsWith("n_", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(f.Value));
+            Boxes = filled.ToDictionary(f => f.Key[2..], f => f.Value.ToString());
         }
         var (found, total) = await Report.FindAsync(Store, Search, Shown, Context.CancelIfGone());
         var chosen = Boxes.Keys.Take(StockForm.MostItems).Concat(Item is null ? [] : [Item]).Where(b => b.Length <= 20).ToList();

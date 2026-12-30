@@ -50,7 +50,8 @@ public class LocalSales : ILocalSales
         Query("select json from sales order by number desc limit 1").ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!).FirstOrDefault();
 
     public List<Sale> Waiting(int most) =>
-        Query("select json from sales where state = 'Waiting' order by number limit $most", ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
+        Query("select json from sales where state = 'Waiting' order by number limit $most", ("$most", most))
+            .ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
 
     // A wrong clock can date a refund before its sale.
     public List<Sale> Recent(DateOnly since) =>
@@ -98,7 +99,8 @@ public class LocalSales : ILocalSales
                        limit $most) as sold on sold.barcode = p.barcode
             order by sold.quantity desc, json_extract(p.json, '$.Name')
             limit $most
-            """, ("$since", since.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Product>(j)!);
+            """, ("$since", since.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), ("$most", most))
+            .ConvertAll(j => JsonSerializer.Deserialize<Product>(j)!);
 
     public List<Product> Search(string part, int most)
     {

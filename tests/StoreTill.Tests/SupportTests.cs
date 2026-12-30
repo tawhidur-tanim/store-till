@@ -34,7 +34,8 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task Signed_out_visitors_go_to_the_sign_in_page()
     {
-        foreach (var page in new[] { "/support", "/support/tills/S1/1", "/support/stores/S1/day", "/support/sales", "/support/stock", "/support/stores/S1/stock" })
+        foreach (var page in new[] { "/support", "/support/tills/S1/1", "/support/stores/S1/day", "/support/sales", "/support/stock",
+            "/support/stores/S1/stock" })
         {
             var answer = await sql.Browser().GetAsync(page, Cancel);
             Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
@@ -114,9 +115,11 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("There is no such item", await admin.GetStringAsync("/support/stores/LONGSTORE1X/stock/5000000000017", Cancel));
         Assert.Contains("There are no tills in store", await admin.GetStringAsync("/support/stores/LONGSTORE1X/day", Cancel));
         var day = new DateOnly(2031, 1, 5);
-        await new SaleRepository(sql.Db).SaveSalesAsync([new Sale(Guid.NewGuid(), "LONGSTORE1", 1, day, new DateTimeOffset(day, new TimeOnly(12, 0), TimeSpan.Zero),
+        await new SaleRepository(sql.Db).SaveSalesAsync([new Sale(Guid.NewGuid(), "LONGSTORE1", 1, day,
+            new DateTimeOffset(day, new TimeOnly(12, 0), TimeSpan.Zero),
             PaymentMethod.Cash, 8m, [new SaleLine("5000000000017", "White T-shirt", 1, 8m)])]);
-        Assert.Contains("There are no sales in these dates.", await admin.GetStringAsync("/support/sales?store=LONGSTORE1X&from=2031-01-05&to=2031-01-05", Cancel));
+        Assert.Contains("There are no sales in these dates.",
+            await admin.GetStringAsync("/support/sales?store=LONGSTORE1X&from=2031-01-05&to=2031-01-05", Cancel));
         await sql.Tills.BlockAsync("LONGSTORE1X", 1, "test");
 
         Assert.NotNull(await sql.Tills.CheckAsync(key.Id, key.Key));
@@ -177,7 +180,8 @@ public partial class SupportTests(SqlServer sql)
     {
         await sql.KeyAsync("S12", 1);
         var admin = await SignInAsync("Admin");
-        async Task<string> SendAsync() => Code().Match(await (await SendFormAsync(admin, "/support/tills/S12/1", "code")).Content.ReadAsStringAsync(Cancel)).Groups[1].Value;
+        async Task<string> SendAsync() => Code().Match(await (await SendFormAsync(admin, "/support/tills/S12/1",
+            "code")).Content.ReadAsStringAsync(Cancel)).Groups[1].Value;
 
         var first = await SendAsync();
         var second = await SendAsync();
@@ -216,7 +220,8 @@ public partial class SupportTests(SqlServer sql)
     {
         using var api = await sql.TillClientAsync("S6");
         var day = new DateOnly(2026, 12, 24);
-        await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S6", 1, day, On(day), PaymentMethod.Cash, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
+        await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S6", 1, day, On(day), PaymentMethod.Cash, 28m,
+            [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
         await api.PutAsJsonAsync("cash/2026-12-24", new CashCount(0m, "Sam"), Cancel);
 
         var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S6/1?day=2026-12-24", Cancel));
@@ -230,7 +235,9 @@ public partial class SupportTests(SqlServer sql)
     {
         using var api = await sql.TillClientAsync("S10");
         var day = new DateOnly(2026, 12, 24);
-        Task SellAsync(PaymentMethod payment = PaymentMethod.Cash) => api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S10", 1, day, On(day), payment, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
+        Task SellAsync(PaymentMethod payment = PaymentMethod.Cash) =>
+            api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S10", 1, day, On(day), payment, 28m,
+            [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
         async Task<List<CashClue>> CluesAsync() => (await api.GetFromJsonAsync<List<CashClue>>("cash/2026-12-24/clues", SqlServer.Json, Cancel))!;
         var support = await SignInAsync("Support");
         async Task<string> PageAsync() => WebUtility.HtmlDecode(await support.GetStringAsync("/support/tills/S10/1?day=2026-12-24", Cancel));
@@ -255,7 +262,8 @@ public partial class SupportTests(SqlServer sql)
     public async Task The_till_page_says_why_sales_were_refused()
     {
         using var api = await sql.TillClientAsync("S16");
-        var sale = new Sale(Guid.NewGuid(), "S16", 1, new DateOnly(2026, 12, 24), On(new(2026, 12, 24)), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7);
+        var sale = new Sale(Guid.NewGuid(), "S16", 1, new DateOnly(2026, 12, 24), On(new(2026, 12, 24)), PaymentMethod.Cash, 8m,
+            [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7);
         var wrongTotal = sale with { Id = Guid.NewGuid(), Total = 1_000_000_000m, Receipt = 8 };
         Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
         await SendAsync(sale with { Total = 9m }, wrongTotal);
@@ -271,7 +279,9 @@ public partial class SupportTests(SqlServer sql)
     public async Task A_refused_sale_accepted_later_is_not_shown()
     {
         using var api = await sql.TillClientAsync("S20");
-        var sale = new Sale(Guid.NewGuid(), "S20", 1, new DateOnly(2026, 12, 24), On(new(2026, 12, 24)), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7);
+        var (sam, _) = await new ShopStaffRepository(sql.Db).AddAsync("S20", "Sam", false, "test");
+        var sale = new Sale(Guid.NewGuid(), "S20", 1, new DateOnly(2026, 12, 24), On(new(2026, 12, 24)), PaymentMethod.Cash, 8m,
+            [new SaleLine("1", "T-shirt", 1, 8m)], Receipt: 7, SoldBy: sam);
         var other = sale with { Id = Guid.NewGuid(), Receipt = 8 };
         Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
         await SendAsync(sale with { Total = 9m }, other);
@@ -281,13 +291,16 @@ public partial class SupportTests(SqlServer sql)
         var refused = await new TillReport(sql.Db).RefusedAsync("S20", 1, Cancel);
 
         Assert.Equal(SaleRules.UsedId, Assert.Single(refused).Reason);
+        var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S20/1?day=2026-12-24&receipt=7", Cancel));
+        Assert.Contains("£8.00 by cash, served by Sam.", page);
     }
 
     [Fact]
     public async Task Only_the_newest_hundred_refused_sales_are_kept()
     {
         using var api = await sql.TillClientAsync("S21");
-        var sale = new Sale(Guid.NewGuid(), "S21", 1, new DateOnly(2026, 12, 24), On(new(2026, 12, 24)), PaymentMethod.Cash, 9m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        var sale = new Sale(Guid.NewGuid(), "S21", 1, new DateOnly(2026, 12, 24), On(new(2026, 12, 24)), PaymentMethod.Cash, 9m,
+            [new SaleLine("1", "T-shirt", 1, 8m)]);
         var sales = Enumerable.Range(1, 101).Select(n => sale with { Id = Guid.NewGuid(), Receipt = n });
 
         (await api.PostAsJsonAsync("sales", sales, Cancel)).EnsureSuccessStatusCode();
@@ -317,8 +330,12 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("<td>£86.00</td><td>1, £40.00</td><td>£46.00</td><td>4</td>", page);
         Assert.Contains("<th scope=\"row\">Tue 9 Jun</th><td aria-hidden=\"true\"><span style=\"width: 0%\"></span></td><td>£0.00</td>", page);
         Assert.Contains("<th scope=\"row\">Wed 10 Jun</th><td aria-hidden=\"true\"><span style=\"width: 100%\"></span></td><td>£46.00</td>", page);
-        Assert.Contains("<td>s27-1</td><td class=\"number\">1</td><td class=\"number\">£40.00</td></tr><tr><td>s27-2</td><td class=\"number\">3</td><td class=\"number\">£6.00</td>", page);
-        Assert.Contains("<td>s27-2</td><td class=\"number\">3</td><td class=\"number\">£6.00</td></tr><tr><td>s27-1</td><td class=\"number\">1</td><td class=\"number\">£40.00</td>", page);
+        Assert.Contains(
+            "<td>s27-1</td><td class=\"number\">1</td><td class=\"number\">£40.00</td></tr>"
+            + "<tr><td>s27-2</td><td class=\"number\">3</td><td class=\"number\">£6.00</td>", page);
+        Assert.Contains(
+            "<td>s27-2</td><td class=\"number\">3</td><td class=\"number\">£6.00</td></tr>"
+            + "<tr><td>s27-1</td><td class=\"number\">1</td><td class=\"number\">£40.00</td>", page);
         Assert.Contains("<th scope=\"row\">09:00</th>", page);
         Assert.Contains("<td>£40.00</td></tr><tr><th scope=\"row\">14:00</th>", page);
 
@@ -424,14 +441,16 @@ public partial class SupportTests(SqlServer sql)
     {
         using var api = await sql.TillClientAsync("S25");
         var today = UkTime.Today;
-        await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S25", 1, today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]) }, Cancel);
+        await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S25", 1, today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m,
+            [new SaleLine("1", "T-shirt", 1, 8m)]) }, Cancel);
         await api.PutAsJsonAsync($"cash/{today:yyyy-MM-dd}", new CashCount(8m, "Sam"), Cancel);
         await sql.Tills.SeenAsync("S25", 1, new TillStatus("1.0.0", 0, 0));
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(hour, -1, sysutcdatetime()) where store = 'S25'");
         var support = await SignInAsync("Support");
 
-        var page = Regex.Replace(WebUtility.HtmlDecode(await support.GetStringAsync($"/support/stores/S25/day?day={today:yyyy-MM-dd}", Cancel)), @">\s+<", "><");
+        var page = Regex.Replace(WebUtility.HtmlDecode(await support.GetStringAsync($"/support/stores/S25/day?day={today:yyyy-MM-dd}", Cancel)), @">\s+<",
+            "><");
 
         Assert.Contains("Not heard from", page);
         Assert.Contains("<td>Matches</td>", page);
@@ -502,10 +521,12 @@ public partial class SupportTests(SqlServer sql)
     public async Task The_till_page_counts_future_dated_sales()
     {
         using var api = await sql.TillClientAsync("S18");
-        Sale Sale(int minutes) => new(Guid.NewGuid(), "S18", 1, UkTime.Today, DateTimeOffset.UtcNow.AddMinutes(minutes), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        Sale Sale(int minutes) => new(Guid.NewGuid(), "S18", 1, UkTime.Today, DateTimeOffset.UtcNow.AddMinutes(minutes), PaymentMethod.Cash, 8m,
+            [new SaleLine("1", "T-shirt", 1, 8m)]);
         await api.PostAsJsonAsync("sales", new[] { Sale(10), Sale(2), Sale(-60) }, Cancel);
         var unknown = Sale(10);
-        await api.PostAsJsonAsync("sales", new[] { unknown.Refund(unknown.Lines[0], 1, PaymentMethod.Cash, unknown.SoldAt) with { TradingDay = unknown.TradingDay } }, Cancel);
+        await api.PostAsJsonAsync("sales", new[] { unknown.Refund(unknown.Lines[0], 1, PaymentMethod.Cash,
+            unknown.SoldAt) with { TradingDay = unknown.TradingDay } }, Cancel);
 
         var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync($"/support/tills/S18/1?day={UkTime.Today:yyyy-MM-dd}", Cancel));
 
@@ -558,7 +579,8 @@ public partial class SupportTests(SqlServer sql)
         using var till = await sql.TillClientAsync("S8");
         var admin = await SignInAsync("Admin");
 
-        var page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.Name", "Alex"), ("Form.Manager", "true"))).Content.ReadAsStringAsync(Cancel);
+        var page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.Name", "Alex"),
+            ("Form.Manager", "true"))).Content.ReadAsStringAsync(Cancel);
 
         var alex = Assert.Single((await till.GetFromJsonAsync<List<StaffMember>>("staff", Cancel))!);
         Assert.Equal((101, "Alex", true), (alex.Number, alex.Name, alex.Manager));

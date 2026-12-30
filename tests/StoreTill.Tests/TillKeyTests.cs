@@ -82,7 +82,8 @@ public class TillKeyTests(SqlServer sql)
             var enrolling = sql.Tills.EnrolAsync(code);
             await Task.WhenAll(enrolling, sql.Tills.BlockAsync("K9", 1, "test"));
 
-            var blocked = await db.ExecuteScalarAsync<bool>("select cast(case when blocked_at is null then 0 else 1 end as bit) from dbo.tills where store = 'K9' and till = 1");
+            var blocked = await db.ExecuteScalarAsync<bool>(
+                "select cast(case when blocked_at is null then 0 else 1 end as bit) from dbo.tills where store = 'K9' and till = 1");
             Assert.True(blocked || await enrolling is { } key && await TryAsync(key) == HttpStatusCode.OK);
         }
     }
@@ -92,7 +93,8 @@ public class TillKeyTests(SqlServer sql)
     {
         using var api = await sql.TillClientAsync("K10");
         Assert.Equal(HttpStatusCode.BadRequest, (await api.PostAsJsonAsync("tills/enrol", new { code = (string?)null }, Cancel)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await api.PutAsJsonAsync("tills/status", new { version = (string?)null, waiting = 0, refused = 0 }, Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.PutAsJsonAsync("tills/status", new { version = (string?)null, waiting = 0, refused = 0 },
+            Cancel)).StatusCode);
     }
 
     [Fact]
@@ -108,7 +110,8 @@ public class TillKeyTests(SqlServer sql)
     public async Task A_till_cannot_send_sales_for_another_store_or_till()
     {
         using var api = await sql.TillClientAsync("K95");
-        Sale Sale(string store, int till) => new(Guid.NewGuid(), store, till, DateOnly.FromDateTime(DateTime.UtcNow), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        Sale Sale(string store, int till) => new(Guid.NewGuid(), store, till, DateOnly.FromDateTime(DateTime.UtcNow), DateTimeOffset.UtcNow,
+            PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
 
         var response = await api.PostAsJsonAsync("sales", new[] { Sale("K95", 1), Sale("K95", 2), Sale("K96", 1) }, Cancel);
 
@@ -122,6 +125,7 @@ public class TillKeyTests(SqlServer sql)
         using var api = await sql.TillClientAsync("K7");
         (await api.PutAsJsonAsync("tills/status", new TillStatus("1.2.3", 4, 1), Cancel)).EnsureSuccessStatusCode();
         await using var db = new SqlConnection(sql.ConnectionString);
-        Assert.Equal(("1.2.3", 4, 1), await db.QuerySingleAsync<(string, int, int)>("select version, waiting, refused from dbo.tills where store = 'K7' and last_seen_at is not null"));
+        Assert.Equal(("1.2.3", 4, 1), await db.QuerySingleAsync<(string, int, int)>(
+            "select version, waiting, refused from dbo.tills where store = 'K7' and last_seen_at is not null"));
     }
 }

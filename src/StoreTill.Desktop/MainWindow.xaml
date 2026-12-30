@@ -117,7 +117,8 @@
                                                     </MultiBinding>
                                                 </AutomationProperties.Name>
                                                 <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Price, StringFormat=C}" FontSize="18" FontWeight="SemiBold" />
+                                                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Price, StringFormat=C}" FontSize="18"
+                                                               FontWeight="SemiBold" />
                                                     <TextBlock Text="{Binding Name}" FontSize="15" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
                                                 </DockPanel>
                                             </Button>
@@ -140,12 +141,15 @@
                                                 Click="BackToBarcode" Command="{Binding PayCommand}" CommandParameter="{x:Static core:PaymentMethod.Cash}" />
                                     </UniformGrid>
                                     <DockPanel Margin="0,8,0,0" TextBlock.FontSize="14">
-                                        <Button DockPanel.Dock="Left" Content="_Remove one" Padding="12,6" Margin="0,0,8,0" Click="BackToBarcode" Command="{Binding RemoveCommand}" />
-                                        <Button Content="Print _last receipt again" Padding="12,6" Click="BackToBarcode" Command="{Binding PrintAgainCommand}" />
+                                        <Button DockPanel.Dock="Left" Content="_Remove one" Padding="12,6" Margin="0,0,8,0"
+                                                Click="BackToBarcode" Command="{Binding RemoveCommand}" />
+                                        <Button Content="Print _last receipt again" Padding="12,6" Click="BackToBarcode"
+                                                Command="{Binding PrintAgainCommand}" />
                                     </DockPanel>
                                 </StackPanel>
                                 <Grid>
-                                    <ListView x:Name="BasketList" ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" PreviewMouseLeftButtonUp="BackToBarcode" AutomationProperties.Name="Items in this sale"
+                                    <ListView x:Name="BasketList" ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}"
+                                              PreviewMouseLeftButtonUp="BackToBarcode" AutomationProperties.Name="Items in this sale"
                                               ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource ReceiptRow}">
                                         <ListView.View>
                                             <GridView>
@@ -223,9 +227,11 @@
                                     </StackPanel>
                                     <DockPanel Margin="4,0,0,10">
                                         <Label Content="_Manager" Target="{Binding ElementName=ManagerBox}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox x:Name="ManagerBox" MaxLength="4" Width="90" Text="{Binding ManagerNumber, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBox x:Name="ManagerBox" MaxLength="4" Width="90"
+                                                 Text="{Binding ManagerNumber, UpdateSourceTrigger=PropertyChanged}" />
                                         <Label Content="P_IN" Target="{Binding ElementName=ManagerPinBox}" VerticalAlignment="Center" Margin="16,0,8,0" />
-                                        <PasswordBox x:Name="ManagerPinBox" Width="110" HorizontalAlignment="Left" MaxLength="6" PasswordChanged="ManagerPinChanged" />
+                                        <PasswordBox x:Name="ManagerPinBox" Width="110" HorizontalAlignment="Left" MaxLength="6"
+                                                     PasswordChanged="ManagerPinChanged" />
                                     </DockPanel>
                                     <UniformGrid Columns="2" Margin="-4,0">
                                         <Button Content="Refund one to card" Style="{StaticResource Pay}" FontSize="16" Padding="4" Click="ClearManagerPin"
@@ -234,7 +240,8 @@
                                                 Command="{Binding RefundCommand}" CommandParameter="{x:Static core:PaymentMethod.Cash}" />
                                     </UniformGrid>
                                 </StackPanel>
-                                <ListView ItemsSource="{Binding SelectedSale.Left}" SelectedItem="{Binding SelectedItem}" AutomationProperties.Name="Items left to refund"
+                                <ListView ItemsSource="{Binding SelectedSale.Left}" SelectedItem="{Binding SelectedItem}"
+                                          AutomationProperties.Name="Items left to refund"
                                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource ReceiptRow}">
                                     <ListView.View>
                                         <GridView>
@@ -266,12 +273,14 @@
                         <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
                             <StackPanel Orientation="Horizontal">
                                 <Label Content="Cash _in the till" Target="{Binding ElementName=CountedBox}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <TextBox x:Name="CountedBox" Width="140" FontSize="20" Text="{Binding CountedCash, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,24,0" />
+                                <TextBox x:Name="CountedBox" Width="140" FontSize="20"
+                                         Text="{Binding CountedCash, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,24,0" />
                                 <Label Content="_Day" Target="{Binding ElementName=DayBox}" VerticalAlignment="Center" Margin="0,0,10,0" />
                                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="4,0" Margin="0,0,24,0">
                                     <DatePicker x:Name="DayBox" Width="150" SelectedDate="{Binding Day}" VerticalAlignment="Center" />
                                 </Border>
-                                <Button Content="Check cash" Style="{StaticResource Pay}" Height="48" FontSize="17" Padding="28,8" Margin="0" Command="{Binding CheckCommand}" />
+                                <Button Content="Check cash" Style="{StaticResource Pay}" Height="48" FontSize="17" Padding="28,8"
+                                        Margin="0" Command="{Binding CheckCommand}" />
                             </StackPanel>
                         </Border>
                         <Border DockPanel.Dock="Top" CornerRadius="12" Padding="16,12" Margin="0,0,0,12" Background="{DynamicResource Surface}">

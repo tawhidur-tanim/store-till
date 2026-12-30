@@ -39,7 +39,8 @@ public class TillReport(DatabaseSettings settings)
         return await db.ReadAsync<TillRow>($"""
             select top 100 *
             {FromTills}
-            order by case Problem when 'Not heard from' then 1 when 'Sales waiting' then 2 when 'Clock wrong' then 3 when 'Sales refused' then 4 when 'Blocked' then 5 else 6 end, Store, Till
+            order by case Problem when 'Not heard from' then 1 when 'Sales waiting' then 2 when 'Clock wrong' then 3
+                                  when 'Sales refused' then 4 when 'Blocked' then 5 else 6 end, Store, Till
             """, new { store = Sql.Ansi(store) }, cancel);
     }
 
@@ -151,7 +152,8 @@ public class TillReport(DatabaseSettings settings)
             """, new { store = Sql.Ansi(store), day = Sql.Date(day) }, cancel);
     }
 
-    public async Task<(ReceiptRow Sale, List<ReceiptLine> Lines)?> ReceiptAsync(string store, int till, DateOnly day, int receipt, CancellationToken cancel = default)
+    public async Task<(ReceiptRow Sale, List<ReceiptLine> Lines)?> ReceiptAsync(string store, int till, DateOnly day, int receipt,
+        CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         // A replaced till starts its numbers again, so the newest wins.

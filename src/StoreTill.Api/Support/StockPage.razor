@@ -20,7 +20,8 @@
         Booked in the delivery of @(delivered == 1 ? "1 item" : $"{delivered} items").
         @if (int.TryParse(After, out var after) && after > 0)
         {
-            @(after == 1 ? "1 item was counted after it arrived, so its number stays the same." : $"{after} items were counted after it arrived, so their number stays the same.")
+            @(after == 1 ? "1 item was counted after it arrived, so its number stays the same."
+                : $"{after} items were counted after it arrived, so their number stays the same.")
         }
     </p>
 }
