@@ -9,8 +9,6 @@ public class StoreBusyException : Exception;
 
 public class RefundRepository(DatabaseSettings settings) : IRefundRepository
 {
-    static RefundRepository() => Sql.UsePreciseTimes();
-
     public async Task<List<SaleReply>> SaveRefundsAsync(IReadOnlyCollection<Sale> refunds)
     {
         if (refunds.Count == 0)

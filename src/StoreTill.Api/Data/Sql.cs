@@ -11,9 +11,6 @@ internal static class Sql
     public const int DuplicateKey = 2627;
     public const int Deadlock = 1205;
 
-    // Dapper sends the old datetime type, which can be 2 ms out.
-    public static void UsePreciseTimes() => SqlMapper.AddTypeMap(typeof(DateTime), DbType.DateTime2);
-
     public static async Task<List<T>> ReadAsync<T>(this SqlConnection db, string sql, object? values, CancellationToken cancel) =>
         (await OrCancelled(db.QueryAsync<T>(new CommandDefinition(sql, values, cancellationToken: cancel)), cancel)).AsList();
 

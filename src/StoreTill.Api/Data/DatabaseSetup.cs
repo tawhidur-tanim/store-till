@@ -7,8 +7,6 @@ public class DatabaseSetup(DatabaseSettings settings)
 {
     private const int TimedOut = -2;
 
-    static DatabaseSetup() => Sql.UsePreciseTimes();
-
     public async Task CreateAsync()
     {
         var database = new SqlConnectionStringBuilder(settings.ConnectionString);

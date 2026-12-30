@@ -4,7 +4,6 @@ public static class RepositoryRegistration
 {
     public static IServiceCollection AddRepositories(this IServiceCollection services, string connectionString)
     {
-        Sql.UsePreciseTimes();
         return services
             .AddSingleton(new DatabaseSettings(connectionString))
             .AddSingleton<DatabaseSetup>()
