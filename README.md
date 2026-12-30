@@ -53,13 +53,13 @@ Head office can also see each shop's stock:
 |---|---|
 | 2,500 tills send 600,000 waiting sales at once | about a minute and a half, none lost or doubled |
 | Find a receipt among 20 million sales | under 2 ms, 95% of the time |
-| Best sellers for one shop, 30 days | was 315 ms, now 5 ms |
+| Best sellers for one shop, 30 days | 80 ms from the sales, 5 ms from daily totals |
 
 ## Problems I fixed
 
 - **Two refunds at once blocked each other.** Each shop's refunds are now saved one at a time.
 - **Loading 20 million test sales got slower as the table grew.** The load now drops the index on sale ids first and builds it again at the end.
-- **One shop's report read every shop's sales.** It now reads a table of daily totals: 27 pages instead of about 135,000. The queries are in [report-plans.sql](docs/report-plans.sql).
+- **One shop's report added up every sale.** It now reads a table of daily totals: 27 pages instead of about 110,000. The queries are in [report-plans.sql](docs/report-plans.sql).
 
 ## Run it
 
