@@ -1,5 +1,6 @@
 @page "/support/stores/{Store}/stock/{Barcode}"
 @inject StockReport Report
+@inject StockHistory History
 @inject Tills Tills
 @inject IStockStore Stock
 
@@ -28,7 +29,7 @@ else
     <p class="warn">Count it again: @(recount.Why == "Below zero" ? "the number is below zero" : recount.Why.ToLowerInvariant()).</p>
 }
 
-<h2>The last @StockReport.HistoryDays days</h2>
+<h2>The last @StockHistory.Days days</h2>
 <p class="muted">A count replaces the number, and already allows for what was sold before it. Damaged returns don't go back into stock. Days when nothing happened are left out.</p>
 <table>
     <thead><tr><th>Day</th><th class="number">Sold</th><th class="number">Back on shelf</th><th class="number">Delivered</th><th>Counted</th><th class="number">At the end of the day</th></tr></thead>
@@ -66,7 +67,7 @@ else
         if (_item is null)
             return;
         _recounts = (await Stock.ToRecountAsync(Store, cancel)).Where(r => r.Barcode == _item.Barcode).ToList();
-        _days = await Report.HistoryAsync(Store, _item.Barcode, UkTime.Today, cancel);
+        _days = await History.DaysAsync(Store, _item.Barcode, UkTime.Today, cancel);
     }
 
     private static string Shown(long quantity) => quantity == 0 ? "" : quantity.ToString();

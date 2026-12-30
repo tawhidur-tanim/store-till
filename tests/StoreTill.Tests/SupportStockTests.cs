@@ -71,6 +71,7 @@ public partial class SupportTests
         var sales = new SaleStore(sql.Db);
         var refunds = new RefundStore(sql.Db);
         var report = new StockReport(sql.Db, Stock);
+        var history = new StockHistory(sql.Db);
         var today = UkTime.Today;
         for (var seed = 1; seed <= 8; seed++)
         {
@@ -108,9 +109,9 @@ public partial class SupportTests
                 }
             }
 
-            var days = await report.HistoryAsync(store, Shirt, today, TestContext.Current.CancellationToken);
+            var days = await history.DaysAsync(store, Shirt, today, TestContext.Current.CancellationToken);
 
-            Assert.Equal(StockReport.HistoryDays, days.Count);
+            Assert.Equal(StockHistory.Days, days.Count);
             var kept = Assert.Single(await report.ItemsAsync(store, [Shirt], TestContext.Current.CancellationToken)).OnHand;
             Assert.Equal(kept, days[0].OnHand);
             foreach (var day in days)

@@ -87,7 +87,7 @@ public class AloneTests(SqlServer sql)
 
         Assert.Equal(45, await db.ExecuteScalarAsync<long>("select quantity from dbo.stock where store = '0116' and barcode = '5000000000017'"));
         Assert.Equal("demo", await db.ExecuteScalarAsync<string>("select counted_by from dbo.stock where store = '0116' and barcode = '5000000000017'"));
-        var history = await new StockReport(sql.Db, stock).HistoryAsync("0116", "5000000000017", new DateOnly(2026, 6, 15), Cancel);
+        var history = await new StockHistory(sql.Db).DaysAsync("0116", "5000000000017", new DateOnly(2026, 6, 15), Cancel);
         Assert.Equal(45, history[0].OnHand);
     }
 
@@ -140,11 +140,11 @@ public class AloneTests(SqlServer sql)
         }
         await RunAsync("2026-06-16T18:00:00");
 
-        var report = new StockReport(sql.Db, stock);
+        var report = new StockHistory(sql.Db);
         var kept = (await KeptAsync()).ToList();
         Assert.Equal(countedFirst ? 1 : 5, kept.Count);
         foreach (var (barcode, quantity) in kept)
-            Assert.Equal(quantity, (await report.HistoryAsync("0116", barcode, new DateOnly(2026, 6, 16), Cancel))[0].OnHand);
+            Assert.Equal(quantity, (await report.DaysAsync("0116", barcode, new DateOnly(2026, 6, 16), Cancel))[0].OnHand);
         if (countedFirst)
             Assert.Equal(("5000000000017", 86L), kept[0]);
     }
