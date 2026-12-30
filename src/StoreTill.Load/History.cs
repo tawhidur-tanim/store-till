@@ -13,7 +13,6 @@ public class History(string connectionString)
     private static readonly string[] SaleColumns = ["id", "store", "till", "trading_day", "sold_at", "payment", "total", "refund_of", "receipt"];
     private static readonly string[] LineColumns = ["trading_day", "sale_id", "line_number", "barcode", "name", "quantity", "unit_price"];
     private static readonly string[] CountColumns = ["store", "trading_day", "till", "counted", "counted_by"];
-    private static readonly string[] MistakeColumns = ["store", "trading_day", "till", "kind", "sale_id"];
 
     // Big parallel writes deadlock.
     private readonly SemaphoreSlim _writer = new(1);
@@ -78,18 +77,6 @@ public class History(string connectionString)
     {
         await using var db = new SqlConnection(connectionString);
         await db.ExecuteAsync("""
-            if object_id('dbo.planted_mistakes') is null
-            create table dbo.planted_mistakes
-            (
-                store       varchar(10)      not null,
-                trading_day date             not null,
-                till        int              not null,
-                kind        varchar(20)      not null,
-                sale_id     uniqueidentifier not null,
-                primary key (trading_day, store, till)
-            );
-            """);
-        await db.ExecuteAsync("""
             if not exists (select 1 from dbo.products where barcode = @Barcode)
                 insert into dbo.products (barcode, name, price) values (@Barcode, @Name, @Price)
             """, Shop.Products);
@@ -109,11 +96,9 @@ public class History(string connectionString)
     {
         var date = day.ToDateTime(default);
         var shop = new Shop(day.DayNumber);
-        var random = new Random(day.DayNumber);
         var sales = Table(SaleColumns, typeof(Guid), typeof(string), typeof(int), typeof(DateTime), typeof(DateTime), typeof(string), typeof(decimal), typeof(Guid), typeof(int));
         var lines = Table(LineColumns, typeof(DateTime), typeof(Guid), typeof(int), typeof(string), typeof(string), typeof(int), typeof(decimal));
         var counts = Table(CountColumns, typeof(string), typeof(DateTime), typeof(int), typeof(decimal), typeof(string));
-        var mistakes = Table(MistakeColumns, typeof(string), typeof(DateTime), typeof(int), typeof(string), typeof(Guid));
 
         for (var number = 1; number <= Shop.Stores; number++)
             for (var till = 1; till <= Shop.TillsPerStore; till++)
@@ -122,17 +107,6 @@ public class History(string connectionString)
                 var made = shop.Day(store, till, day, salesPerTill);
                 var cash = made.Where(s => s.Payment == PaymentMethod.Cash).Sum(s => s.Total);
 
-                if (random.Next(20) == 0)
-                {
-                    var wrong = made[random.Next(made.Count)];
-                    var enteredAsCash = wrong.Payment == PaymentMethod.Cash;
-                    var counted = enteredAsCash ? cash - wrong.Total : cash + wrong.Total;
-                    if (counted >= 0)
-                    {
-                        cash = counted;
-                        mistakes.Rows.Add(store, date, till, enteredAsCash ? ClueKind.CashShouldBeCard : ClueKind.CardShouldBeCash, wrong.Id);
-                    }
-                }
                 if (cash >= 0)
                     counts.Rows.Add(store, date, till, cash, "Load tool");
 
@@ -153,7 +127,6 @@ public class History(string connectionString)
             await CopyAsync(transaction, "dbo.sales", sales);
             await CopyAsync(transaction, "dbo.sale_lines", lines);
             await CopyAsync(transaction, "dbo.cash_counts", counts);
-            await CopyAsync(transaction, "dbo.planted_mistakes", mistakes);
             await DailyTotals.FillDayAsync(db, transaction, date);
             await transaction.CommitAsync();
         }

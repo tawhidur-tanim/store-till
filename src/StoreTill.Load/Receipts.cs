@@ -48,10 +48,8 @@ public class Receipts(string connectionString)
         {
             return [];
         }
-        if (await db.ExecuteScalarAsync<int?>("select object_id('dbo.planted_mistakes')") is null)
-            return [];
         var days = new List<(DateTime Day, int Last)>();
-        foreach (var day in await db.QueryAsync<DateTime>("select distinct trading_day from dbo.planted_mistakes"))
+        foreach (var day in await db.QueryAsync<DateTime>("select distinct trading_day from dbo.cash_counts"))
             if (await db.ExecuteScalarAsync<int?>(
                     "select max(receipt) from dbo.sales where trading_day = cast(@day as date) and store = cast(@store as varchar(10)) and till = 1",
                     new { day, store = Shop.StoreCode(1) }) is { } last)

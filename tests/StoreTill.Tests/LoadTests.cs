@@ -15,7 +15,7 @@ public class LoadTests(SqlServer sql)
     public async Task Timing_receipts_without_any_history_says_so()
     {
         await using var db = new SqlConnection(sql.ConnectionString);
-        await db.ExecuteAsync("drop table if exists dbo.planted_mistakes");
+        await db.ExecuteAsync("delete from dbo.cash_counts");
         var missing = new SqlConnectionStringBuilder(sql.ConnectionString) { InitialCatalog = "store_till_test_missing" };
 
         Assert.False(await new Receipts(sql.ConnectionString).RunAsync(1));
