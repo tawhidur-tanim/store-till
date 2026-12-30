@@ -346,6 +346,16 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task A_refund_using_a_sales_id_is_refused()
+    {
+        var sale = NewSale("A19");
+        await SendAsync(sale);
+        var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { Id = sale.Id, TradingDay = Day, RefundOf = Guid.NewGuid() };
+
+        Assert.Equal(SaleResult.DifferentSale, await SendAsync(refund));
+    }
+
+    [Fact]
     public async Task A_date_far_in_the_past_is_refused()
     {
         Assert.Equal(SaleResult.Invalid, await SendAsync(NewSale("A14") with { TradingDay = new DateOnly(1700, 1, 1) }));

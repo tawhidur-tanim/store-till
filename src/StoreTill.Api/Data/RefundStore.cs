@@ -46,83 +46,79 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
 
     private static async Task<SaleReply> SaveOrKeepRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
     {
-        if (await IsSameRefundAsync(db, "dbo.refund_exceptions", refund, transaction) == false)
+        // The lock is held, so its sale and refunds can't change.
+        var kept = await IsSameRefundAsync(db, "dbo.refund_exceptions", refund, transaction);
+        var stored = await IsSameRefundAsync(db, "dbo.sales", refund, transaction);
+        if (kept == false || stored == false)
             return new SaleReply(refund.Id, SaleResult.DifferentSale, SaleRules.UsedId);
+        if (stored == true)
+            return new SaleReply(refund.Id, SaleResult.AlreadyStored);
 
-        // So a refund that is refused can be undone.
-        await transaction.SaveAsync("refund");
-        var reply = await TrySaveRefundAsync(db, refund, transaction);
-        if (reply.Result == SaleResult.Stored)
-            return reply;
-        await transaction.RollbackAsync("refund");
-        if (reply.Result != SaleResult.KeptAsException)
-            return reply;
-
-        var kept = await db.ExecuteAsync("""
-            insert into dbo.refund_exceptions (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, restock, reason)
-            select @Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @Restock, @problem
-            where not exists (select 1 from dbo.refund_exceptions where id = @Id)
-              and not exists (select 1 from dbo.sales where id = @Id)
-            """, Sql.Row(refund, reply.Problem), transaction);
-        if (kept > 0)
-            await db.ExecuteAsync("""
-                insert into dbo.refund_exception_lines (id, line_number, barcode, quantity)
-                select sale_id, line_number, barcode, quantity from @lines
-                """, new { lines = Lines(refund) }, transaction);
-        return reply;
+        var problem = !await HasItsSaleAsync(db, refund, transaction) ? "Its sale is not here."
+            : await RefundsTooMuchAsync(db, refund, transaction) ? "It is for more than was sold."
+            : null;
+        if (problem is null)
+        {
+            await InsertAsync(db, refund, transaction);
+            return new SaleReply(refund.Id, SaleResult.Stored);
+        }
+        if (kept is null)
+            await KeepAsync(db, refund, problem, transaction);
+        return new SaleReply(refund.Id, SaleResult.KeptAsException, problem);
     }
 
-    private static SqlMapper.ICustomQueryParameter Lines(Sale refund) =>
-        Sql.LineRows([refund]).AsTableValuedParameter("dbo.sale_line_rows");
+    private static async Task<bool> HasItsSaleAsync(SqlConnection db, Sale refund, DbTransaction transaction) =>
+        await db.ExecuteScalarAsync<int>("""
+            select count(*) from dbo.sales
+            where id = @RefundOf and store = @Store and refund_of is null
+            """, Sql.Row(refund), transaction) > 0;
 
-    private static async Task<SaleReply> TrySaveRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
+    private static async Task<bool> RefundsTooMuchAsync(SqlConnection db, Sale refund, DbTransaction transaction) =>
+        await db.ExecuteScalarAsync<int>("""
+            with lines as
+            (
+                select l.barcode, l.unit_price, l.quantity
+                from (select id, trading_day from dbo.sales where id = @RefundOf
+                      union all
+                      select id, trading_day from dbo.sales where refund_of = @RefundOf) as s
+                join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
+                union all
+                select barcode, unit_price, quantity from @lines
+            )
+            select count(*)
+            from (select barcode, unit_price from lines group by barcode, unit_price having sum(quantity) < 0) as below_zero
+            """, new { refund.RefundOf, lines = Lines(refund) }, transaction) > 0;
+
+    private static async Task InsertAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
     {
-        if (await db.ExecuteScalarAsync<int>("""
-                select count(*) from dbo.sales
-                where id = @RefundOf and store = @Store and refund_of is null
-                """, Sql.Row(refund), transaction) == 0)
-            return new SaleReply(refund.Id, SaleResult.KeptAsException, "Its sale is not here.");
-
-        try
-        {
-            await db.ExecuteAsync("""
-                insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, restock, received_at)
-                values (@Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @Restock,
-                        -- A refused one accepted later counts from when it first arrived.
-                        coalesce((select received_at from dbo.refund_exceptions where id = @Id), sysutcdatetime()))
-                """, Sql.Row(refund), transaction);
-        }
-        catch (SqlException e) when (e.Number == Sql.DuplicateKey)
-        {
-            return await IsSameRefundAsync(db, "dbo.sales", refund, transaction) == true
-                ? new SaleReply(refund.Id, SaleResult.AlreadyStored)
-                : new SaleReply(refund.Id, SaleResult.DifferentSale, SaleRules.UsedId);
-        }
-
+        await db.ExecuteAsync("""
+            insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, restock, received_at)
+            values (@Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @Restock,
+                    -- A refused one accepted later counts from when it first arrived.
+                    coalesce((select received_at from dbo.refund_exceptions where id = @Id), sysutcdatetime()))
+            """, Sql.Row(refund), transaction);
         await db.ExecuteAsync("""
             insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
             select @day, sale_id, line_number, barcode, name, quantity, unit_price from @lines
             """, new { day = refund.TradingDay.ToDateTime(default), lines = Lines(refund) }, transaction);
-
-        if (await RefundsTooMuchAsync(db, refund, transaction))
-            return new SaleReply(refund.Id, SaleResult.KeptAsException, "It is for more than was sold.");
-
         // It is stored now, so the kept copy goes or it would count twice.
         await db.ExecuteAsync("delete from dbo.refund_exceptions where id = @Id", Sql.Row(refund), transaction);
-        return new SaleReply(refund.Id, SaleResult.Stored);
     }
 
-    private static async Task<bool> RefundsTooMuchAsync(SqlConnection db, Sale refund, DbTransaction transaction) =>
-        await db.ExecuteScalarAsync<int>("""
-            select count(*)
-            from (select l.barcode, l.unit_price
-                  from (select id, trading_day from dbo.sales where id = @RefundOf
-                        union all
-                        select id, trading_day from dbo.sales where refund_of = @RefundOf) as s
-                  join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
-                  group by l.barcode, l.unit_price
-                  having sum(l.quantity) < 0) as below_zero
-            """, Sql.Row(refund), transaction) > 0;
+    private static async Task KeepAsync(SqlConnection db, Sale refund, string problem, SqlTransaction transaction)
+    {
+        await db.ExecuteAsync("""
+            insert into dbo.refund_exceptions (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, restock, reason)
+            values (@Id, @Store, @Till, @TradingDay, @SoldAt, @Payment, @Total, @RefundOf, @SoldBy, @ApprovedBy, @Receipt, @Restock, @problem)
+            """, Sql.Row(refund, problem), transaction);
+        await db.ExecuteAsync("""
+            insert into dbo.refund_exception_lines (id, line_number, barcode, quantity)
+            select sale_id, line_number, barcode, quantity from @lines
+            """, new { lines = Lines(refund) }, transaction);
+    }
+
+    private static SqlMapper.ICustomQueryParameter Lines(Sale refund) =>
+        Sql.LineRows([refund]).AsTableValuedParameter("dbo.sale_line_rows");
 
     private static Task<bool?> IsSameRefundAsync(SqlConnection db, string table, Sale refund, SqlTransaction transaction) =>
         db.ExecuteScalarAsync<bool?>($"""
