@@ -14,14 +14,9 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
 
     public async Task<List<SaleReply>> SaveSalesAsync(IReadOnlyCollection<Sale> sales)
     {
-        var replies = new List<SaleReply>();
-        foreach (var part in Sql.Parts(sales))
-            replies.AddRange(await SavePartAsync(part));
-        return replies;
-    }
-
-    private Task<List<SaleReply>> SavePartAsync(List<Sale> sales) =>
-        Sql.InStoreAsync(settings, sales[0].Store, async (db, transaction) =>
+        if (sales.Count == 0)
+            return [];
+        return await Sql.InStoreAsync(settings, sales.First().Store, async (db, transaction) =>
             (await db.QueryAsync<(Guid Id, string Result)>($"""
                 set xact_abort on;
                 declare @new table (id uniqueidentifier not null primary key, received_at datetime2(3) not null);
@@ -56,6 +51,7 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
                     sales = Sql.SaleRows(sales).AsTableValuedParameter("dbo.sale_rows_3"),
                     lines = Sql.LineRows(sales).AsTableValuedParameter("dbo.sale_line_rows")
                 }, transaction)).Select(r => new SaleReply(r.Id, Enum.Parse<SaleResult>(r.Result))).ToList());
+    }
 
     public async Task KeepRefusedAsync(string store, int till, IEnumerable<(Sale Sale, string Reason)> refused)
     {

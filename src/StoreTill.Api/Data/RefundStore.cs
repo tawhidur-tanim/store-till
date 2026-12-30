@@ -13,14 +13,9 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
 
     public async Task<List<SaleReply>> SaveRefundsAsync(IReadOnlyCollection<Sale> refunds)
     {
-        var replies = new List<SaleReply>();
-        foreach (var part in Sql.Parts(refunds))
-            replies.AddRange(await SavePartAsync(part));
-        return replies;
-    }
-
-    private Task<List<SaleReply>> SavePartAsync(List<Sale> refunds) =>
-        Sql.InStoreAsync(settings, refunds[0].Store, async (db, transaction) =>
+        if (refunds.Count == 0)
+            return [];
+        return await Sql.InStoreAsync(settings, refunds.First().Store, async (db, transaction) =>
         {
             var replies = new List<SaleReply>();
             foreach (var refund in refunds)
@@ -30,6 +25,7 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
                 await AddToTotalsAsync(db, stored, transaction);
             return replies;
         });
+    }
 
     private static Task AddToTotalsAsync(SqlConnection db, List<Sale> refunds, SqlTransaction transaction) => db.ExecuteAsync($"""
         declare @new table (id uniqueidentifier not null primary key, received_at datetime2(3) not null);

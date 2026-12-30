@@ -23,8 +23,8 @@ public static class SaleEndpoints
 
         app.MapPost("/sales", async Task<Results<Ok<List<SaleReply>>, ProblemHttpResult>> (List<Sale> sales, SaleService service, ClaimsPrincipal user) =>
         {
-            if (sales.Count is 0 or > 500 || sales.Contains(null!) || sales.DistinctBy(s => s.Id).Count() != sales.Count)
-                return TypedResults.Problem("Send 1 to 500 different sales.", statusCode: StatusCodes.Status400BadRequest);
+            if (sales.Count is 0 or > 200 || sales.Contains(null!) || sales.DistinctBy(s => s.Id).Count() != sales.Count)
+                return TypedResults.Problem("Send 1 to 200 different sales.", statusCode: StatusCodes.Status400BadRequest);
 
             return TypedResults.Ok(await service.UploadAsync(user.Store(), user.Till(), sales));
         }).WithSummary("Uploads sales and refunds, and answers for each one. Sending one again is safe.")

@@ -63,24 +63,6 @@ internal static class Sql
           on sold.store = t.store and sold.barcode = t.barcode;
         """;
 
-    public static IEnumerable<List<Sale>> Parts(IEnumerable<Sale> sales)
-    {
-        var part = new List<Sale>();
-        var lines = 0;
-        foreach (var sale in sales)
-        {
-            if (part.Count == 200 || lines + sale.Lines.Count > 2_000)
-            {
-                yield return part;
-                (part, lines) = ([], 0);
-            }
-            part.Add(sale);
-            lines += sale.Lines.Count;
-        }
-        if (part.Count > 0)
-            yield return part;
-    }
-
     // Lock order is in docs/spec.md. Retried after a deadlock.
     public static async Task<T> InStoreAsync<T>(DatabaseSettings settings, string store, Func<SqlConnection, SqlTransaction, Task<T>> work)
     {

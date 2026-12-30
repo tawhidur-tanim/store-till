@@ -38,7 +38,7 @@ One transaction, always in this order, so two saves can't wait for each other:
 4. `stock`
 5. `daily_items`
 
-Big batches are saved in parts, so one till can't hold up its shop. The nightly check of the daily totals and `fill-totals` only lock `daily_items`.
+A till sends 200 sales at most, and head office refuses more. The nightly check of the daily totals and `fill-totals` only lock `daily_items`.
 
 ## Signing in
 

@@ -148,35 +148,6 @@ public class AloneTests(SqlServer sql)
             Assert.Equal(("5000000000017", 86L), kept[0]);
     }
 
-    [Fact]
-    public async Task A_big_batch_lets_the_shop_go_between_parts()
-    {
-        var cancel = TestContext.Current.CancellationToken;
-        await using var db = new SqlConnection(sql.ConnectionString);
-        await db.ExecuteAsync("create table dbo.saved_in (id uniqueidentifier primary key, number bigint not null)");
-        await db.ExecuteAsync("create trigger dbo.note_saved on dbo.sales after insert as insert into dbo.saved_in select id, current_transaction_id() from inserted");
-        try
-        {
-            var sales = Enumerable.Range(0, 450).Select(_ => new Sale(Guid.NewGuid(), "PARTS", 1, new DateOnly(2022, 8, 8), DateTimeOffset.UtcNow,
-                PaymentMethod.Cash, 8m, [new SaleLine("1", "White T-shirt", 1, 8m)])).ToList();
-            var replies = await new SaleStore(sql.Db).SaveSalesAsync(sales);
-            var refunds = await new RefundStore(sql.Db).SaveRefundsAsync(
-                sales.Select(s => s.Refund(s.Lines[0], 1, PaymentMethod.Cash, s.SoldAt) with { TradingDay = s.TradingDay }).ToList());
-
-            Assert.All(replies.Concat(refunds), r => Assert.Equal(SaleResult.Stored, r.Result));
-            var parts = await db.QueryAsync<int>("""
-                select count(*) from dbo.saved_in as i join dbo.sales as s on s.id = i.id
-                group by case when s.refund_of is null then 0 else 1 end, i.number
-                order by case when s.refund_of is null then 0 else 1 end, count(*) desc
-                """);
-            Assert.Equal([200, 200, 50, 200, 200, 50], parts);
-        }
-        finally
-        {
-            await db.ExecuteAsync("drop trigger dbo.note_saved; drop table dbo.saved_in");
-        }
-    }
-
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]

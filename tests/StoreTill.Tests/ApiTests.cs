@@ -332,6 +332,20 @@ public class ApiTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task A_batch_holds_200_sales_at_most()
+    {
+        using var api = await sql.TillClientAsync("A17");
+        var sales = Enumerable.Range(0, 201).Select(_ => NewSale("A17")).ToList();
+
+        var tooMany = await api.PostAsJsonAsync("sales", sales, Cancel);
+        var most = await api.PostAsJsonAsync("sales", sales.Take(200), Cancel);
+
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+        Assert.Contains("Send 1 to 200 different sales.", await tooMany.Content.ReadAsStringAsync(Cancel));
+        Assert.Equal(HttpStatusCode.OK, most.StatusCode);
+    }
+
+    [Fact]
     public async Task A_date_far_in_the_past_is_refused()
     {
         Assert.Equal(SaleResult.Invalid, await SendAsync(NewSale("A14") with { TradingDay = new DateOnly(1700, 1, 1) }));
