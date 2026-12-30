@@ -37,7 +37,7 @@
                     <td>@refunds.Number</td>
                     <td>@refunds.Value.ToString("C")</td>
                     <td>@Kept(refunds.Kept, refunds.KeptValue)</td>
-                    <td>@total.Counted?.ToString("C")</td>
+                    <td>@total.Counted?.ToString("C")@(_again.Contains(till) ? ", counted again" : "")</td>
                     <td>@(Behind(till) ? "Not all sales are in" : Difference(total))</td>
                 }
             </tr>
@@ -77,6 +77,7 @@
     private List<TillRow> _status = [];
     private List<TillTotals> _totals = [];
     private List<RefundTotal> _refunds = [];
+    private List<int> _again = [];
     private DateOnly _day;
 
     [Parameter] public string Store { get; set; } = "";
@@ -88,6 +89,7 @@
         _day = DateOnly.TryParse(Day, out var day) ? day : UkTime.Today;
         _totals = (await Cash.DayAsync(Store, _day, cancel)).ToList();
         _refunds = (await Report.RefundTotalsAsync(Store, _day, cancel)).ToList();
+        _again = await Report.CountedAgainAsync(Store, _day, cancel);
         _status = (await Report.TillsAsync(Store, cancel)).ToList();
         _tills = _status.Select(t => t.Till).Union(_totals.Select(t => t.Till)).Order().ToList();
     }

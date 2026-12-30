@@ -108,6 +108,10 @@ else
         }
     </p>
 }
+@if (_earlier.Count > 0)
+{
+    <p>Counted before: @string.Join(", ", _earlier.Select(c => $"{c.Counted:C} by {c.CountedBy} at {c.CountedAt.ToUk():dd MMM HH:mm}")).</p>
+}
 @if (_ahead > 0)
 {
     <p>Dated more than 5 minutes after head office got them: @_ahead. The till's clock was fast.</p>
@@ -155,6 +159,7 @@ else
     private TillRow? _till;
     private TillTotals? _totals;
     private List<CashClue> _clues = [];
+    private List<EarlierCount> _earlier = [];
     private List<RefundRow> _refunds = [];
     private List<RefusedRow> _refused = [];
     private List<TillEvent> _events = [];
@@ -185,6 +190,10 @@ else
             return;
         _totals = (await Cash.DayAsync(Store, _day, cancel)).SingleOrDefault(t => t.Till == Till);
         _clues = await Cash.ExplainAsync(Store, _day, _totals, cancel);
+        _earlier = (await Report.EarlierCountsAsync(Store, Till, _day, cancel))
+            .DistinctBy(c => (c.Counted, c.CountedBy))
+            .Where(c => (c.Counted, c.CountedBy) != (_totals?.Counted, _totals?.CountedBy))
+            .ToList();
         _ahead = await Report.DatedAheadAsync(Store, Till, _day, cancel);
         _refunds = (await Report.RefundsAsync(Store, Till, _day, cancel)).ToList();
         var typed = Receipt?.Trim() ?? "";

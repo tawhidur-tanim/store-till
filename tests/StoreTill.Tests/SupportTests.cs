@@ -79,6 +79,29 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task Counting_again_keeps_the_counts_before()
+    {
+        await sql.KeyAsync("S30", 1);
+        var cash = new CashStore(sql.Db);
+        var day = new DateOnly(2026, 12, 24);
+        var support = await SignInAsync("Support");
+        const string page = "/support/tills/S30/1?day=2026-12-24";
+
+        await cash.CountAsync("S30", day, 1, new CashCount(10m, "Sam"));
+        await cash.CountAsync("S30", day, 1, new CashCount(10m, "Sam"));
+        Assert.DoesNotContain("Counted before", await support.GetStringAsync(page, Cancel));
+        const string dayPage = "/support/stores/S30/day?day=2026-12-24";
+        Assert.DoesNotContain("counted again", await support.GetStringAsync(dayPage, Cancel));
+        foreach (var (amount, who) in new[] { (10m, "Sam"), (11m, "Alex"), (10m, "Sam"), (12m, "Kim") })
+            await cash.CountAsync("S30", day, 1, new CashCount(amount, who));
+
+        var text = WebUtility.HtmlDecode(await support.GetStringAsync(page, Cancel));
+        Assert.Contains("Counted £12.00 by Kim", text);
+        Assert.Matches(@"Counted before: £10\.00 by Sam at [^,<]+, £11\.00 by Alex at [^,<]+\.</p>", text);
+        Assert.Contains("counted again", await support.GetStringAsync(dayPage, Cancel));
+    }
+
+    [Fact]
     public async Task A_longer_store_code_is_another_store()
     {
         var key = await sql.KeyAsync("LONGSTORE1", 1);

@@ -10,6 +10,7 @@ public record RefundRow(DateTime SoldAt, string Payment, decimal Total, string? 
 public record ReceiptRow(Guid Id, DateTime SoldAt, string Payment, decimal Total, string? SoldBy, bool IsRefund, string? Problem, int Found);
 public record ReceiptLine(string Name, int Quantity, decimal UnitPrice, int Returned);
 public record RefundTotal(int Till, int Number, decimal Value, int Kept, decimal KeptValue);
+public record EarlierCount(decimal Counted, string CountedBy, DateTime CountedAt);
 public record RefusedRow(int? Receipt, DateTime TradingDay, decimal? Total, string Reason);
 public record TillEvent(long Id, DateTime At, string What, string Who);
 
@@ -90,6 +91,30 @@ public class TillReport(DatabaseSettings settings)
                    or (not exists (select 1 from dbo.sales where id = r.id) and not exists (select 1 from dbo.refund_exceptions where id = r.id)))
             order by refused_at desc, receipt desc
             """, new { store = Sql.Ansi(store), till, usedId = SaleRules.UsedId }, cancel);
+    }
+
+    public async Task<List<int>> CountedAgainAsync(string store, DateOnly day, CancellationToken cancel = default)
+    {
+        await using var db = new SqlConnection(settings.ConnectionString);
+        // A count saved again unchanged doesn't count.
+        return await db.ReadAsync<int>("""
+            select distinct e.till
+            from dbo.earlier_counts as e
+            join dbo.cash_counts as c on c.store = e.store and c.trading_day = e.trading_day and c.till = e.till
+            where e.store = @store and e.trading_day = cast(@day as date)
+              and (e.counted <> c.counted or e.counted_by <> c.counted_by)
+            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
+    }
+
+    public async Task<List<EarlierCount>> EarlierCountsAsync(string store, int till, DateOnly day, CancellationToken cancel = default)
+    {
+        await using var db = new SqlConnection(settings.ConnectionString);
+        return await db.ReadAsync<EarlierCount>("""
+            select counted as Counted, counted_by as CountedBy, counted_at as CountedAt
+            from dbo.earlier_counts
+            where store = @store and trading_day = cast(@day as date) and till = @till
+            order by counted_at
+            """, new { store = Sql.Ansi(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
     }
 
     public async Task<IEnumerable<RefundRow>> RefundsAsync(string store, int till, DateOnly day, CancellationToken cancel = default)

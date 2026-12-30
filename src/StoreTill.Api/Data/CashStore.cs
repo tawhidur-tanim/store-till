@@ -89,6 +89,8 @@ public class CashStore(DatabaseSettings settings) : ICashStore
             begin transaction;
             update dbo.cash_counts with (updlock, serializable)
             set counted = @Counted, counted_by = @CountedBy, counted_at = sysutcdatetime()
+            output deleted.store, deleted.trading_day, deleted.till, deleted.counted, deleted.counted_by, deleted.counted_at
+                into dbo.earlier_counts
             where store = @store and trading_day = cast(@day as date) and till = @till;
             if @@rowcount = 0
                 insert into dbo.cash_counts (store, trading_day, till, counted, counted_by)
