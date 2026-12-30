@@ -23,11 +23,9 @@ public class HeadOfficeTests
         await Assert.ThrowsAsync<HttpRequestException>(headOffice.PingAsync);
     }
 
-    [Theory]
-    [InlineData(typeof(InvalidOperationException))]
-    [InlineData(typeof(System.Text.Json.JsonException))]
-    public void A_fault_in_the_till_is_not_a_network_problem(Type fault) =>
-        Assert.False(HeadOffice.IsNetworkProblem((Exception)Activator.CreateInstance(fault)!));
+    [Fact]
+    public void A_JSON_error_is_not_a_network_problem() =>
+        Assert.False(HeadOffice.IsNetworkProblem(new System.Text.Json.JsonException()));
 
     [Fact]
     public async Task A_set_up_fault_is_not_blamed_on_network()

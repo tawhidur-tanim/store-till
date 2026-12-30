@@ -158,10 +158,10 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal(2, till.Tiles.Count);
 
         sales.ReplaceProducts([new("12345678", "Belt", 9m)]);
-        till.Barcode = "x9900012345678";
+        till.Barcode = "zz9900012345678";
         till.ScanCommand.Execute(null);
 
-        Assert.Equal(("x9900012345678 is not in the product list.", 28m), (till.Message, till.Total));
+        Assert.Equal(("zz9900012345678 is not in the product list.", 28m), (till.Message, till.Total));
     }
 
     [Fact]
