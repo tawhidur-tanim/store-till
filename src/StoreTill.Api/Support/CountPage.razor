@@ -11,18 +11,7 @@
     return;
 }
 <StockNav Store="@Store" Page="Count" />
-@if (Problems.Count > 0)
-{
-    <div class="alert" role="alert">
-        <p>Nothing was saved.</p>
-        <ul>
-            @foreach (var problem in Problems)
-            {
-                <li>@problem</li>
-            }
-        </ul>
-    </div>
-}
+<NotSaved Problems="Problems" />
 <AuthorizeView>
 <form method="post" @formname="count" @onsubmit="() => SaveAsync(context.User.Identity!.Name!)">
     <AntiforgeryToken />

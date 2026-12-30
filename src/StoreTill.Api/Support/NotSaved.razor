@@ -1,0 +1,16 @@
+@if (Problems.Count > 0)
+{
+    <div class="alert" role="alert">
+        <p>Nothing was saved.</p>
+        <ul>
+            @foreach (var problem in Problems)
+            {
+                <li>@problem</li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    [Parameter] public List<string> Problems { get; set; } = [];
+}
