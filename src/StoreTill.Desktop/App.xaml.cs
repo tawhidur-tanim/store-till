@@ -41,8 +41,15 @@ public partial class App : Application
         var log = _log = new TillLog(Path.Combine(folder, "till.log"));
         DispatcherUnhandledException += (_, problem) => log.Write($"Crashed: {problem.Exception}");
         _keyFile = new KeyFile(Path.Combine(folder, "till.key"));
-        _http = HeadOffice.Connect(new Uri(Environment.GetEnvironmentVariable("STORE_TILL_API") ?? "http://localhost:5230/"),
-            new SocketsHttpHandler { AllowAutoRedirect = false });
+        var api = new Uri(Environment.GetEnvironmentVariable("STORE_TILL_API") ?? "http://localhost:5230/");
+        if (!HeadOffice.IsSafe(api))
+        {
+            log.Write($"Head office address {api.Host} needs https.");
+            MessageBox.Show("This till needs an https address for head office. Call support.", "Store till");
+            Shutdown();
+            return;
+        }
+        _http = HeadOffice.Connect(api, new SocketsHttpHandler { AllowAutoRedirect = false });
 
         try
         {

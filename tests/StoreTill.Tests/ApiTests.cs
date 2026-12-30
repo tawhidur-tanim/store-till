@@ -7,6 +7,7 @@ using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -56,6 +57,20 @@ public class ApiTests(SqlServer sql)
         till.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Till", $"{key.Id}.{key.Key}");
 
         Assert.Equal(HttpStatusCode.NotFound, (await till.GetAsync("openapi/v1.json", Cancel)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Outside_Development_https_is_required()
+    {
+        await using var app = sql.With("https_port", "443");
+        HttpClient Browser(string address) => app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri(address) });
+
+        var moved = await Browser("http://head-office").GetAsync("support/login", Cancel);
+        var page = await Browser("https://head-office").GetAsync("support/login", Cancel);
+
+        Assert.Equal("https://head-office/support/login", moved.Headers.Location?.ToString());
+        Assert.True(page.Headers.Contains("Strict-Transport-Security"));
+        Assert.Contains("secure", Assert.Single(page.Headers.GetValues("Set-Cookie")));
     }
 
     private async Task<TillTotals> TotalsAsync(string store) =>

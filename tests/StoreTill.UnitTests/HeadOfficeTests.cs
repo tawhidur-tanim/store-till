@@ -87,6 +87,15 @@ public class HeadOfficeTests
         Assert.Equal(TimeSpan.FromMinutes(10), busy.Wait);
     }
 
+    [Theory]
+    [InlineData("http://localhost:5230/", true)]
+    [InlineData("http://127.0.0.1:5230/", true)]
+    [InlineData("https://head-office/", true)]
+    [InlineData("http://head-office/", false)]
+    [InlineData("http://192.168.1.20:5230/", false)]
+    public void Plain_http_is_only_for_this_PC(string address, bool safe) =>
+        Assert.Equal(safe, HeadOffice.IsSafe(new Uri(address)));
+
     [Fact]
     public async Task An_empty_answer_is_not_taken_for_a_key() =>
         await Assert.ThrowsAsync<HttpRequestException>(() => HeadOffice.EnrolAsync(Answering("{}"), "ANYTHING22", null));

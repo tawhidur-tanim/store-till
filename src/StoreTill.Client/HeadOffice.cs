@@ -26,6 +26,9 @@ public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
 
     public static readonly string Version = typeof(HeadOffice).Assembly.GetName().Version!.ToString(3);
 
+    // Plain http would send the till's key in the open.
+    public static bool IsSafe(Uri address) => address.Scheme == Uri.UriSchemeHttps || address.IsLoopback;
+
     public static HttpClient Connect(Uri address, HttpMessageHandler network) =>
         new(network, false) { BaseAddress = address, Timeout = TimeSpan.FromSeconds(10) };
 

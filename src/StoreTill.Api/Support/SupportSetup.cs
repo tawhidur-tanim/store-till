@@ -23,14 +23,15 @@ public static class SupportSetup
             .AddEntityFrameworkStores<StaffAccounts>()
             .AddSignInManager();
         builder.Services.AddAuthentication().AddIdentityCookies();
+        var secure = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+        builder.Services.AddAntiforgery(o => o.Cookie.SecurePolicy = secure);
         builder.Services.ConfigureApplicationCookie(o =>
         {
             o.LoginPath = "/support/login";
             o.AccessDeniedPath = "/support/admin-only";
             o.ExpireTimeSpan = TimeSpan.FromHours(8);
             o.SlidingExpiration = false;
-            if (!builder.Environment.IsDevelopment())
-                o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            o.Cookie.SecurePolicy = secure;
         });
         builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
         builder.Services.AddAuthorizationBuilder().AddPolicy(Policy, p =>
