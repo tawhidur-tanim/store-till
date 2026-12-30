@@ -5,6 +5,16 @@ namespace StoreTill.Api;
 
 public static class Commands
 {
+    private const string Usage = """
+        The commands are:
+          update-database
+          check-totals
+          code <store> <till>
+          person <store> <name> Cashier|Manager
+          account <name> Support|Admin
+          remove-account <name>
+        """;
+
     public static async Task<bool> RunCommandAsync(this WebApplication app, string[] args)
     {
         var tills = app.Services.GetRequiredService<Tills>();
@@ -54,8 +64,9 @@ public static class Commands
                 Answer(removal.Problem is null, removal.Problem ?? $"Removed {leaver}.");
                 break;
 
-            case ["code" or "person" or "account" or "remove-account" or "update-database" or "check-totals", ..]:
-                Answer(false, "The command is wrong. They are listed in Commands.cs.");
+            // Anything that isn't an option, so a mistyped command doesn't start the API.
+            case [var word, ..] when !word.StartsWith('-'):
+                Answer(false, Usage);
                 break;
 
             default:
