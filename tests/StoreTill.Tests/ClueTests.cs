@@ -19,8 +19,8 @@ public class ClueTests(SqlServer sql)
         var cancel = TestContext.Current.CancellationToken;
         using var api = await sql.TillClientAsync(store);
         (await api.PostAsJsonAsync("sales", sales, cancel)).EnsureSuccessStatusCode();
-        (await api.PutAsJsonAsync("banking/2026-12-24", new CashCount(counted, "Sam"), cancel)).EnsureSuccessStatusCode();
-        return (await api.GetFromJsonAsync<List<CashClue>>("banking/2026-12-24/clues", SqlServer.Json, cancel))!;
+        (await api.PutAsJsonAsync("cash/2026-12-24", new CashCount(counted, "Sam"), cancel)).EnsureSuccessStatusCode();
+        return (await api.GetFromJsonAsync<List<CashClue>>("cash/2026-12-24/clues", SqlServer.Json, cancel))!;
     }
 
     [Fact]

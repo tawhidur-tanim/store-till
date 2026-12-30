@@ -50,7 +50,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
     private async Task<TillTotals> HeadOfficeTotalsAsync(string store) =>
         Assert.Single((await (await sql.TillClientAsync(store)).GetFromJsonAsync<List<TillTotals>>(
-            $"banking/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken))!);
+            $"cash/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken))!);
 
     [Fact]
     public async Task Offline_sales_survive_a_restart()
@@ -378,7 +378,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
             var response = await base.SendAsync(request, cancel);
-            if (request.Method == HttpMethod.Put && request.RequestUri!.AbsolutePath.StartsWith("/banking/"))
+            if (request.Method == HttpMethod.Put && request.RequestUri!.AbsolutePath.StartsWith("/cash/"))
             {
                 // Head office times are only to the millisecond.
                 await Task.Delay(20, cancel);
@@ -568,7 +568,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
         Assert.Equal("Online", till.Sync.Status);
         Assert.Empty(till.Refunds.Sales);
-        var totals = await (await sql.TillClientAsync("T11")).GetFromJsonAsync<List<TillTotals>>($"banking/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken);
+        var totals = await (await sql.TillClientAsync("T11")).GetFromJsonAsync<List<TillTotals>>($"cash/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken);
         Assert.Equal(-8m, totals!.Sum(t => t.Cash));
     }
 
@@ -624,7 +624,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.False(till.Sync.KeyRefused);
         using var api = sql.Client();
         SqlServer.Use(api, enrol.Key!);
-        Assert.Equal(1, Assert.Single((await api.GetFromJsonAsync<List<TillTotals>>($"banking/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken))!).Sales);
+        Assert.Equal(1, Assert.Single((await api.GetFromJsonAsync<List<TillTotals>>($"cash/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken))!).Sales);
     }
 
     [Fact]

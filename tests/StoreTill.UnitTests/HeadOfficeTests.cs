@@ -51,7 +51,7 @@ public class HeadOfficeTests
         await headOffice.CluesAsync(day);
         new ReceiptPrinter(folder).Print(Sale with { TradingDay = day }, "Sam", TimeZoneInfo.Utc);
 
-        Assert.Equal("/banking/2026-12-29/clues", network.Asked);
+        Assert.Equal("/cash/2026-12-29/clues", network.Asked);
         Assert.StartsWith("20261229-", Path.GetFileName(Assert.Single(Directory.GetFiles(folder))));
         Directory.Delete(folder, true);
     }

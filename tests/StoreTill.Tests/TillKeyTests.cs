@@ -24,7 +24,7 @@ public class TillKeyTests(SqlServer sql)
         using var api = sql.Client();
         Assert.Equal(HttpStatusCode.OK, (await api.GetAsync("health", Cancel)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await api.PostAsJsonAsync("tills/enrol", new { code = "WRONG" }, Cancel)).StatusCode);
-        foreach (var address in new[] { "products", "banking/2026-12-24", "banking/2026-12-24/clues" })
+        foreach (var address in new[] { "products", "cash/2026-12-24", "cash/2026-12-24/clues" })
             Assert.Equal(HttpStatusCode.Unauthorized, (await api.GetAsync(address, Cancel)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.PostAsJsonAsync("sales", Array.Empty<Sale>(), Cancel)).StatusCode);
     }

@@ -51,7 +51,7 @@ public partial class SupportTests(SqlServer sql)
 
         var admin = await SignInAsync("Admin");
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/support", Cancel)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync("/banking/2026-12-24", Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync("/cash/2026-12-24", Cancel)).StatusCode);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public partial class SupportTests(SqlServer sql)
         using var api = await sql.TillClientAsync("S6");
         var day = new DateOnly(2026, 12, 24);
         await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S6", 1, day, On(day), PaymentMethod.Cash, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
-        await api.PutAsJsonAsync("banking/2026-12-24", new CashCount(0m, "Sam"), Cancel);
+        await api.PutAsJsonAsync("cash/2026-12-24", new CashCount(0m, "Sam"), Cancel);
 
         var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S6/1?day=2026-12-24", Cancel));
 
@@ -231,12 +231,12 @@ public partial class SupportTests(SqlServer sql)
         using var api = await sql.TillClientAsync("S10");
         var day = new DateOnly(2026, 12, 24);
         Task SellAsync(PaymentMethod payment = PaymentMethod.Cash) => api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S10", 1, day, On(day), payment, 28m, [new SaleLine("1", "Slim jeans", 1, 28m)]) }, Cancel);
-        async Task<List<CashClue>> CluesAsync() => (await api.GetFromJsonAsync<List<CashClue>>("banking/2026-12-24/clues", SqlServer.Json, Cancel))!;
+        async Task<List<CashClue>> CluesAsync() => (await api.GetFromJsonAsync<List<CashClue>>("cash/2026-12-24/clues", SqlServer.Json, Cancel))!;
         var support = await SignInAsync("Support");
         async Task<string> PageAsync() => WebUtility.HtmlDecode(await support.GetStringAsync("/support/tills/S10/1?day=2026-12-24", Cancel));
 
         await SellAsync();
-        await api.PutAsJsonAsync("banking/2026-12-24", new CashCount(0m, "Sam"), Cancel);
+        await api.PutAsJsonAsync("cash/2026-12-24", new CashCount(0m, "Sam"), Cancel);
         Assert.Contains("£28.00 short", await PageAsync());
         Assert.NotEmpty(await CluesAsync());
 
@@ -351,7 +351,7 @@ public partial class SupportTests(SqlServer sql)
         async Task CountAsync(int till, decimal counted)
         {
             using var api = await sql.TillClientAsync("S22", till);
-            (await api.PutAsJsonAsync("banking/2026-12-24", new CashCount(counted, "Sam"), Cancel)).EnsureSuccessStatusCode();
+            (await api.PutAsJsonAsync("cash/2026-12-24", new CashCount(counted, "Sam"), Cancel)).EnsureSuccessStatusCode();
         }
         var support = await SignInAsync("Support");
         async Task<string> PageAsync(string path) =>
@@ -425,7 +425,7 @@ public partial class SupportTests(SqlServer sql)
         using var api = await sql.TillClientAsync("S25");
         var today = UkTime.Today;
         await api.PostAsJsonAsync("sales", new[] { new Sale(Guid.NewGuid(), "S25", 1, today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]) }, Cancel);
-        await api.PutAsJsonAsync($"banking/{today:yyyy-MM-dd}", new CashCount(8m, "Sam"), Cancel);
+        await api.PutAsJsonAsync($"cash/{today:yyyy-MM-dd}", new CashCount(8m, "Sam"), Cancel);
         await sql.Tills.SeenAsync("S25", 1, new TillStatus("1.0.0", 0, 0));
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(hour, -1, sysutcdatetime()) where store = 'S25'");

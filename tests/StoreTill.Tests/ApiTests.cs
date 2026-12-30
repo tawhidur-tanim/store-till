@@ -43,7 +43,7 @@ public class ApiTests(SqlServer sql)
         var calls = document.GetProperty("paths").EnumerateObject()
             .SelectMany(path => path.Value.EnumerateObject().Select(method => $"{method.Name} {path.Name}")).ToList();
         string[] tillCalls = ["get /health", "post /tills/enrol", "put /tills/status", "get /products", "get /staff", "post /sales",
-            "get /banking/{day}", "put /banking/{day}", "get /banking/{day}/clues"];
+            "get /cash/{day}", "put /cash/{day}", "get /cash/{day}/clues"];
         Assert.Equal(tillCalls.Order(), calls.Order());
         Assert.Contains("till's key", document.GetProperty("info").GetProperty("description").GetString());
     }
@@ -74,10 +74,10 @@ public class ApiTests(SqlServer sql)
     }
 
     private async Task<TillTotals> TotalsAsync(string store) =>
-        Assert.Single((await (await sql.TillClientAsync(store)).GetFromJsonAsync<List<TillTotals>>("banking/2026-12-24", Cancel))!);
+        Assert.Single((await (await sql.TillClientAsync(store)).GetFromJsonAsync<List<TillTotals>>("cash/2026-12-24", Cancel))!);
 
     private async Task CountAsync(string store, int till, decimal counted) =>
-        (await (await sql.TillClientAsync(store, till)).PutAsJsonAsync("banking/2026-12-24", new CashCount(counted, "Sam"), Cancel)).EnsureSuccessStatusCode();
+        (await (await sql.TillClientAsync(store, till)).PutAsJsonAsync("cash/2026-12-24", new CashCount(counted, "Sam"), Cancel)).EnsureSuccessStatusCode();
 
     [Fact]
     public async Task The_same_sale_sent_twice_is_stored_once()
@@ -191,7 +191,7 @@ public class ApiTests(SqlServer sql)
         Assert.Equal(SaleResult.Invalid, await SendAsync(NewSale("A4") with { Total = 7m }));
 
     [Fact]
-    public async Task Banking_compares_the_count_with_cash_sales_only()
+    public async Task Cash_compares_the_count_with_cash_sales_only()
     {
         await SendAsync(NewSale("A5"));
         await SendAsync(NewSale("A5", price: 14.50m));
@@ -300,7 +300,7 @@ public class ApiTests(SqlServer sql)
         Assert.Equal(SaleResult.NotAccepted, await SendAsync(refund));
 
         await CountAsync("B15", 1, 0m);
-        var clue = Assert.Single((await (await sql.TillClientAsync("B15")).GetFromJsonAsync<List<CashClue>>("banking/2026-12-24/clues", SqlServer.Json, Cancel))!);
+        var clue = Assert.Single((await (await sql.TillClientAsync("B15")).GetFromJsonAsync<List<CashClue>>("cash/2026-12-24/clues", SqlServer.Json, Cancel))!);
         Assert.Equal((ClueKind.CashShouldBeCard, -8m), (clue.Kind, clue.Amount));
     }
 
@@ -318,7 +318,7 @@ public class ApiTests(SqlServer sql)
 
     [Fact]
     public async Task A_very_old_day_is_just_empty() =>
-        Assert.Empty((await (await sql.TillClientAsync("A16")).GetFromJsonAsync<List<TillTotals>>("banking/1700-01-01", Cancel))!);
+        Assert.Empty((await (await sql.TillClientAsync("A16")).GetFromJsonAsync<List<TillTotals>>("cash/1700-01-01", Cancel))!);
 
     [Theory]
     [InlineData("payment")]

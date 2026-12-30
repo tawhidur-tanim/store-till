@@ -133,13 +133,13 @@ public class HeadOffice(HttpClient http, ILocalSales sales) : IHeadOffice
 
     public async Task<TillTotals> CountCashAsync(DateOnly day, int till, CashCount count)
     {
-        using var response = await http.PutAsJsonAsync(Banking(day), count, Json);
+        using var response = await http.PutAsJsonAsync(CashRoute(day), count, Json);
         response.EnsureSuccessStatusCode();
-        return (await GetAsync<List<TillTotals>>(Banking(day))).Single(t => t.Till == till);
+        return (await GetAsync<List<TillTotals>>(CashRoute(day))).Single(t => t.Till == till);
     }
 
-    public Task<List<CashClue>> CluesAsync(DateOnly day) => GetAsync<List<CashClue>>($"{Banking(day)}/clues");
+    public Task<List<CashClue>> CluesAsync(DateOnly day) => GetAsync<List<CashClue>>($"{CashRoute(day)}/clues");
 
     // A Thai calendar would ask for the year 2569.
-    private static string Banking(DateOnly day) => $"banking/{day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+    private static string CashRoute(DateOnly day) => $"cash/{day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
 }
