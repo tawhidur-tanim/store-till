@@ -23,7 +23,7 @@ public class StockReport(DatabaseSettings settings, IStockRepository stock)
     public const int CoverDays = 14;
 
     private const string Items = """
-        select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, s.counted_at as CountedAt, s.counted_by as CountedBy
+        select p.barcode, p.name, s.quantity as OnHand, s.counted_at as CountedAt, s.counted_by as CountedBy
         from dbo.products as p
         left join dbo.stock as s on s.store = @store and s.barcode = p.barcode
         """;
@@ -72,7 +72,7 @@ public class StockReport(DatabaseSettings settings, IStockRepository stock)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         var sold = await db.ReadAsync<LowStock>("""
-            select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, sum(d.quantity) as Sold
+            select p.barcode, p.name, s.quantity as OnHand, sum(d.quantity) as Sold
             from dbo.stock as s
             join dbo.products as p on p.barcode = s.barcode
             join dbo.daily_items as d on d.store = s.store and d.barcode = s.barcode
@@ -87,7 +87,7 @@ public class StockReport(DatabaseSettings settings, IStockRepository stock)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return (await db.ReadAsync<BookedDelivery>(
-            "select form_id as FormId, saved_at as SavedAt, who as Who from dbo.deliveries where store = @store and note = @note",
+            "select form_id as FormId, saved_at as SavedAt, who from dbo.deliveries where store = @store and note = @note",
                 new { store = Sql.Ansi(store), note }, cancel)).SingleOrDefault();
     }
 

@@ -70,7 +70,8 @@ public class LocalSales : ILocalSales
         using var transaction = db.BeginTransaction();
         foreach (var reply in replies)
             Run(db, "update sales set state = $state, problem = $problem where id = $id", ("$id", reply.Id.ToString()),
-                ("$state", reply.IsRefused ? "Refused" : "Uploaded"), ("$problem", reply.IsAccepted ? DBNull.Value : reply.Problem ?? reply.Result.ToString()));
+                ("$state", (reply.IsRefused ? SaleState.Refused : SaleState.Uploaded).ToString()),
+                ("$problem", reply.IsAccepted ? DBNull.Value : reply.Problem ?? reply.Result.ToString()));
         transaction.Commit();
     }
 

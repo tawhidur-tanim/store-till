@@ -34,7 +34,7 @@ public class CashRepository(DatabaseSettings settings) : ICashRepository
             full join (select till, counted, counted_by, counted_at
                        from dbo.cash_counts
                        where store = @store and trading_day = cast(@day as date)) as c on c.till = s.till
-            order by Till
+            order by till
             """, new { store = Sql.Ansi(store), day = Sql.Date(day) }, cancel);
     }
 
@@ -56,7 +56,7 @@ public class CashRepository(DatabaseSettings settings) : ICashRepository
                 from dbo.refund_exceptions
                 where store = @store and trading_day = cast(@day as date) and till = @till
             )
-            select d.payment as Payment, d.total as Total, d.sold_at as SoldAt, d.items as Items,
+            select d.payment, d.total, d.sold_at as SoldAt, d.items,
                    cast(case when exists (select 1
                                           from day_sales as earlier
                                           where earlier.id <> d.id

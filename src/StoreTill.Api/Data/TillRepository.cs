@@ -63,7 +63,7 @@ public class TillRepository(DatabaseSettings settings)
             from @used;
             commit;
 
-            select id as Id, store as Store, till as Till, @key as [Key]
+            select id, store, till, @key as [Key]
             from dbo.tills
             where id in (select till_id from @used);
             """, new { code = Hash(code.Trim().ToUpperInvariant()), hash = Hash(key), key, store = Sql.Ansi(store), till });

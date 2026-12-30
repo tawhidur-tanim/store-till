@@ -107,7 +107,7 @@ public class StockRepository(DatabaseSettings settings) : IStockRepository
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<Recount>("""
-            select barcode as Barcode, 'Below zero' as Why
+            select barcode, 'Below zero' as Why
             from dbo.stock
             where store = @store and quantity < 0
             union
@@ -124,7 +124,7 @@ public class StockRepository(DatabaseSettings settings) : IStockRepository
             join dbo.stock as c on c.store = e.store and c.barcode = l.barcode
             where e.store = @store and e.sold_at > c.counted_at and e.received_at > c.counted_at
               and (e.restock is null or e.restock = 1)
-            order by Barcode, Why
+            order by barcode, why
             """, new { store = Sql.Ansi(store) }, cancel);
     }
 }

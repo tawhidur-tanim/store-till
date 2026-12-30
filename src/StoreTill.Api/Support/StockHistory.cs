@@ -88,7 +88,7 @@ public class StockHistory(DatabaseSettings settings)
                 join dbo.stock_count_lines as l on l.form_id = c.form_id
                 where c.store = @store and l.barcode = @barcode
             )
-            select at as At, kind as Kind, quantity as Quantity, who as Who
+            select at, kind, quantity, who
             from events
             where at >= @since
             order by at, counted, saved_at

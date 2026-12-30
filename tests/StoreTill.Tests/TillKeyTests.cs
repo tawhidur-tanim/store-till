@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Core;
-using StoreTill.Api.Data;
 
 namespace StoreTill.Tests;
 

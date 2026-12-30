@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.RateLimiting;
 using StoreTill.Api;
 using StoreTill.Api.Data;
 using StoreTill.Api.Endpoints;

@@ -7,7 +7,6 @@ using Microsoft.Data.Sqlite;
 using StoreTill.Api.Support;
 using StoreTill.Client;
 using StoreTill.Core;
-using StoreTill.Api.Data;
 
 namespace StoreTill.Tests;
 

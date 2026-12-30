@@ -1,4 +1,3 @@
-using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api.Data;
 
@@ -44,14 +43,14 @@ public class SalesReport(DatabaseSettings settings)
                       row_number() over (order by amount, barcode desc) as worst
             from sold
         )
-        select coalesce(p.name, r.barcode) as Name, r.quantity as Quantity, r.amount as Amount, r.best as Best, r.worst as Worst
+        select coalesce(p.name, r.barcode) as Name, r.quantity, r.amount, r.best, r.worst
         from ranked as r
         left join dbo.products as p on p.barcode = r.barcode
         where r.best <= 10 or r.worst <= 10
         """, store, from, to, cancel);
 
     public Task<List<ShopSales>> ShopsAsync(DateOnly from, DateOnly to, CancellationToken cancel = default) => QueryAsync<ShopSales>($"""
-        select store as Store, sum(quantity) as Quantity, sum(amount) as Amount
+        select store, sum(quantity) as Quantity, sum(amount) as Amount
         from dbo.daily_items
         where {Where(null)}
         group by store

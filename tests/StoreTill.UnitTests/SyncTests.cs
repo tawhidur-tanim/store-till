@@ -1,7 +1,6 @@
 using System.Net;
 using Microsoft.Data.Sqlite;
 using StoreTill.Client;
-using StoreTill.Core;
 
 namespace StoreTill.UnitTests;
 

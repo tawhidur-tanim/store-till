@@ -27,7 +27,8 @@
         var result = await SignIn.PasswordSignInAsync(Form?.Name ?? "", Form?.Password ?? "", isPersistent: false, lockoutOnFailure: true);
         if (result.Succeeded)
             Navigation.NavigateTo("/support");
-        _failed = true;
+        else
+            _failed = true;
     }
 
     private class LoginForm

@@ -2,7 +2,7 @@ using StoreTill.Core;
 
 namespace StoreTill.Client;
 
-public enum SaleState { Waiting, Refused }
+public enum SaleState { Waiting, Uploaded, Refused }
 
 public interface ILocalSales
 {

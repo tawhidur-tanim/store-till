@@ -8,7 +8,6 @@ using Dapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
-using StoreTill.Api;
 using StoreTill.Api.Data;
 using StoreTill.Api.Support;
 using StoreTill.Core;

@@ -10,7 +10,7 @@ public class ShopStaffRepository(DatabaseSettings settings)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<StaffMember>("""
-            select number as Number, name as Name, manager as Manager, pin_hash as PinHash
+            select number, name, manager, pin_hash as PinHash
             from dbo.shop_staff
             where store = @store and left_at is null
             order by number

@@ -2,7 +2,6 @@ using System.Data;
 using System.Diagnostics;
 using Dapper;
 using Microsoft.Data.SqlClient;
-using StoreTill.Api;
 using StoreTill.Api.Data;
 using StoreTill.Core;
 

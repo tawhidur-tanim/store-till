@@ -1,4 +1,3 @@
-using Dapper;
 using Microsoft.Data.SqlClient;
 using StoreTill.Api.Data;
 
@@ -17,7 +16,7 @@ public class TillReport(DatabaseSettings settings)
 {
     // Tills report every 5 minutes and send 200 sales at a time.
     private const string Rows = """
-        select store as Store, till as Till,
+        select store, till,
                case when key_hash is null then 'Not set up'
                     when blocked_at is not null then 'Blocked'
                     when last_seen_at is null or last_seen_at < dateadd(minute, -15, sysutcdatetime()) then 'Not heard from'
@@ -25,12 +24,12 @@ public class TillReport(DatabaseSettings settings)
                     when clock_ahead not between -300 and 300 then 'Clock wrong'
                     when refused > 0 then 'Sales refused'
                end as Problem,
-               last_seen_at as LastSeen, version as Version, waiting as Waiting, refused as Refused
+               last_seen_at as LastSeen, version, waiting, refused
         from dbo.tills
         """;
     private const string FromTills = $"""
         from ({Rows} where @store is not null or key_hash is not null or code_hash is not null) as t
-        where (@store is null and Problem is not null) or Store = @store
+        where (@store is null and problem is not null) or store = @store
         """;
 
     public async Task<IEnumerable<TillRow>> TillsAsync(string? store, CancellationToken cancel = default)
@@ -39,8 +38,8 @@ public class TillReport(DatabaseSettings settings)
         return await db.ReadAsync<TillRow>($"""
             select top 100 *
             {FromTills}
-            order by case Problem when 'Not heard from' then 1 when 'Sales waiting' then 2 when 'Clock wrong' then 3
-                                  when 'Sales refused' then 4 when 'Blocked' then 5 else 6 end, Store, Till
+            order by case problem when 'Not heard from' then 1 when 'Sales waiting' then 2 when 'Clock wrong' then 3
+                                  when 'Sales refused' then 4 when 'Blocked' then 5 else 6 end, store, till
             """, new { store = Sql.Ansi(store) }, cancel);
     }
 
@@ -60,7 +59,7 @@ public class TillReport(DatabaseSettings settings)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<TillEvent>("""
-            select top 20 e.at as At, e.what as What, e.who as Who
+            select top 20 e.at, e.what, e.who
             from dbo.till_events as e
             join dbo.tills as t on t.id = e.till_id
             where t.store = @store and t.till = @till
@@ -84,7 +83,7 @@ public class TillReport(DatabaseSettings settings)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<RefusedRow>("""
-            select top 20 receipt as Receipt, cast(trading_day as datetime2) as TradingDay, total as Total, reason as Reason
+            select top 20 receipt, cast(trading_day as datetime2) as TradingDay, total, reason
             from dbo.refused_sales as r
             where store = @store and till = @till
               and (reason = @usedId
@@ -110,7 +109,7 @@ public class TillReport(DatabaseSettings settings)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<EarlierCount>("""
-            select counted as Counted, counted_by as CountedBy, counted_at as CountedAt
+            select counted, counted_by as CountedBy, counted_at as CountedAt
             from dbo.earlier_counts
             where store = @store and trading_day = cast(@day as date) and till = @till
             order by counted_at
@@ -121,7 +120,7 @@ public class TillReport(DatabaseSettings settings)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<RefundRow>("""
-            select r.sold_at as SoldAt, r.payment as Payment, r.total as Total, seller.name as SoldBy, approver.name as ApprovedBy, r.problem as Problem
+            select r.sold_at as SoldAt, r.payment, r.total, seller.name as SoldBy, approver.name as ApprovedBy, r.problem
             from (select store, till, trading_day, sold_at, payment, total, sold_by, approved_by, null as problem
                   from dbo.sales
                   where refund_of is not null
@@ -139,7 +138,7 @@ public class TillReport(DatabaseSettings settings)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<RefundTotal>("""
-            select till as Till, count(*) as Number, -sum(total) as Value,
+            select till, count(*) as Number, -sum(total) as Value,
                    sum(not_accepted) as NotAccepted, -sum(case when not_accepted = 1 then total else 0 end) as NotAcceptedValue
             from (select till, total, 0 as not_accepted
                   from dbo.sales
@@ -158,7 +157,7 @@ public class TillReport(DatabaseSettings settings)
         await using var db = new SqlConnection(settings.ConnectionString);
         // A replaced till starts its numbers again, so the newest wins.
         var sale = (await db.ReadAsync<ReceiptRow>("""
-            select s.id as Id, s.sold_at as SoldAt, s.payment as Payment, s.total as Total, seller.name as SoldBy,
+            select s.id, s.sold_at as SoldAt, s.payment, s.total, seller.name as SoldBy,
                    cast(case when s.refund_of is null then 0 else 1 end as bit) as IsRefund, s.reason as Problem, count(*) over () as Found
             from
             (
@@ -173,7 +172,7 @@ public class TillReport(DatabaseSettings settings)
         if (sale is null)
             return null;
         var lines = await db.ReadAsync<ReceiptLine>("""
-            select l.name as Name, l.quantity as Quantity, l.unit_price as UnitPrice,
+            select l.name, l.quantity, l.unit_price as UnitPrice,
                    (select coalesce(-sum(back.quantity), 0)
                     from dbo.sales as r
                     join dbo.sale_lines as back on back.trading_day = r.trading_day and back.sale_id = r.id
