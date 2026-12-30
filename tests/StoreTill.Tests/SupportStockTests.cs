@@ -8,13 +8,13 @@ using StoreTill.Core;
 
 namespace StoreTill.Tests;
 
-public partial class SupportTests
+public class SupportStockTests(SqlServer sql) : SupportTestBase(sql)
 {
     private const string Shirt = "5000000000017", Jeans = "5000000000024";
 
     private static readonly Dictionary<string, HttpClient> SignedIn = [];
 
-    private StockRepository Stock => new(sql.Db);
+    private StockRepository Stock => new(Sql.Db);
 
     // Only so many sign-ins a minute are allowed.
     private async Task<HttpClient> StaffAsync(string role) =>
@@ -31,14 +31,14 @@ public partial class SupportTests
     [Fact]
     public async Task The_stock_page_lists_items_to_count_again_first()
     {
-        await sql.KeyAsync("P1", 1);
+        await Sql.KeyAsync("P1", 1);
         var support = await StaffAsync("Support");
         var page = await TextAsync(support, "/support/stores/P1/stock");
         Assert.Contains("Not counted yet", page);
         Assert.DoesNotContain("warn", page);
 
         await Stock.CountAsync(Guid.NewGuid(), "P1", [new(Shirt, 1, Ago(60)), new(Jeans, 7, Ago(60))], "Sam");
-        await new SaleRepository(sql.Db).SaveSalesAsync([Sold("P1", 3, Shirt, Ago(30))]);
+        await new SaleRepository(Sql.Db).SaveSalesAsync([Sold("P1", 3, Shirt, Ago(30))]);
 
         page = await TextAsync(support, "/support/stores/P1/stock");
         Assert.Contains("<strong class=\"warn\">-2</strong>", page);
@@ -64,15 +64,15 @@ public partial class SupportTests
     [Fact]
     public async Task An_items_history_ends_on_the_number_in_stock()
     {
-        var report = new StockReport(sql.Db, Stock);
-        var history = new StockHistory(sql.Db);
+        var report = new StockReport(Sql.Db, Stock);
+        var history = new StockHistory(Sql.Db);
         var today = UkTime.Today;
         for (var seed = 1; seed <= 8; seed++)
         {
             var random = new Random(seed);
             var store = $"H{seed}";
 
-            var shop = await RandomShop.SaveAsync(sql, store, random, [Shirt], 80, () => Ago(random.Next(1, 45 * 24 * 60)));
+            var shop = await RandomShop.SaveAsync(Sql, store, random, [Shirt], 80, () => Ago(random.Next(1, 45 * 24 * 60)));
 
             var days = await history.DaysAsync(store, Shirt, today, TestContext.Current.CancellationToken);
 
@@ -99,12 +99,12 @@ public partial class SupportTests
     }
 
     private async Task<long?> OnHandAsync(string store, string barcode) =>
-        Assert.Single(await new StockReport(sql.Db, Stock).ItemsAsync(store, [barcode])).OnHand;
+        Assert.Single(await new StockReport(Sql.Db, Stock).ItemsAsync(store, [barcode])).OnHand;
 
     [Fact]
     public async Task An_admin_counts_and_it_is_recorded_who_did()
     {
-        await sql.KeyAsync("P3", 1);
+        await Sql.KeyAsync("P3", 1);
         var admin = await StaffAsync("Admin");
         const string page = "/support/stores/P3/stock/count";
         var id = Guid.NewGuid();
@@ -115,17 +115,17 @@ public partial class SupportTests
         Assert.Null(await OnHandAsync("P3", "5000000000031"));
         Assert.Contains("Saved the count of 2 items.", await TextAsync(admin, "/support/stores/P3/stock?counted=2"));
 
-        await new SaleRepository(sql.Db).SaveSalesAsync([Sold("P3", 2, Shirt, DateTime.UtcNow)]);
+        await new SaleRepository(Sql.Db).SaveSalesAsync([Sold("P3", 2, Shirt, DateTime.UtcNow)]);
         Assert.Equal("/support/stores/P3/stock?already=1", await SentAsync(admin, page, "count", count));
         Assert.Equal(10, await OnHandAsync("P3", Shirt));
-        var row = Assert.Single(await new StockReport(sql.Db, Stock).ItemsAsync("P3", [Shirt], TestContext.Current.CancellationToken));
+        var row = Assert.Single(await new StockReport(Sql.Db, Stock).ItemsAsync("P3", [Shirt], TestContext.Current.CancellationToken));
         Assert.StartsWith("Admin", row.CountedBy);
     }
 
     [Fact]
     public async Task A_bad_count_saves_nothing_and_stays_typed()
     {
-        await sql.KeyAsync("P4", 1);
+        await Sql.KeyAsync("P4", 1);
         var admin = await StaffAsync("Admin");
         const string page = "/support/stores/P4/stock/count";
 
@@ -160,12 +160,12 @@ public partial class SupportTests
     [Fact]
     public async Task Counting_in_a_busy_shop_says_save_again()
     {
-        await sql.KeyAsync("P8", 1);
+        await Sql.KeyAsync("P8", 1);
         var admin = await StaffAsync("Admin");
         const string page = "/support/stores/P8/stock/count";
         Assert.Matches(@"name=""at"" value=""[\d-]+T\d\d:\d\d:\d\d"" min=""[^""]+"" step=""1""", await TextAsync(admin, page));
 
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await using var db = new SqlConnection(Sql.ConnectionString);
         await db.OpenAsync(Cancel);
         await using var other = await db.BeginTransactionAsync(Cancel);
         await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-P8', @LockMode = 'Exclusive'", transaction: other);
@@ -186,16 +186,16 @@ public partial class SupportTests
             Assert.Equal(HttpStatusCode.NotFound, answer.StatusCode);
             Assert.Contains("There is no page here.", await answer.Content.ReadAsStringAsync(Cancel));
 
-            answer = await sql.Browser().GetAsync(address, Cancel);
+            answer = await Sql.Browser().GetAsync(address, Cancel);
             Assert.Equal((HttpStatusCode.Redirect, "/support/login"), (answer.StatusCode, answer.Headers.Location!.AbsolutePath));
         }
 
         foreach (var address in new[] { "/nothing", "/supporting" })
         {
             Assert.Equal(HttpStatusCode.Unauthorized, (await support.GetAsync(address, Cancel)).StatusCode);
-            var answer = await sql.Client().GetAsync(address, Cancel);
+            var answer = await Sql.Client().GetAsync(address, Cancel);
             Assert.Equal((HttpStatusCode.Unauthorized, "application/problem+json"), (answer.StatusCode, answer.Content.Headers.ContentType?.MediaType));
-            Assert.Equal(HttpStatusCode.NotFound, (await (await sql.TillClientAsync("P10")).GetAsync(address, Cancel)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await (await Sql.TillClientAsync("P10")).GetAsync(address, Cancel)).StatusCode);
         }
     }
 
@@ -204,7 +204,7 @@ public partial class SupportTests
     [InlineData("delivery")]
     public async Task Support_is_told_only_an_admin_can_do_this(string page)
     {
-        await sql.KeyAsync("P11", 1);
+        await Sql.KeyAsync("P11", 1);
         var support = await StaffAsync("Support");
 
         var sent = await support.GetAsync($"/support/stores/P11/stock/{page}", Cancel);
@@ -221,10 +221,10 @@ public partial class SupportTests
     public async Task An_account_with_no_role_does_not_loop()
     {
         var name = $"nobody{Guid.NewGuid():N}";
-        var password = await sql.AddAccountAsync(name, "Support");
-        await using var db = new SqlConnection(sql.ConnectionString);
+        var password = await Sql.AddAccountAsync(name, "Support");
+        await using var db = new SqlConnection(Sql.ConnectionString);
         await db.ExecuteAsync("delete r from dbo.AspNetUserRoles as r join dbo.AspNetUsers as u on u.Id = r.UserId where u.UserName = @name", new { name });
-        var browser = sql.Browser();
+        var browser = Sql.Browser();
         await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", name), ("Form.Password", password));
 
         var sent = await browser.GetAsync("/support", Cancel);
@@ -248,7 +248,7 @@ public partial class SupportTests
     [Fact]
     public async Task Support_cannot_count()
     {
-        await sql.KeyAsync("P5", 1);
+        await Sql.KeyAsync("P5", 1);
         var support = await StaffAsync("Support");
 
         Assert.Equal(HttpStatusCode.Redirect, (await support.GetAsync("/support/stores/P5/stock/count", Cancel)).StatusCode);
@@ -263,7 +263,7 @@ public partial class SupportTests
     [Fact]
     public async Task A_delivery_note_is_booked_once_and_says_who_did()
     {
-        await sql.KeyAsync("P6", 1);
+        await Sql.KeyAsync("P6", 1);
         var admin = await StaffAsync("Admin");
         const string page = "/support/stores/P6/stock/delivery";
         await Stock.CountAsync(Guid.NewGuid(), "P6", [new(Shirt, 10, Ago(60))], "Sam");
@@ -290,7 +290,7 @@ public partial class SupportTests
     [Fact]
     public async Task A_count_older_than_the_last_one_says_so()
     {
-        await sql.KeyAsync("P10", 1);
+        await Sql.KeyAsync("P10", 1);
         var admin = await StaffAsync("Admin");
         const string page = "/support/stores/P10/stock/count";
         await Stock.CountAsync(Guid.NewGuid(), "P10", [new(Shirt, 10, Ago(1))], "Sam");
@@ -308,7 +308,7 @@ public partial class SupportTests
     [Fact]
     public async Task A_delivery_lists_items_counted_since()
     {
-        await sql.KeyAsync("P9", 1);
+        await Sql.KeyAsync("P9", 1);
         var admin = await StaffAsync("Admin");
         const string page = "/support/stores/P9/stock/delivery";
         Assert.Contains("step=\"1\"", await TextAsync(admin, page));
@@ -320,7 +320,7 @@ public partial class SupportTests
         Assert.Contains("1 item was counted after it arrived, so its number stays the same.", await TextAsync(admin, next));
         Assert.Equal((15, 10), (await OnHandAsync("P9", Shirt), await OnHandAsync("P9", Jeans)));
 
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await using var db = new SqlConnection(Sql.ConnectionString);
         await db.OpenAsync(Cancel);
         await using var other = await db.BeginTransactionAsync(Cancel);
         await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-P9', @LockMode = 'Exclusive'", transaction: other);
@@ -332,13 +332,13 @@ public partial class SupportTests
     [Fact]
     public async Task Low_stock_is_worked_out_from_the_last_28_days()
     {
-        await sql.KeyAsync("P7", 1);
+        await Sql.KeyAsync("P7", 1);
         var support = await StaffAsync("Support");
         const string scarf = "5000000000031", socks = "5000000000048", towel = "5000000000055";
         await Stock.CountAsync(Guid.NewGuid(), "P7",
             [new(Shirt, 100, Ago(10)), new(Jeans, 100, Ago(10)), new(scarf, 100, Ago(10)), new(socks, 100, Ago(10))], "Sam");
         var today = UkTime.Today;
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await using var db = new SqlConnection(Sql.ConnectionString);
         await db.ExecuteAsync("""
             update dbo.stock set quantity = 7 where store = 'P7' and barcode = @Shirt;
             update dbo.stock set quantity = -2 where store = 'P7' and barcode = @Jeans;
@@ -353,7 +353,7 @@ public partial class SupportTests
             first = today.AddDays(-27).ToDateTime(default), before = today.AddDays(-28).ToDateTime(default)
         });
 
-        var low = await new StockReport(sql.Db, Stock).LowAsync("P7", today, TestContext.Current.CancellationToken);
+        var low = await new StockReport(Sql.Db, Stock).LowAsync("P7", today, TestContext.Current.CancellationToken);
 
         Assert.Equal([(Jeans, -2L, 0m, 1L), (Shirt, 7L, 3.5m, 21L)], low.Select(i => (i.Barcode, i.OnHand, i.DaysLeft, i.Order)));
         var page = await TextAsync(support, "/support/stores/P7/stock/low");

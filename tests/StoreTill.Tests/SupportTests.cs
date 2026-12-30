@@ -10,34 +10,15 @@ using StoreTill.Core;
 
 namespace StoreTill.Tests;
 
-public partial class SupportTests(SqlServer sql)
+public partial class SupportTests(SqlServer sql) : SupportTestBase(sql)
 {
-    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
-
-    private static async Task<HttpResponseMessage> SendFormAsync(HttpClient browser, string page, string form, params (string Name, string Value)[] fields)
-    {
-        var html = await browser.GetStringAsync(page, Cancel);
-        var token = Token().Match(html).Groups[1].Value;
-        return await browser.PostAsync(page, new FormUrlEncodedContent(
-            fields.Append(("_handler", form)).Append(("__RequestVerificationToken", token)).Select(f => KeyValuePair.Create(f.Item1, f.Item2))), Cancel);
-    }
-
-    private async Task<HttpClient> SignInAsync(string role)
-    {
-        var name = $"{role}{Guid.NewGuid():N}";
-        var browser = sql.Browser();
-        var answer = await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", name), ("Form.Password", await sql.AddAccountAsync(name, role)));
-        Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
-        return browser;
-    }
-
     [Fact]
     public async Task Signed_out_visitors_go_to_the_sign_in_page()
     {
         foreach (var page in new[] { "/support", "/support/tills/S1/1", "/support/stores/S1/day", "/support/sales", "/support/stock",
             "/support/stores/S1/stock" })
         {
-            var answer = await sql.Browser().GetAsync(page, Cancel);
+            var answer = await Sql.Browser().GetAsync(page, Cancel);
             Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
             Assert.Equal("/support/login", answer.Headers.Location!.AbsolutePath);
         }
@@ -46,8 +27,8 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task Till_keys_and_staff_cookies_stay_apart()
     {
-        var till = sql.Browser();
-        SqlServer.Use(till, await sql.KeyAsync("S2", 1));
+        var till = Sql.Browser();
+        SqlServer.Use(till, await Sql.KeyAsync("S2", 1));
         Assert.Equal(HttpStatusCode.Redirect, (await till.GetAsync("/support", Cancel)).StatusCode);
 
         var admin = await SignInAsync("Admin");
@@ -57,13 +38,13 @@ public partial class SupportTests(SqlServer sql)
 
     [Fact]
     public async Task A_new_accounts_password_is_16_letters_and_digits() =>
-        Assert.Matches("^[A-Za-z0-9]{16}$", await sql.AddAccountAsync("typist", "Support"));
+        Assert.Matches("^[A-Za-z0-9]{16}$", await Sql.AddAccountAsync("typist", "Support"));
 
     [Fact]
     public async Task Five_wrong_passwords_lock_the_account()
     {
-        var password = await sql.AddAccountAsync("locked", "Support");
-        var browser = sql.Browser();
+        var password = await Sql.AddAccountAsync("locked", "Support");
+        var browser = Sql.Browser();
         for (var i = 0; i < 5; i++)
             await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", "locked"), ("Form.Password", "wrong"));
 
@@ -76,18 +57,18 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_leaver_cannot_sign_in()
     {
-        var password = await sql.AddAccountAsync("leaver", "Admin");
-        Assert.Null((await sql.RemoveAccountAsync("leaver")).Problem);
-        Assert.NotNull((await sql.RemoveAccountAsync("leaver")).Problem);
-        var answer = await SendFormAsync(sql.Browser(), "/support/login", "sign-in", ("Form.Name", "leaver"), ("Form.Password", password));
+        var password = await Sql.AddAccountAsync("leaver", "Admin");
+        Assert.Null((await Sql.RemoveAccountAsync("leaver")).Problem);
+        Assert.NotNull((await Sql.RemoveAccountAsync("leaver")).Problem);
+        var answer = await SendFormAsync(Sql.Browser(), "/support/login", "sign-in", ("Form.Name", "leaver"), ("Form.Password", password));
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
     }
 
     [Fact]
     public async Task Counting_again_keeps_the_counts_before()
     {
-        await sql.KeyAsync("S30", 1);
-        var cash = new CashRepository(sql.Db);
+        await Sql.KeyAsync("S30", 1);
+        var cash = new CashRepository(Sql.Db);
         var day = new DateOnly(2026, 12, 24);
         var support = await SignInAsync("Support");
         const string page = "/support/tills/S30/1?day=2026-12-24";
@@ -109,7 +90,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_longer_store_code_is_another_store()
     {
-        var key = await sql.KeyAsync("LONGSTORE1", 1);
+        var key = await Sql.KeyAsync("LONGSTORE1", 1);
         var admin = await SignInAsync("Admin");
 
         Assert.Contains("There is no such till.", await admin.GetStringAsync("/support/tills/LONGSTORE1X/1", Cancel));
@@ -119,36 +100,36 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("There is no such item", await admin.GetStringAsync("/support/stores/LONGSTORE1X/stock/5000000000017", Cancel));
         Assert.Contains("There are no tills in store", await admin.GetStringAsync("/support/stores/LONGSTORE1X/day", Cancel));
         var day = new DateOnly(2031, 1, 5);
-        await new SaleRepository(sql.Db).SaveSalesAsync([Make.Sale("LONGSTORE1", barcode: "5000000000017", name: "White T-shirt",
+        await new SaleRepository(Sql.Db).SaveSalesAsync([Make.Sale("LONGSTORE1", barcode: "5000000000017", name: "White T-shirt",
             at: new DateTimeOffset(day, new TimeOnly(12, 0), TimeSpan.Zero), day: day)]);
         Assert.Contains("There are no sales in these dates.",
             await admin.GetStringAsync("/support/sales?store=LONGSTORE1X&from=2031-01-05&to=2031-01-05", Cancel));
-        await sql.Tills.BlockAsync("LONGSTORE1X", 1, "test");
+        await Sql.Tills.BlockAsync("LONGSTORE1X", 1, "test");
 
-        Assert.NotNull(await sql.Tills.CheckAsync(key.Id, key.Key));
+        Assert.NotNull(await Sql.Tills.CheckAsync(key.Id, key.Key));
     }
 
     [Fact]
     public async Task An_admin_blocks_a_till_and_gives_it_a_new_code()
     {
-        var key = await sql.KeyAsync("S3", 1);
+        var key = await Sql.KeyAsync("S3", 1);
         var admin = await SignInAsync("Admin");
 
         Assert.Equal(HttpStatusCode.Redirect, (await SendFormAsync(admin, "/support/tills/S3/1", "block")).StatusCode);
         var page = await admin.GetStringAsync("/support/tills/S3/1", Cancel);
         Assert.Contains("Blocked", page);
-        Assert.Null(await sql.Tills.CheckAsync(key.Id, key.Key));
+        Assert.Null(await Sql.Tills.CheckAsync(key.Id, key.Key));
 
         page = await (await SendFormAsync(admin, "/support/tills/S3/1", "code")).Content.ReadAsStringAsync(Cancel);
-        var renewed = await sql.Tills.EnrolAsync(Code().Match(page).Groups[1].Value);
-        Assert.NotNull(await sql.Tills.CheckAsync(renewed!.Id, renewed.Key));
+        var renewed = await Sql.Tills.EnrolAsync(Code().Match(page).Groups[1].Value);
+        Assert.NotNull(await Sql.Tills.CheckAsync(renewed!.Id, renewed.Key));
     }
 
     [Fact]
     public async Task Removing_or_blocking_twice_does_no_harm()
     {
-        await sql.KeyAsync("S11", 1);
-        var staff = new ShopStaffRepository(sql.Db);
+        await Sql.KeyAsync("S11", 1);
+        var staff = new ShopStaffRepository(Sql.Db);
         await staff.AddAsync("S11", "Ann", false, "test");
         var admin = await SignInAsync("Admin");
 
@@ -163,25 +144,25 @@ public partial class SupportTests(SqlServer sql)
         }
 
         Assert.Empty(await staff.ListAsync("S11", Cancel));
-        Assert.Single(await new TillReport(sql.Db).EventsAsync("S11", 1, Cancel), e => e.What == "Blocked");
+        Assert.Single(await new TillReport(Sql.Db).EventsAsync("S11", 1, Cancel), e => e.What == "Blocked");
     }
 
     [Fact]
     public async Task A_new_till_can_be_blocked_to_cancel_codes()
     {
-        await sql.Tills.NewCodeAsync("S19", 1, "test");
-        await sql.Tills.BlockAsync("S19", 1, "test");
-        var code = await sql.Tills.NewCodeAsync("S19", 1, "test");
+        await Sql.Tills.NewCodeAsync("S19", 1, "test");
+        await Sql.Tills.BlockAsync("S19", 1, "test");
+        var code = await Sql.Tills.NewCodeAsync("S19", 1, "test");
 
-        await sql.Tills.BlockAsync("S19", 1, "test");
+        await Sql.Tills.BlockAsync("S19", 1, "test");
 
-        Assert.Null(await sql.Tills.EnrolAsync(code));
+        Assert.Null(await Sql.Tills.EnrolAsync(code));
     }
 
     [Fact]
     public async Task Sending_the_code_form_again_makes_a_new_code()
     {
-        await sql.KeyAsync("S12", 1);
+        await Sql.KeyAsync("S12", 1);
         var admin = await SignInAsync("Admin");
         async Task<string> SendAsync() => Code().Match(await (await SendFormAsync(admin, "/support/tills/S12/1",
             "code")).Content.ReadAsStringAsync(Cancel)).Groups[1].Value;
@@ -189,31 +170,31 @@ public partial class SupportTests(SqlServer sql)
         var first = await SendAsync();
         var second = await SendAsync();
 
-        Assert.Null(await sql.Tills.EnrolAsync(first));
-        Assert.NotNull(await sql.Tills.EnrolAsync(second));
+        Assert.Null(await Sql.Tills.EnrolAsync(first));
+        Assert.NotNull(await Sql.Tills.EnrolAsync(second));
     }
 
     [Fact]
     public async Task Support_can_look_but_not_block()
     {
-        var key = await sql.KeyAsync("S4", 1);
+        var key = await Sql.KeyAsync("S4", 1);
         var support = await SignInAsync("Support");
 
         Assert.DoesNotContain("Block this till", await support.GetStringAsync("/support/tills/S4/1", Cancel));
         await SendFormAsync(support, "/support/tills/S4/1", "block");
         await SendFormAsync(support, "/support/tills/S4/1", "code");
 
-        Assert.NotNull(await sql.Tills.CheckAsync(key.Id, key.Key));
+        Assert.NotNull(await Sql.Tills.CheckAsync(key.Id, key.Key));
     }
 
     [Fact]
     public async Task A_form_without_its_hidden_token_is_refused()
     {
-        var key = await sql.KeyAsync("S5", 1);
+        var key = await Sql.KeyAsync("S5", 1);
         var admin = await SignInAsync("Admin");
         var answer = await admin.PostAsync("/support/tills/S5/1", new FormUrlEncodedContent([KeyValuePair.Create("_handler", "block")]), Cancel);
         Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
-        Assert.NotNull(await sql.Tills.CheckAsync(key.Id, key.Key));
+        Assert.NotNull(await Sql.Tills.CheckAsync(key.Id, key.Key));
     }
 
     private static DateTimeOffset On(DateOnly day) => new(day.ToDateTime(TimeOnly.FromDateTime(DateTime.UtcNow)), TimeSpan.Zero);
@@ -221,7 +202,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task The_till_page_explains_a_cash_difference()
     {
-        using var api = await sql.TillClientAsync("S6");
+        using var api = await Sql.TillClientAsync("S6");
         var day = new DateOnly(2026, 12, 24);
         await api.PostAsJsonAsync("sales", new[] { Make.Sale("S6", price: 28m, name: "Slim jeans", at: On(day), day: day) }, Cancel);
         await api.PutAsJsonAsync("cash/2026-12-24", new CashCount(0m, "Sam"), Cancel);
@@ -235,7 +216,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task Later_sales_mean_count_again_not_short()
     {
-        using var api = await sql.TillClientAsync("S10");
+        using var api = await Sql.TillClientAsync("S10");
         var day = new DateOnly(2026, 12, 24);
         Task SellAsync(PaymentMethod payment = PaymentMethod.Cash) =>
             api.PostAsJsonAsync("sales", new[] { Make.Sale("S10", price: 28m, name: "Slim jeans", payment: payment, at: On(day), day: day) }, Cancel);
@@ -262,7 +243,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task The_till_page_says_why_sales_were_refused()
     {
-        using var api = await sql.TillClientAsync("S16");
+        using var api = await Sql.TillClientAsync("S16");
         var sale = Make.Sale("S16", at: On(new(2026, 12, 24)), day: new DateOnly(2026, 12, 24)) with { Receipt = 7 };
         var wrongTotal = sale with { Id = Guid.NewGuid(), Total = 1_000_000_000m, Receipt = 8 };
         Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
@@ -278,8 +259,8 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_refused_sale_accepted_later_is_not_shown()
     {
-        using var api = await sql.TillClientAsync("S20");
-        var (sam, _) = await new ShopStaffRepository(sql.Db).AddAsync("S20", "Sam", false, "test");
+        using var api = await Sql.TillClientAsync("S20");
+        var (sam, _) = await new ShopStaffRepository(Sql.Db).AddAsync("S20", "Sam", false, "test");
         var sale = Make.Sale("S20", at: On(new(2026, 12, 24)), day: new DateOnly(2026, 12, 24)) with { Receipt = 7, SoldBy = sam };
         var other = sale with { Id = Guid.NewGuid(), Receipt = 8 };
         Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
@@ -287,7 +268,7 @@ public partial class SupportTests(SqlServer sql)
         await SendAsync(sale);
         await SendAsync(other with { Payment = PaymentMethod.Card });
 
-        var refused = await new TillReport(sql.Db).RefusedAsync("S20", 1, Cancel);
+        var refused = await new TillReport(Sql.Db).RefusedAsync("S20", 1, Cancel);
 
         Assert.Equal(SaleRules.UsedId, Assert.Single(refused).Reason);
         var page = Html.Clean(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S20/1?day=2026-12-24&receipt=7", Cancel));
@@ -297,13 +278,13 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task Only_the_newest_hundred_refused_sales_are_kept()
     {
-        using var api = await sql.TillClientAsync("S21");
+        using var api = await Sql.TillClientAsync("S21");
         var sale = Make.Sale("S21", at: On(new(2026, 12, 24)), day: new DateOnly(2026, 12, 24)) with { Total = 9m };
         var sales = Enumerable.Range(1, 101).Select(n => sale with { Id = Guid.NewGuid(), Receipt = n });
 
         (await api.PostAsJsonAsync("sales", sales, Cancel)).EnsureSuccessStatusCode();
 
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await using var db = new SqlConnection(Sql.ConnectionString);
         Assert.Equal((100, 2), await db.QuerySingleAsync<(int, int)>("select count(*), min(receipt) from dbo.refused_sales where store = 'S21'"));
     }
 
@@ -317,8 +298,8 @@ public partial class SupportTests(SqlServer sql)
         var coat = Sale("S27", 8, "s27-1", "Coat", 2, 40m);
         var sales = new List<Sale> { coat, Sale("S27", 13, "s27-2", "Sock", 3, 2m), Sale("S28", 9, "s27-2", "Sock", 50, 2m) };
         foreach (var shop in sales.GroupBy(s => s.Store))
-            await new SaleRepository(sql.Db).SaveSalesAsync([.. shop]);
-        await new RefundRepository(sql.Db).SaveRefundAsync(coat.Refund(coat.Lines[0], 1, PaymentMethod.Cash, coat.SoldAt) with { TradingDay = day });
+            await new SaleRepository(Sql.Db).SaveSalesAsync([.. shop]);
+        await new RefundRepository(Sql.Db).SaveRefundAsync(coat.Refund(coat.Lines[0], 1, PaymentMethod.Cash, coat.SoldAt) with { TradingDay = day });
         var support = await SignInAsync("Support");
         async Task<string> PageAsync(string query) =>
             Html.Clean(await support.GetStringAsync($"/support/sales?{query}", Cancel));
@@ -355,7 +336,7 @@ public partial class SupportTests(SqlServer sql)
         var day = new DateOnly(2026, 12, 24);
         async Task SellAsync(int till, PaymentMethod payment, decimal price, bool refund = false, bool unknown = false)
         {
-            using var api = await sql.TillClientAsync("S22", till);
+            using var api = await Sql.TillClientAsync("S22", till);
             var sale = Make.Sale("S22", price: price, name: "Item", payment: payment, till: till, at: On(day), day: day);
             List<Sale> sent = unknown ? [] : [sale];
             if (refund || unknown)
@@ -364,7 +345,7 @@ public partial class SupportTests(SqlServer sql)
         }
         async Task CountAsync(int till, decimal counted)
         {
-            using var api = await sql.TillClientAsync("S22", till);
+            using var api = await Sql.TillClientAsync("S22", till);
             (await api.PutAsJsonAsync("cash/2026-12-24", new CashCount(counted, "Sam"), Cancel)).EnsureSuccessStatusCode();
         }
         var support = await SignInAsync("Support");
@@ -376,7 +357,7 @@ public partial class SupportTests(SqlServer sql)
         await SellAsync(1, PaymentMethod.Cash, 8m, refund: true);
         await SellAsync(2, PaymentMethod.Card, 12m);
         await SellAsync(2, PaymentMethod.Cash, 5m, unknown: true);
-        await sql.KeyAsync("S22", 3);
+        await Sql.KeyAsync("S22", 3);
         await CountAsync(1, 20m);
 
         var page = await PageAsync("/support/stores/S22/day?day=2026-12-24");
@@ -404,10 +385,10 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task End_of_day_says_a_till_has_unsent_sales()
     {
-        await sql.KeyAsync("S24", 1);
-        await sql.KeyAsync("S24", 2);
-        await sql.Tills.SeenAsync("S24", 1, new TillStatus("1.0.0", 3, 0));
-        await sql.Tills.SeenAsync("S24", 2, new TillStatus("1.0.0", 0, 0));
+        await Sql.KeyAsync("S24", 1);
+        await Sql.KeyAsync("S24", 2);
+        await Sql.Tills.SeenAsync("S24", 1, new TillStatus("1.0.0", 3, 0));
+        await Sql.Tills.SeenAsync("S24", 2, new TillStatus("1.0.0", 0, 0));
         var support = await SignInAsync("Support");
         var today = UkTime.Today;
         async Task<string> PageAsync(DateOnly day) => Html.Clean(await support.GetStringAsync($"/support/stores/S24/day?day={day:yyyy-MM-dd}", Cancel));
@@ -423,8 +404,8 @@ public partial class SupportTests(SqlServer sql)
         Assert.DoesNotContain("waiting", page);
         Assert.Contains("<td>Total</td>", page);
 
-        await sql.Tills.SeenAsync("S24", 1, new TillStatus("1.0.0", 0, 0));
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await Sql.Tills.SeenAsync("S24", 1, new TillStatus("1.0.0", 0, 0));
+        await using var db = new SqlConnection(Sql.ConnectionString);
         await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(day, -2, sysutcdatetime()) where store = 'S24' and till = 2");
 
         page = await PageAsync(today.AddDays(-1));
@@ -435,12 +416,12 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_till_closed_after_its_count_has_finished_its_day()
     {
-        using var api = await sql.TillClientAsync("S25");
+        using var api = await Sql.TillClientAsync("S25");
         var today = UkTime.Today;
         await api.PostAsJsonAsync("sales", new[] { Make.Sale("S25", day: today) }, Cancel);
         await api.PutAsJsonAsync($"cash/{today:yyyy-MM-dd}", new CashCount(8m, "Sam"), Cancel);
-        await sql.Tills.SeenAsync("S25", 1, new TillStatus("1.0.0", 0, 0));
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await Sql.Tills.SeenAsync("S25", 1, new TillStatus("1.0.0", 0, 0));
+        await using var db = new SqlConnection(Sql.ConnectionString);
         await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(hour, -1, sysutcdatetime()) where store = 'S25'");
         var support = await SignInAsync("Support");
 
@@ -455,10 +436,10 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_blocked_till_holds_up_only_nearby_days()
     {
-        await sql.KeyAsync("S26", 1);
-        await sql.Tills.SeenAsync("S26", 1, new TillStatus("1.0.0", 5, 0));
-        await sql.Tills.BlockAsync("S26", 1, "test");
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await Sql.KeyAsync("S26", 1);
+        await Sql.Tills.SeenAsync("S26", 1, new TillStatus("1.0.0", 5, 0));
+        await Sql.Tills.BlockAsync("S26", 1, "test");
+        await using var db = new SqlConnection(Sql.ConnectionString);
         await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(day, -3, sysutcdatetime()) where store = 'S26'");
         var support = await SignInAsync("Support");
         async Task<string> PageAsync(int daysAgo) => Html.Clean(
@@ -475,7 +456,7 @@ public partial class SupportTests(SqlServer sql)
     [InlineData("2026-06-12T22:00:00", "2026-06-12T16:31:00")]
     public async Task The_demo_day_has_no_sales_in_the_future(string now, string lastSale)
     {
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await using var db = new SqlConnection(Sql.ConnectionString);
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), Cancel);
         var at = DateTime.Parse(now).AddHours(-1);
         await db.ExecuteAsync(script.Replace("sysutcdatetime() at", $"cast('{at:s}' as datetime2) at"));
@@ -485,7 +466,7 @@ public partial class SupportTests(SqlServer sql)
 
         Assert.Equal(18, count);
         Assert.Equal(DateTime.Parse(lastSale).AddHours(-1), last);
-        var sales = new CashRepository(sql.Db);
+        var sales = new CashRepository(Sql.Db);
         var date = DateOnly.FromDateTime(DateTime.Parse(now));
         var cash = Assert.Single(await sales.DayAsync("0116", date, Cancel)).Cash;
         await sales.CountAsync("0116", date, 1, new CashCount(cash - 28, "Sam"));
@@ -496,10 +477,10 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_till_with_a_wrong_clock_is_shown()
     {
-        var report = new TillReport(sql.Db);
+        var report = new TillReport(Sql.Db);
         async Task<string?> SendAsync(int till, object status)
         {
-            using var api = await sql.TillClientAsync("S17", till);
+            using var api = await Sql.TillClientAsync("S17", till);
             (await api.PutAsJsonAsync("tills/status", status, Cancel)).EnsureSuccessStatusCode();
             return (await report.TillAsync("S17", till))!.Problem;
         }
@@ -514,7 +495,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task The_till_page_counts_future_dated_sales()
     {
-        using var api = await sql.TillClientAsync("S18");
+        using var api = await Sql.TillClientAsync("S18");
         Sale Sale(int minutes) => Make.Sale("S18", at: DateTimeOffset.UtcNow.AddMinutes(minutes), day: UkTime.Today);
         await api.PostAsJsonAsync("sales", new[] { Sale(10), Sale(2), Sale(-60) }, Cancel);
         var unknown = Sale(10);
@@ -531,7 +512,7 @@ public partial class SupportTests(SqlServer sql)
     [InlineData("")]
     public async Task A_day_that_makes_no_sense_shows_today(string day)
     {
-        await sql.KeyAsync("S7", 1);
+        await Sql.KeyAsync("S7", 1);
         Assert.Contains($"value=\"{UkTime.Today:yyyy-MM-dd}\"", await (await SignInAsync("Support")).GetStringAsync($"/support/tills/S7/1?day={day}", Cancel));
     }
 
@@ -544,13 +525,13 @@ public partial class SupportTests(SqlServer sql)
     {
         foreach (var (till, waiting, refused) in new[] { (1, 0, 1), (2, 99, 0), (3, 100, 0), (4, 0, 1) })
         {
-            await sql.KeyAsync("S14", till);
-            await sql.Tills.SeenAsync("S14", till, new TillStatus("1.0.0", waiting, refused));
+            await Sql.KeyAsync("S14", till);
+            await Sql.Tills.SeenAsync("S14", till, new TillStatus("1.0.0", waiting, refused));
         }
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await using var db = new SqlConnection(Sql.ConnectionString);
         await db.ExecuteAsync("update dbo.tills set last_seen_at = dateadd(hour, -1, sysutcdatetime()) where store = 'S14' and till = 4");
 
-        var tills = await new TillReport(sql.Db).TillsAsync("S14", Cancel);
+        var tills = await new TillReport(Sql.Db).TillsAsync("S14", Cancel);
 
         Assert.Equal([(4, "Not heard from"), (3, "Sales waiting"), (1, "Sales refused"), (2, null)], tills.Select(t => (t.Till, t.Problem)));
     }
@@ -558,7 +539,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_cut_list_says_how_many_there_are()
     {
-        await using var db = new SqlConnection(sql.ConnectionString);
+        await using var db = new SqlConnection(Sql.ConnectionString);
         await db.ExecuteAsync("insert into dbo.tills (store, till) select top 101 'S15', row_number() over (order by object_id) from sys.all_objects");
 
         var page = await (await SignInAsync("Support")).GetStringAsync("/support?store=S15", Cancel);
@@ -569,7 +550,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task An_admin_changes_the_staff_a_till_gets()
     {
-        using var till = await sql.TillClientAsync("S8");
+        using var till = await Sql.TillClientAsync("S8");
         var admin = await SignInAsync("Admin");
 
         var page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.Name", "Alex"),
@@ -599,13 +580,13 @@ public partial class SupportTests(SqlServer sql)
 
         await SendFormAsync(admin, "/support/stores/S13/staff", "add", ("Form.Name", "Alex"));
 
-        Assert.Empty(await new ShopStaffRepository(sql.Db).ListAsync("S13", Cancel));
+        Assert.Empty(await new ShopStaffRepository(Sql.Db).ListAsync("S13", Cancel));
     }
 
     [Fact]
     public async Task New_staff_never_share_or_reuse_numbers()
     {
-        var staff = new ShopStaffRepository(sql.Db);
+        var staff = new ShopStaffRepository(Sql.Db);
         var both = await Task.WhenAll(staff.AddAsync("S9", "Ann", false, "test"), staff.AddAsync("S9", "Bea", false, "test"));
         Assert.Equal([101, 102], both.Select(b => b.Number).Order());
         await staff.RemoveAsync("S9", 102, "test");
@@ -614,9 +595,6 @@ public partial class SupportTests(SqlServer sql)
 
     [GeneratedRegex("PIN <strong>([0-9]{6})</strong>")]
     private static partial Regex PinShown();
-
-    [GeneratedRegex("name=\"__RequestVerificationToken\" value=\"([^\"]+)\"")]
-    private static partial Regex Token();
 
     [GeneratedRegex("Code: <strong>([A-Z0-9]{10})</strong>")]
     private static partial Regex Code();
