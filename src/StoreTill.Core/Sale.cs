@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace StoreTill.Core;
 
 public record Product(string Barcode, string Name, decimal Price);
@@ -7,6 +9,9 @@ public enum PaymentMethod { Cash, Card }
 public record SaleLine(string Barcode, string Name, int Quantity, decimal UnitPrice)
 {
     public decimal LineTotal => Quantity * UnitPrice;
+
+    // A screen reader reads a row in a list by this.
+    public override string ToString() => string.Create(CultureInfo.GetCultureInfo("en-GB"), $"{Quantity} x {Name}, {UnitPrice:C} each");
 }
 
 public record Sale(

@@ -7,7 +7,10 @@ using StoreTill.Core;
 
 namespace StoreTill.Client;
 
-public record ClueRow(string Time, string Amount, string Items, string Explanation);
+public record ClueRow(string Time, string Amount, string Items, string Explanation)
+{
+    public override string ToString() => string.Join(", ", new[] { Time, Amount, Items, Explanation }.Where(part => part != ""));
+}
 
 public enum CashResult { None, Matches, Short, Over }
 

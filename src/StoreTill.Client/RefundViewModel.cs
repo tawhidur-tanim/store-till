@@ -6,7 +6,10 @@ using StoreTill.Core;
 
 namespace StoreTill.Client;
 
-public record RefundableSale(Sale Sale, string Time, string Paid, decimal Total, List<SaleLine> Left);
+public record RefundableSale(Sale Sale, string Time, string Paid, decimal Total, List<SaleLine> Left)
+{
+    public override string ToString() => $"{Time}, {Paid}, {Total.Pounds()}";
+}
 
 public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewModel signIn, StaffCheck check, IReceiptPrinter printer, Sync sync, TimeProvider clock) : ObservableObject
 {

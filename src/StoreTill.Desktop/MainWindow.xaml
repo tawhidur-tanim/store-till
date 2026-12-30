@@ -1,6 +1,7 @@
 <Window x:Class="StoreTill.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:StoreTill.Desktop"
         xmlns:core="clr-namespace:StoreTill.Core;assembly=StoreTill.Core"
         Title="{Binding Title}" Width="1080" Height="660" MinWidth="900" MinHeight="540"
         Style="{StaticResource Page}" Language="en-GB" FocusManager.FocusedElement="{Binding ElementName=NumberBox}">
@@ -35,7 +36,7 @@
                             </Style>
                         </Ellipse.Style>
                     </Ellipse>
-                    <TextBlock Grid.Column="1" Text="{Binding Sync.Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Grid.Column="1" local:Live.Text="{Binding Sync.Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                 </Grid>
                 <Button Grid.Column="2" Content="Enter a new code" Margin="16,0,0,0" VerticalAlignment="Center" Click="EnterCode"
                         Visibility="{Binding Sync.KeyRefused, Converter={StaticResource ShowIf}}" />
@@ -59,7 +60,7 @@
                         <Label Content="_PIN" Target="{Binding ElementName=PinBox}" Margin="0,8,0,0" />
                         <PasswordBox x:Name="PinBox" MaxLength="6" FontSize="22" />
                         <Button Content="Sign in" Style="{StaticResource Pay}" IsDefault="{Binding SignedOut}" Margin="0,16,0,0" Click="SignIn" />
-                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock local:Live.Text="{Binding Message}" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                     <!-- Not focusable, so they type into the focused box. -->
                     <UniformGrid Columns="3" VerticalAlignment="Center">
@@ -95,7 +96,7 @@
                                     </TextBox.InputBindings>
                                 </TextBox>
                             </DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap" Margin="0,10" MinHeight="22"
+                            <TextBlock DockPanel.Dock="Top" local:Live.Text="{Binding Message}" TextWrapping="Wrap" Margin="0,10" MinHeight="22"
                                        FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
                             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                                 <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False" Margin="0,0,-8,0"
@@ -215,7 +216,7 @@
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Text="Items left to refund" Style="{StaticResource Heading}" />
                                 <StackPanel DockPanel.Dock="Bottom">
-                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="4,8" AutomationProperties.LiveSetting="Polite" />
+                                    <TextBlock local:Live.Text="{Binding Message}" TextWrapping="Wrap" Margin="4,8" AutomationProperties.LiveSetting="Polite" />
                                     <StackPanel Orientation="Horizontal" Margin="4,0,0,10">
                                         <RadioButton Content="Back on _shelf" IsChecked="{Binding BackOnShelf}" />
                                         <RadioButton Content="_Damaged" IsChecked="{Binding Damaged}" />
@@ -294,7 +295,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <TextBlock Text="{Binding Message}" FontSize="20" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                            <TextBlock local:Live.Text="{Binding Message}" FontSize="20" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Style.Triggers>

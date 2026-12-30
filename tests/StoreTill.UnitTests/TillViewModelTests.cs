@@ -1,3 +1,4 @@
+using StoreTill.Client;
 using StoreTill.Core;
 
 namespace StoreTill.UnitTests;
@@ -44,5 +45,14 @@ public class TillViewModelTests
         _fake.Clock.Pass(TimeSpan.FromMinutes(6));
         _fake.SignIn(FakeSales.Sam, "111111");
         Assert.True(_fake.Till.SignIn.SignedIn);
+    }
+
+    [Fact]
+    public void Rows_are_read_out_in_plain_words()
+    {
+        var sale = new Sale(Guid.NewGuid(), "0116", 1, new DateOnly(2026, 12, 29), default, PaymentMethod.Cash, 8m, []);
+
+        Assert.Equal("29 Dec 10:00, Cash, £8.00", new RefundableSale(sale, "29 Dec 10:00", "Cash", 8m, []).ToString());
+        Assert.Equal("£8.00, Why", new ClueRow("", "£8.00", "", "Why").ToString());
     }
 }

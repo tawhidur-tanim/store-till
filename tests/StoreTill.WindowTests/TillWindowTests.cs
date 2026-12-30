@@ -47,6 +47,7 @@ public sealed partial class TillWindowTests : IDisposable
         till.Type("BarcodeBox", TShirt);
         till.Press("Add");
         till.Shows("£16.00");
+        till.Shows("2 x White T-shirt, £8.00 each");
         till.Picture("3-basket");
         till.Press("Pay by cash");
         till.Shows("Paid £16.00 by cash.");
