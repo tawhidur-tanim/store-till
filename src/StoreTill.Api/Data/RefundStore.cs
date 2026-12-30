@@ -20,7 +20,7 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
     }
 
     private Task<List<SaleReply>> SavePartAsync(List<Sale> refunds) =>
-        Sql.InStoresAsync(settings, refunds.Select(r => r.Store), async (db, transaction) =>
+        Sql.InStoreAsync(settings, refunds[0].Store, async (db, transaction) =>
         {
             var replies = new List<SaleReply>();
             foreach (var refund in refunds)

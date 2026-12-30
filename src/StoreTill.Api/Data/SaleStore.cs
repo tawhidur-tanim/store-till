@@ -21,7 +21,7 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
     }
 
     private Task<List<SaleReply>> SavePartAsync(List<Sale> sales) =>
-        Sql.InStoresAsync(settings, sales.Select(x => x.Store), async (db, transaction) =>
+        Sql.InStoreAsync(settings, sales[0].Store, async (db, transaction) =>
             (await db.QueryAsync<(Guid Id, string Result)>($"""
                 set xact_abort on;
                 declare @new table (id uniqueidentifier not null primary key, received_at datetime2(3) not null);

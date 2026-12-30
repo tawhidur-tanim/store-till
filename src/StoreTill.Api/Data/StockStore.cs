@@ -9,7 +9,7 @@ public class StockStore(DatabaseSettings settings) : IStockStore
     public Task<bool> CountAsync(Guid formId, string store, IReadOnlyCollection<CountLine> lines, string who)
     {
         Check(lines.Select(l => l.Barcode), lines.Select(l => l.CountedAt));
-        return Sql.InStoresAsync(settings, [store], (db, transaction) => db.ExecuteScalarAsync<bool>("""
+        return Sql.InStoreAsync(settings, store, (db, transaction) => db.ExecuteScalarAsync<bool>("""
             if exists (select 1 from dbo.stock_counts where form_id = @formId)
             begin
                 select cast(0 as bit);
@@ -85,7 +85,7 @@ public class StockStore(DatabaseSettings settings) : IStockStore
     public Task<bool> DeliverAsync(Guid formId, string store, string note, DateTime arrivedAt, IReadOnlyCollection<DeliveryLine> lines, string who)
     {
         Check(lines.Select(l => l.Barcode), [arrivedAt]);
-        return Sql.InStoresAsync(settings, [store], (db, transaction) => db.ExecuteScalarAsync<bool>("""
+        return Sql.InStoreAsync(settings, store, (db, transaction) => db.ExecuteScalarAsync<bool>("""
             if exists (select 1 from dbo.deliveries where form_id = @formId or (store = @store and note = @note))
             begin
                 select cast(0 as bit);

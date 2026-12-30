@@ -82,7 +82,7 @@ internal static class Sql
     }
 
     // Lock order is in docs/spec.md. Retried after a deadlock.
-    public static async Task<T> InStoresAsync<T>(DatabaseSettings settings, IEnumerable<string> stores, Func<SqlConnection, SqlTransaction, Task<T>> work)
+    public static async Task<T> InStoreAsync<T>(DatabaseSettings settings, string store, Func<SqlConnection, SqlTransaction, Task<T>> work)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -91,8 +91,7 @@ internal static class Sql
                 await using var db = new SqlConnection(settings.ConnectionString);
                 await db.OpenAsync();
                 await using var transaction = (SqlTransaction)await db.BeginTransactionAsync();
-                foreach (var store in stores.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
-                    await LockStoreAsync(db, store, transaction);
+                await LockStoreAsync(db, store, transaction);
                 var result = await work(db, transaction);
                 await transaction.CommitAsync();
                 return result;

@@ -309,7 +309,8 @@ public partial class SupportTests(SqlServer sql)
                 quantity * price, [new SaleLine(barcode, name, quantity, price)]);
         var coat = Sale("S27", 8, "s27-1", "Coat", 2, 40m);
         var sales = new List<Sale> { coat, Sale("S27", 13, "s27-2", "Sock", 3, 2m), Sale("S28", 9, "s27-2", "Sock", 50, 2m) };
-        await new SaleStore(sql.Db).SaveSalesAsync(sales);
+        foreach (var shop in sales.GroupBy(s => s.Store))
+            await new SaleStore(sql.Db).SaveSalesAsync([.. shop]);
         await new RefundStore(sql.Db).SaveRefundAsync(coat.Refund(coat.Lines[0], 1, PaymentMethod.Cash, coat.SoldAt) with { TradingDay = day });
         var support = await SignInAsync("Support");
         async Task<string> PageAsync(string query) =>
