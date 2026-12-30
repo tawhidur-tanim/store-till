@@ -7,10 +7,16 @@ public class SaleService(ISaleStore sales, IRefundStore refunds)
 {
     public async Task<List<SaleReply>> UploadAsync(string store, int till, IReadOnlyCollection<Sale> batch)
     {
-        var checks = batch.ToLookup(s => s.Store == store && s.Till == till ? SaleRules.Check(s) : "It is from another till.");
-        var replies = checks.Where(g => g.Key is not null)
-            .SelectMany(g => g.Select(s => new SaleReply(s.Id, SaleResult.Invalid, g.Key))).ToList();
-        var good = checks[null].ToList();
+        var replies = new List<SaleReply>();
+        var good = new List<Sale>();
+        foreach (var sale in batch)
+        {
+            var problem = sale.Store == store && sale.Till == till ? SaleRules.Check(sale) : "It is from another till.";
+            if (problem is null)
+                good.Add(sale);
+            else
+                replies.Add(new SaleReply(sale.Id, SaleResult.Invalid, problem));
+        }
 
         // Sales first, as a refund can be in the same batch.
         replies.AddRange(await sales.SaveSalesAsync(good.Where(s => s.RefundOf is null).ToList()));
