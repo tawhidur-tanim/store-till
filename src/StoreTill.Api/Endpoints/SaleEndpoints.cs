@@ -30,7 +30,7 @@ public static class SaleEndpoints
         }).WithSummary("Uploads sales and refunds, and answers for each one. Sending one again is safe.")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
-            .RequireRateLimiting("arriving").AddEndpointFilter(async (context, next) =>
+            .AddEndpointFilter(async (context, next) =>
         {
             using var place = await saving.AcquireAsync(1, context.HttpContext.RequestAborted);
             if (place.IsAcquired)

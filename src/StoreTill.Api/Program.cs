@@ -46,7 +46,6 @@ builder.Services.AddRateLimiter(o =>
         SaleEndpoints.TryLater(context.HttpContext);
         return ValueTask.CompletedTask;
     };
-    o.AddConcurrencyLimiter("arriving", limit => limit.PermitLimit = 500);
     // So one till's key can't use up every upload slot.
     var perTill = builder.Configuration.GetValue("UploadsPerTill", 4);
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => context.User.FindFirstValue("store") is { } store
@@ -68,7 +67,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
     app.UseHttpsRedirection();
 }
-// Checked first, so strangers can't use up upload slots.
+// Before the rate limiter, which needs to know the till.
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
