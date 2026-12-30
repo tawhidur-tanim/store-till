@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace StoreTill.Api.Support;
 
-public record StaffChange(string? Password = null, string? Problem = null);
+public record AccountChange(string? Password = null, string? Problem = null);
 
 public static class SupportSetup
 {
@@ -12,7 +12,7 @@ public static class SupportSetup
 
     public static void AddSupportDesk(this WebApplicationBuilder builder, string connectionString)
     {
-        builder.Services.AddDbContext<StaffAccounts>(o => o.UseSqlServer(connectionString));
+        builder.Services.AddDbContext<SupportAccounts>(o => o.UseSqlServer(connectionString));
         builder.Services.AddIdentityCore<IdentityUser>(o =>
             {
                 o.Password.RequiredLength = 12;
@@ -20,7 +20,7 @@ public static class SupportSetup
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddRoles<IdentityRole>()
-            .AddEntityFrameworkStores<StaffAccounts>()
+            .AddEntityFrameworkStores<SupportAccounts>()
             .AddSignInManager();
         builder.Services.AddAuthentication().AddIdentityCookies();
         var secure = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
@@ -50,7 +50,7 @@ public static class SupportSetup
         app.MapRazorComponents<Page>().RequireAuthorization(Policy);
     }
 
-    public static async Task<StaffChange> AddStaffAsync(IServiceProvider services, string name, string role)
+    public static async Task<AccountChange> AddAccountAsync(IServiceProvider services, string name, string role)
     {
         if (role is not ("Support" or "Admin"))
             return new(Problem: "The role must be Support or Admin.");
@@ -64,7 +64,7 @@ public static class SupportSetup
         return result.Succeeded ? new(password) : new(Problem: Problems(result));
     }
 
-    public static async Task<StaffChange> RemoveStaffAsync(IServiceProvider services, string name)
+    public static async Task<AccountChange> RemoveAccountAsync(IServiceProvider services, string name)
     {
         using var scope = services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();

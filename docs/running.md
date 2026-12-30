@@ -10,7 +10,7 @@
 Keep the till open, because the API stops when it closes. In a second window in this folder, make an account. The password is printed once.
 
 ```powershell
-dotnet run --no-build --project src/StoreTill.Api -- staff sam Admin
+dotnet run --no-build --project src/StoreTill.Api -- account sam Admin
 ```
 
 Sign in at http://localhost:5230/support. In the demo, open Stock and type 0116: bath towels are running low.

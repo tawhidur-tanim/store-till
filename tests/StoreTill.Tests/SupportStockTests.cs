@@ -254,7 +254,7 @@ public partial class SupportTests
     public async Task An_account_with_no_role_does_not_loop()
     {
         var name = $"nobody{Guid.NewGuid():N}";
-        var password = await sql.AddStaffAsync(name, "Support");
+        var password = await sql.AddAccountAsync(name, "Support");
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("delete r from dbo.AspNetUserRoles as r join dbo.AspNetUsers as u on u.Id = r.UserId where u.UserName = @name", new { name });
         var browser = sql.Browser();

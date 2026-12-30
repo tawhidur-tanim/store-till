@@ -75,9 +75,9 @@ public sealed class SqlServer : IAsyncLifetime
 
     public HttpClient Browser() => _app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
 
-    public async Task<string> AddStaffAsync(string name, string role) => (await SupportSetup.AddStaffAsync(_app.Services, name, role)).Password!;
+    public async Task<string> AddAccountAsync(string name, string role) => (await SupportSetup.AddAccountAsync(_app.Services, name, role)).Password!;
 
-    public Task<StaffChange> RemoveStaffAsync(string name) => SupportSetup.RemoveStaffAsync(_app.Services, name);
+    public Task<AccountChange> RemoveAccountAsync(string name) => SupportSetup.RemoveAccountAsync(_app.Services, name);
 
     public Task<TillKey> KeyAsync(string store, int till) => _keys.GetOrAdd((store, till), _ => new Lazy<Task<TillKey>>(async () =>
         (await Tills.EnrolAsync(await Tills.NewCodeAsync(store, till, "test")))!)).Value;

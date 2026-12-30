@@ -44,17 +44,17 @@ public static class Commands
                 Answer(true, $"{name}, {args[3].ToLowerInvariant()}: number {added.Number}, PIN {added.Pin}");
                 break;
 
-            case ["staff", var name, var role]:
-                var account = await SupportSetup.AddStaffAsync(app.Services, name, role);
+            case ["account", var name, var role]:
+                var account = await SupportSetup.AddAccountAsync(app.Services, name, role);
                 Answer(account.Problem is null, account.Problem ?? account.Password!);
                 break;
 
-            case ["remove-staff", var leaver]:
-                var removal = await SupportSetup.RemoveStaffAsync(app.Services, leaver);
+            case ["remove-account", var leaver]:
+                var removal = await SupportSetup.RemoveAccountAsync(app.Services, leaver);
                 Answer(removal.Problem is null, removal.Problem ?? $"Removed {leaver}.");
                 break;
 
-            case ["code" or "person" or "staff" or "remove-staff" or "update-database" or "check-totals", ..]:
+            case ["code" or "person" or "account" or "remove-account" or "update-database" or "check-totals", ..]:
                 Answer(false, "The command is wrong. They are listed in Commands.cs.");
                 break;
 

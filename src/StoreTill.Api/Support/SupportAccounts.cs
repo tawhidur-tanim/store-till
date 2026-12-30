@@ -4,4 +4,4 @@ using Microsoft.EntityFrameworkCore;
 
 namespace StoreTill.Api.Support;
 
-public class StaffAccounts(DbContextOptions<StaffAccounts> options) : IdentityDbContext<IdentityUser>(options);
+public class SupportAccounts(DbContextOptions<SupportAccounts> options) : IdentityDbContext<IdentityUser>(options);

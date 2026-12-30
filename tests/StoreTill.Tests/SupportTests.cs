@@ -26,7 +26,7 @@ public partial class SupportTests(SqlServer sql)
     {
         var name = $"{role}{Guid.NewGuid():N}";
         var browser = sql.Browser();
-        var answer = await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", name), ("Form.Password", await sql.AddStaffAsync(name, role)));
+        var answer = await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", name), ("Form.Password", await sql.AddAccountAsync(name, role)));
         Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
         return browser;
     }
@@ -57,7 +57,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task Five_wrong_passwords_lock_the_account()
     {
-        var password = await sql.AddStaffAsync("locked", "Support");
+        var password = await sql.AddAccountAsync("locked", "Support");
         var browser = sql.Browser();
         for (var i = 0; i < 5; i++)
             await SendFormAsync(browser, "/support/login", "sign-in", ("Form.Name", "locked"), ("Form.Password", "wrong"));
@@ -71,9 +71,9 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task A_leaver_cannot_sign_in()
     {
-        var password = await sql.AddStaffAsync("leaver", "Admin");
-        Assert.Null((await sql.RemoveStaffAsync("leaver")).Problem);
-        Assert.NotNull((await sql.RemoveStaffAsync("leaver")).Problem);
+        var password = await sql.AddAccountAsync("leaver", "Admin");
+        Assert.Null((await sql.RemoveAccountAsync("leaver")).Problem);
+        Assert.NotNull((await sql.RemoveAccountAsync("leaver")).Problem);
         var answer = await SendFormAsync(sql.Browser(), "/support/login", "sign-in", ("Form.Name", "leaver"), ("Form.Password", password));
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
     }
