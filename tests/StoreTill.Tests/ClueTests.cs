@@ -9,7 +9,7 @@ public class ClueTests(SqlServer sql)
     private static readonly DateTimeOffset Noon = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
 
     private static Sale NewSale(string store, PaymentMethod payment, decimal price, int minute) =>
-        new(Guid.NewGuid(), store, 1, Day, Noon.AddMinutes(minute), payment, price, [new SaleLine("1", "Jeans", 1, price)]);
+        Make.Sale(store, price: price, name: "Jeans", payment: payment, at: Noon.AddMinutes(minute), day: Day);
 
     private static Sale RefundOf(Sale sale, PaymentMethod payment) =>
         sale.Refund(sale.Lines[0], 1, payment, Noon.AddHours(1));

@@ -18,8 +18,8 @@ public class ApiTests(SqlServer sql)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private static Sale NewSale(string store, PaymentMethod payment = PaymentMethod.Cash, decimal price = 8m, int till = 1) =>
-        new(Guid.NewGuid(), store, till, Day, new DateTimeOffset(Day.ToDateTime(TimeOnly.FromDateTime(DateTime.UtcNow)), TimeSpan.Zero), payment, price,
-            [new SaleLine("5000000000017", "White T-shirt", 1, price)]);
+        Make.Sale(store, price: price, barcode: "5000000000017", name: "White T-shirt", payment: payment, till: till,
+            at: new DateTimeOffset(Day.ToDateTime(TimeOnly.FromDateTime(DateTime.UtcNow)), TimeSpan.Zero));
 
     private async Task<List<SaleReply>> SendAllAsync(params Sale[] sales)
     {

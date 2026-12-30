@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\StoreTill.UnitTests\TestTill.cs" Link="TestTill.cs" />
+    <Compile Include="..\StoreTill.UnitTests\TestData.cs" Link="TestData.cs" />
     <None Include="..\..\db\demo.sql" Link="demo.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

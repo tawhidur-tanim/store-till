@@ -98,8 +98,7 @@ public class HeadOfficeTests
     public async Task An_empty_answer_is_not_taken_for_a_key() =>
         await Assert.ThrowsAsync<HttpRequestException>(() => HeadOffice.EnrolAsync(Answering("{}"), "ANYTHING22", null));
 
-    private static Sale Sale => new(Guid.NewGuid(), "0116", 1, new DateOnly(2026, 12, 29), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m,
-        [new SaleLine("5000000000017", "White T-shirt", 1, 8m)]);
+    private static Sale Sale => Make.Sale(barcode: "5000000000017", name: "White T-shirt", day: new DateOnly(2026, 12, 29));
 
     private sealed class Answer(string body, string type) : HttpMessageHandler
     {

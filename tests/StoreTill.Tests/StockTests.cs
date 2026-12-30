@@ -13,12 +13,8 @@ public class StockTests(SqlServer sql)
 
     private static DateTime Ago(int minutes) => DateTime.UtcNow.AddMinutes(-minutes);
 
-    private static Sale Sale(string store, int quantity, string barcode = "1", DateTime? at = null)
-    {
-        var soldAt = new DateTimeOffset(at ?? DateTime.UtcNow, TimeSpan.Zero);
-        return new(Guid.NewGuid(), store, 1, DateOnly.FromDateTime(soldAt.DateTime), soldAt, PaymentMethod.Cash,
-            quantity * 2m, [new SaleLine(barcode, "Item", quantity, 2m)]);
-    }
+    private static Sale Sale(string store, int quantity, string barcode = "1", DateTime? at = null) =>
+        Make.Sale(store, quantity, 2m, barcode, at: new DateTimeOffset(at ?? DateTime.UtcNow, TimeSpan.Zero));
 
     private Task<bool> CountAsync(string store, int quantity, DateTime? at = null, string barcode = "1") =>
         Stock.CountAsync(Guid.NewGuid(), store, [new CountLine(barcode, quantity, at ?? Ago(60))], "Sam");
@@ -272,55 +268,17 @@ public class StockTests(SqlServer sql)
     [Fact]
     public async Task Arrival_order_does_not_change_stock()
     {
-        var sales = new SaleRepository(sql.Db);
-        var refunds = new RefundRepository(sql.Db);
+        string[] items = ["0", "1", "2"];
         for (var seed = 1; seed <= 8; seed++)
         {
             var random = new Random(seed);
             var store = $"R{seed}";
             var start = Ago(1000);
-            DateTime Time() => start.AddMinutes(random.Next(900));
-            var sold = new List<Sale>();
-            var refunded = new List<Sale>();
-            var delivered = new List<(string Item, int Quantity, DateTime At)>();
-            var counts = new List<(string Item, int Quantity, DateTime At)>();
-            for (var step = 0; step < 60; step++)
-            {
-                var item = $"{random.Next(3)}";
-                switch (random.Next(8))
-                {
-                    case 0:
-                        counts.Add((item, random.Next(100), Time()));
-                        await Stock.CountAsync(Guid.NewGuid(), store, [new(item, counts[^1].Quantity, counts[^1].At)], "Sam");
-                        break;
-                    case 1:
-                        delivered.Add((item, 1 + random.Next(20), Time()));
-                        await Stock.DeliverAsync(Guid.NewGuid(), store, $"{step}", delivered[^1].At, [new(item, delivered[^1].Quantity)], "Sam");
-                        break;
-                    case 2 when sold.Count > 0:
-                        var sale = sold[random.Next(sold.Count)];
-                        var refund = Refund(sale, random.Next(2) == 0, Time());
-                        if ((await refunds.SaveRefundAsync(refund)).Result == SaleResult.Stored)
-                            refunded.Add(refund);
-                        break;
-                    default:
-                        sold.Add(Sale(store, 1 + random.Next(3), item, Time()));
-                        await sales.SaveSalesAsync([sold[^1]]);
-                        break;
-                }
-            }
 
-            foreach (var item in new[] { "0", "1", "2" })
-            {
-                var last = counts.Where(c => c.Item == item).OrderBy(c => c.At).Cast<(string Item, int Quantity, DateTime At)?>().LastOrDefault();
-                int? expected = last is not { } count ? null
-                    : count.Quantity
-                      + delivered.Where(d => d.Item == item && d.At > count.At).Sum(d => d.Quantity)
-                      - sold.Concat(refunded.Where(r => r.Restock == true))
-                          .Where(s => s.Lines[0].Barcode == item && s.SoldAt.UtcDateTime > count.At)
-                          .Sum(s => s.Lines[0].Quantity);
-                Assert.Equal((seed, item, (long?)expected), (seed, item, await OnHandAsync(store, item)));
-            }
+            var shop = await RandomShop.SaveAsync(sql, store, random, items, 60, () => start.AddMinutes(random.Next(900)));
+
+            foreach (var item in items)
+                Assert.Equal((seed, item, shop.OnHand(item, _ => true)), (seed, item, await OnHandAsync(store, item)));
         }
     }
 

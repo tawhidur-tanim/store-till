@@ -11,8 +11,7 @@ public partial class DailyTotalsTests(SqlServer sql)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private static Sale Sale(string store, string barcode, int quantity, decimal price = 8m, DateOnly? day = null) =>
-        new(Guid.NewGuid(), store, 1, day ?? Day, DateTimeOffset.UtcNow, PaymentMethod.Cash, quantity * price,
-            [new SaleLine(barcode, "Item", quantity, price)]);
+        Make.Sale(store, quantity, price, barcode, day: day ?? Day);
 
     private async Task<List<(string Barcode, long Quantity, decimal Amount)>> TotalsAsync(string store)
     {

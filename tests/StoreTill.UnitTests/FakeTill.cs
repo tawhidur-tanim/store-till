@@ -105,22 +105,6 @@ public class FakePrinter : IReceiptPrinter
     public bool Print(Sale sale, string? servedBy, TimeZoneInfo zone) => Works;
 }
 
-public class Clock : TimeProvider
-{
-    private DateTimeOffset _now = new(2026, 6, 30, 12, 0, 0, TimeSpan.Zero);
-    private long _timestamp;
-
-    public override DateTimeOffset GetUtcNow() => _now;
-    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-    public override long GetTimestamp() => _timestamp;
-
-    public void Pass(TimeSpan time)
-    {
-        _now += time;
-        _timestamp += time.Ticks;
-    }
-}
-
 public class FakeTill
 {
     public FakeTill()

@@ -63,7 +63,7 @@ public class TillViewModelTests
     [Fact]
     public void Rows_are_read_out_in_plain_words()
     {
-        var sale = new Sale(Guid.NewGuid(), "0116", 1, new DateOnly(2026, 12, 29), default, PaymentMethod.Cash, 8m, []);
+        var sale = Make.Sale(at: default(DateTimeOffset), day: new DateOnly(2026, 12, 29)) with { Lines = [] };
 
         Assert.Equal("29 Dec 10:00, Cash, £8.00", new RefundableSale(sale, "29 Dec 10:00", "Cash", 8m, []).ToString());
         Assert.Equal("£8.00, Why", new ClueRow("", "£8.00", "", "Why").ToString());

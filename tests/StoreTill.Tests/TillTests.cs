@@ -191,8 +191,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         var (till, sales) = await OpenAsync("T3");
         await till.Sync.RunAsync();
-        sales.Save(new Sale(Guid.NewGuid(), "T3", 1, DateOnly.FromDateTime(DateTime.Now), DateTimeOffset.UtcNow,
-            PaymentMethod.Cash, 1m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]));
+        sales.Save(Make.Sale("T3", barcode: TShirt, name: "White T-shirt", day: Today) with { Total = 1m });
 
         await SellAsync(till);
 
@@ -277,7 +276,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task A_wrong_clock_stops_sales_and_refunds()
     {
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         var (till, sales) = await OpenAsync("T29", clock);
         await till.Sync.RunAsync();
         await SellAsync(till);
@@ -300,7 +299,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task Correcting_a_fast_clock_does_not_stop_check_ins()
     {
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         var right = clock.Now;
         clock.Now = right.AddDays(30);
         var (till, sales) = await OpenAsync("T30", clock);
@@ -318,7 +317,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task A_fixed_clock_does_not_stop_uploads()
     {
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         var (till, _) = await OpenAsync("T31", clock);
         await till.Sync.RunAsync();
         var right = clock.Now;
@@ -436,7 +435,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     public async Task A_sale_after_the_count_means_counting_again()
     {
         var other = await sql.TillClientAsync("T39");
-        var sale = new Sale(Guid.NewGuid(), "T39", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]);
+        var sale = Make.Sale("T39", barcode: TShirt, name: "White T-shirt", day: Today);
         var (till, _) = await OpenAsync("T39", between: new AfterCount(() => other.PostAsJsonAsync("sales", new[] { sale })));
         await till.Sync.RunAsync();
 
@@ -450,7 +449,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task A_fast_clock_needs_no_recount_each_time()
     {
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         // From noon, so the sale can't be dated tomorrow.
         clock.Now = Noon.AddMinutes(4);
         var (till, _) = await OpenAsync("T46", clock);
@@ -473,7 +472,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task Fixing_the_clock_needs_no_new_count()
     {
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         clock.Now = Noon.AddHours(1);
         var (till, _) = await OpenAsync("T47", clock);
         await till.Sync.RunAsync();
@@ -490,7 +489,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task The_till_sends_its_own_time()
     {
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         clock.Now = clock.Now.AddMinutes(10);
         var (till, _) = await OpenAsync("T40", clock);
 
@@ -580,7 +579,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await till.Sync.RunAsync();
         _network = NetworkState.Down;
         await SellAsync(till);
-        sales.Save(new Sale(Guid.NewGuid(), "T12", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "unreadable", 1, 8m)]));
+        sales.Save(Make.Sale("T12", barcode: TShirt, name: "unreadable", day: Today));
         await SellAsync(till);
 
         _network = NetworkState.Unreadable;
@@ -709,7 +708,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     public void PIN_locks_last_over_a_restart()
     {
         new LocalSales(_file).ReplaceStaff([Sam, Alex]);
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         StaffMember? Try(string number, string pin) => new StaffCheck(new LocalSales(_file), clock).Check(number, pin).Person;
 
         for (var i = 0; i < 5; i++)
@@ -726,7 +725,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         var sales = new LocalSales(_file);
         sales.ReplaceStaff([Sam]);
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         var check = new StaffCheck(sales, clock);
         var right = clock.Now;
         clock.Now = right.AddDays(1);
@@ -743,7 +742,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         var sales = new LocalSales(_file);
         sales.ReplaceStaff([Sam]);
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         var check = new StaffCheck(sales, clock);
         for (var i = 0; i < 5; i++)
             check.Check("101", "000000");
@@ -826,8 +825,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public void A_name_cannot_send_the_printer_a_command()
     {
-        var sale = new Sale(Guid.NewGuid(), "T25", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m,
-            [new SaleLine(TShirt, "a\u001Bp\u2190p\nb", 1, 8m)], Receipt: 1);
+        var sale = Make.Sale("T25", barcode: TShirt, name: "a\u001Bp\u2190p\nb", day: Today) with { Receipt = 1 };
         Assert.True(new ReceiptPrinter(Receipts).Print(sale, "Sam\u001Bp\nx", TimeZoneInfo.Utc));
         var bytes = File.ReadAllBytes(Directory.GetFiles(Receipts).Single());
         Assert.DoesNotContain((byte)0x1B, bytes[1..]);
@@ -838,8 +836,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     public async Task Support_can_find_the_receipt_of_a_refused_refund()
     {
         var api = await sql.TillClientAsync("T26");
-        var sale = new Sale(Guid.NewGuid(), "T26", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)],
-            Receipt: 1);
+        var sale = Make.Sale("T26", barcode: TShirt, name: "White T-shirt", day: Today) with { Receipt = 1 };
         var first = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { Receipt = 2 };
         var second = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow) with { Receipt = 3 };
         foreach (var sent in new[] { sale, first, second })
@@ -872,24 +869,9 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public void Receipt_numbers_carry_on_after_a_restart()
     {
-        Sale Sale() => new(Guid.NewGuid(), "T24", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]);
+        Sale Sale() => Make.Sale("T24", barcode: TShirt, name: "White T-shirt", day: Today);
         Assert.Equal([1, 2], new LocalSales(_file).SaveAll([Sale(), Sale()]).Select(s => s.Receipt!.Value));
         Assert.Equal(3, new LocalSales(_file).Save(Sale()).Receipt);
-    }
-
-    private sealed class Clock : TimeProvider
-    {
-        private long _timestamp;
-        public DateTimeOffset Now = DateTimeOffset.UtcNow;
-        public override DateTimeOffset GetUtcNow() => Now;
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => _timestamp;
-
-        public void Pass(TimeSpan time)
-        {
-            Now += time;
-            _timestamp += time.Ticks;
-        }
     }
 
     [Fact]
@@ -925,8 +907,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var (till, sales) = await OpenAsync("T16");
         await till.Sync.RunAsync();
         var yesterday = Today.AddDays(-1);
-        sales.Save(new Sale(Guid.NewGuid(), "T16", 1, yesterday, DateTimeOffset.UtcNow.AddDays(-1), PaymentMethod.Cash, 8m,
-            [new SaleLine(TShirt, "White T-shirt", 1, 8m)]));
+        sales.Save(Make.Sale("T16", barcode: TShirt, name: "White T-shirt", at: DateTimeOffset.UtcNow.AddDays(-1), day: yesterday));
 
         till.Cash.Day = yesterday.ToDateTime(default);
         till.Cash.CountedCash = "8";
@@ -941,7 +922,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task Yesterdays_cash_check_is_cleared_on_a_new_day()
     {
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         var (till, _) = await OpenAsync("T35", clock);
         await till.Sync.RunAsync();
         await SellAsync(till);
@@ -1007,7 +988,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     [Fact]
     public async Task A_check_still_waiting_does_not_show_on_the_new_day()
     {
-        var clock = new Clock();
+        var clock = new Clock { Now = DateTimeOffset.UtcNow };
         var (till, _) = await OpenAsync("T38", clock);
         await till.Sync.RunAsync();
         _network = NetworkState.Slow;

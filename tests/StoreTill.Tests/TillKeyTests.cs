@@ -109,8 +109,7 @@ public class TillKeyTests(SqlServer sql)
     public async Task A_till_cannot_send_sales_for_another_store_or_till()
     {
         using var api = await sql.TillClientAsync("K95");
-        Sale Sale(string store, int till) => new(Guid.NewGuid(), store, till, DateOnly.FromDateTime(DateTime.UtcNow), DateTimeOffset.UtcNow,
-            PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
+        Sale Sale(string store, int till) => Make.Sale(store, till: till);
 
         var response = await api.PostAsJsonAsync("sales", new[] { Sale("K95", 1), Sale("K95", 2), Sale("K96", 1) }, Cancel);
 

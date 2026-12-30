@@ -181,8 +181,7 @@ public class AloneTests(SqlServer sql)
     [Fact]
     public async Task The_nightly_check_fixes_and_logs_totals()
     {
-        Sale Sale(string barcode, int quantity) => new(Guid.NewGuid(), "D4", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow,
-            PaymentMethod.Cash, quantity * 8m, [new SaleLine(barcode, "Item", quantity, 8m)]);
+        Sale Sale(string barcode, int quantity) => Make.Sale("D4", quantity, barcode: barcode, day: new DateOnly(2026, 12, 24));
         await new SaleRepository(sql.Db).SaveSalesAsync([Sale("1", 2), Sale("2", 1)]);
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("""
@@ -207,8 +206,7 @@ public class AloneTests(SqlServer sql)
     [Fact]
     public async Task A_refund_racing_its_sale_counts_once()
     {
-        var sale = new Sale(Guid.NewGuid(), "W3", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m,
-            [new SaleLine("1", "T-shirt", 1, 8m)]);
+        var sale = Make.Sale("W3", day: new DateOnly(2026, 12, 24));
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow);
         var database = new RefundRepository(sql.Db);
         await using var db = new SqlConnection(sql.ConnectionString);
@@ -234,8 +232,7 @@ public class AloneTests(SqlServer sql)
     [Fact]
     public async Task A_refund_picked_to_end_a_deadlock_is_tried_again()
     {
-        var sale = new Sale(Guid.NewGuid(), "W2", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m,
-            [new SaleLine("1", "T-shirt", 1, 8m)]);
+        var sale = Make.Sale("W2", day: new DateOnly(2026, 12, 24));
         var database = new RefundRepository(sql.Db);
         await new SaleRepository(sql.Db).SaveSalesAsync([sale]);
         await using var db = new SqlConnection(sql.ConnectionString);
