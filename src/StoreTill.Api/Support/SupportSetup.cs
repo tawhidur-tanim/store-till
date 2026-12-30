@@ -15,6 +15,9 @@ public static class SupportSetup
         builder.Services.AddDbContext<SupportAccounts>(o => o.UseSqlServer(connectionString));
         builder.Services.AddIdentityCore<IdentityUser>(o =>
             {
+                // Passwords are only ever generated, long and random enough without these.
+                o.Password.RequireDigit = o.Password.RequireLowercase = o.Password.RequireUppercase = false;
+                o.Password.RequireNonAlphanumeric = false;
                 o.Password.RequiredLength = 12;
                 o.Lockout.MaxFailedAccessAttempts = 5;
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
@@ -57,7 +60,7 @@ public static class SupportSetup
             return new(Problem: "The role must be Support or Admin.");
         using var scope = services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
-        var password = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", 16) + "a1A-";
+        var password = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", 16);
         var user = new IdentityUser(name);
         var result = await users.CreateAsync(user, password);
         if (result.Succeeded)

@@ -56,6 +56,10 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task A_new_accounts_password_is_16_letters_and_digits() =>
+        Assert.Matches("^[A-Za-z0-9]{16}$", await sql.AddAccountAsync("typist", "Support"));
+
+    [Fact]
     public async Task Five_wrong_passwords_lock_the_account()
     {
         var password = await sql.AddAccountAsync("locked", "Support");
