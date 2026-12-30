@@ -29,6 +29,19 @@ public class NightlyCheckTests
     }
 
     [Fact]
+    public async Task Stopping_during_a_check_is_not_logged_as_a_fault()
+    {
+        var log = new Lines();
+        using var stop = new CancellationTokenSource();
+        await stop.CancelAsync();
+        var check = new NightlyCheck(new Totals { Problem = new InvalidOperationException("Cancelled by user.") }, new Clock(), log);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => check.RunAsync(stop.Token));
+
+        Assert.DoesNotContain(log.Written, line => line.StartsWith("Could not check", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_failed_check_is_tried_again()
     {
         var totals = new Totals { Problem = new InvalidOperationException("The database is down.") };

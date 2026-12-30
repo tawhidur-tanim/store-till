@@ -22,8 +22,10 @@ public class NightlyCheck(IDailyTotals totals, TimeProvider clock, ILogger<Night
             await totals.CheckAsync(fix => log.LogWarning("Daily totals were wrong: {Fix}", fix), stoppingToken);
             return UntilNight();
         }
-        catch (Exception e) when (!stoppingToken.IsCancellationRequested)
+        catch (Exception e)
         {
+            // SqlClient reports a cancelled query as SqlException.
+            stoppingToken.ThrowIfCancellationRequested();
             log.LogError(e, "Could not check the daily totals. Trying again in an hour.");
             return TimeSpan.FromHours(1);
         }

@@ -23,9 +23,10 @@ public class DailyTotals(DatabaseSettings settings) : IDailyTotals
             var shopDay = new { store = Sql.Ansi(store), day };
             await using var transaction = await db.BeginTransactionAsync(stop);
             // Locks the day's rows first, so the next read sees every sale that got in.
-            await db.ExecuteAsync("select count(*) from dbo.daily_items with (updlock, holdlock) where store = @store and trading_day = cast(@day as date)",
-                shopDay, transaction);
-            var rows = await db.ExecuteAsync("""
+            await db.ExecuteAsync(new CommandDefinition(
+                "select count(*) from dbo.daily_items with (updlock, holdlock) where store = @store and trading_day = cast(@day as date)",
+                shopDay, transaction, cancellationToken: stop));
+            var rows = await db.ExecuteAsync(new CommandDefinition("""
                 with stored as
                 (
                     select * from dbo.daily_items where store = @store and trading_day = cast(@day as date)
@@ -47,7 +48,7 @@ public class DailyTotals(DatabaseSettings settings) : IDailyTotals
                     values (sold.store, sold.trading_day, sold.barcode, sold.quantity, sold.amount)
                 when not matched by source then
                     delete;
-                """, shopDay, transaction);
+                """, shopDay, transaction, cancellationToken: stop));
             await transaction.CommitAsync(stop);
             if (rows > 0)
                 fixedOne(new TotalFix(store, day, rows));
