@@ -44,13 +44,8 @@ public class LocalSales : ILocalSales
         return saved;
     }
 
-    public Sale? Last()
-    {
-        using var db = Open();
-        using var command = Command(db, "select number, json from sales order by number desc limit 1", []);
-        using var reader = command.ExecuteReader();
-        return reader.Read() ? JsonSerializer.Deserialize<Sale>(reader.GetString(1))! with { Receipt = reader.GetInt32(0) } : null;
-    }
+    public Sale? Last() =>
+        Query("select json from sales order by number desc limit 1").ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!).FirstOrDefault();
 
     public List<Sale> Waiting(int most) =>
         Query("select json from sales where state = 'Waiting' order by number limit $most", ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
