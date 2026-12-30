@@ -59,7 +59,8 @@ else
     protected override async Task OnInitializedAsync()
     {
         var cancel = Context.CancelIfGone();
-        if (Store.Length > 10 || Barcode.Length > 20 || !await Tills.HasStoreAsync(Store))
+        // openjson would cut a longer barcode to fit.
+        if (Barcode.Length > 20 || !await Tills.HasStoreAsync(Store))
             return;
         _item = (await Report.ItemsAsync(Store, [Barcode], cancel)).SingleOrDefault();
         if (_item is null)

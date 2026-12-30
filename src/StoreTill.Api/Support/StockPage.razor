@@ -95,7 +95,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _exists = Store.Length <= 10 && await Tills.HasStoreAsync(Store);
+        _exists = await Tills.HasStoreAsync(Store);
         if (!_exists)
             return;
         Q = string.IsNullOrWhiteSpace(Q) || Q.Length > 100 ? null : Q.Trim();

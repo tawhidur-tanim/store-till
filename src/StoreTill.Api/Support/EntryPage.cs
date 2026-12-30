@@ -28,7 +28,7 @@ public abstract class EntryPage : ComponentBase
 
     protected override async Task OnInitializedAsync()
     {
-        Exists = Store.Length <= 10 && await Tills.HasStoreAsync(Store);
+        Exists = await Tills.HasStoreAsync(Store);
         if (!Exists)
             return;
         if (Posted is { } form)

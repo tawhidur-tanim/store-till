@@ -45,7 +45,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _exists = Store.Length <= 10 && await Tills.HasStoreAsync(Store);
+        _exists = await Tills.HasStoreAsync(Store);
         if (_exists)
             _items = await Report.LowAsync(Store, UkTime.Today, Context.CancelIfGone());
     }

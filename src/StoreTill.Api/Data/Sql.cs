@@ -30,7 +30,7 @@ internal static class Sql
     }
 
     // store is varchar. As nvarchar the index isn't used.
-    public static DbString Ansi(string? value) => new() { Value = value, IsAnsi = true, Length = 10 };
+    public static DbString Ansi(string? value) => new() { Value = value, IsAnsi = true };
 
     // holdlock, so two tills can't both insert an item's first row.
     public const string AddToDailyItems = """

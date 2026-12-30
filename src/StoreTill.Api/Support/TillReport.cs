@@ -40,19 +40,19 @@ public class TillReport(DatabaseSettings settings)
             select top 100 *
             {Listed}
             order by case Problem when 'Not heard from' then 1 when 'Sales waiting' then 2 when 'Clock wrong' then 3 when 'Sales refused' then 4 when 'Blocked' then 5 else 6 end, Store, Till
-            """, new { store = Store(store) }, cancel);
+            """, new { store = Sql.Ansi(store) }, cancel);
     }
 
     public async Task<int> CountAsync(string? store, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        return (await db.ReadAsync<int>($"select count(*) {Listed}", new { store = Store(store) }, cancel)).Single();
+        return (await db.ReadAsync<int>($"select count(*) {Listed}", new { store = Sql.Ansi(store) }, cancel)).Single();
     }
 
     public async Task<TillRow?> TillAsync(string store, int till, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        return (await db.ReadAsync<TillRow>($"{Rows} where store = @store and till = @till", new { store = Store(store), till }, cancel)).SingleOrDefault();
+        return (await db.ReadAsync<TillRow>($"{Rows} where store = @store and till = @till", new { store = Sql.Ansi(store), till }, cancel)).SingleOrDefault();
     }
 
     public async Task<IEnumerable<TillEvent>> EventsAsync(string store, int till, CancellationToken cancel = default)
@@ -64,7 +64,7 @@ public class TillReport(DatabaseSettings settings)
             join dbo.tills as t on t.id = e.till_id
             where t.store = @store and t.till = @till
             order by e.id desc
-            """, new { store = Store(store), till }, cancel);
+            """, new { store = Sql.Ansi(store), till }, cancel);
     }
 
     public async Task<int> DatedAheadAsync(string store, int till, DateOnly day, CancellationToken cancel = default)
@@ -76,7 +76,7 @@ public class TillReport(DatabaseSettings settings)
                   union all
                   select store, till, trading_day, sold_at, received_at from dbo.refund_exceptions) as s
             where trading_day = cast(@day as date) and store = @store and till = @till and sold_at > dateadd(minute, 5, received_at)
-            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel)).Single();
+            """, new { store = Sql.Ansi(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel)).Single();
     }
 
     public async Task<IEnumerable<RefusedRow>> RefusedAsync(string store, int till, CancellationToken cancel = default)
@@ -89,7 +89,7 @@ public class TillReport(DatabaseSettings settings)
               and (reason = @usedId
                    or (not exists (select 1 from dbo.sales where id = r.id) and not exists (select 1 from dbo.refund_exceptions where id = r.id)))
             order by refused_at desc, receipt desc
-            """, new { store = Store(store), till, usedId = SaleRules.UsedId }, cancel);
+            """, new { store = Sql.Ansi(store), till, usedId = SaleRules.UsedId }, cancel);
     }
 
     public async Task<IEnumerable<RefundRow>> RefundsAsync(string store, int till, DateOnly day, CancellationToken cancel = default)
@@ -107,7 +107,7 @@ public class TillReport(DatabaseSettings settings)
             left join dbo.shop_staff as approver on approver.store = r.store and approver.number = r.approved_by
             where r.trading_day = cast(@day as date) and r.store = @store and r.till = @till
             order by r.sold_at
-            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
+            """, new { store = Sql.Ansi(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
     }
 
     public async Task<IEnumerable<RefundTotal>> RefundTotalsAsync(string store, DateOnly day, CancellationToken cancel = default)
@@ -124,7 +124,7 @@ public class TillReport(DatabaseSettings settings)
                   from dbo.refund_exceptions
                   where store = @store and trading_day = cast(@day as date)) as refunds
             group by till
-            """, new { store = Store(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
+            """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
     }
 
     public async Task<(ReceiptRow Sale, List<ReceiptLine> Lines)?> ReceiptAsync(string store, int till, DateOnly day, int receipt, CancellationToken cancel = default)
@@ -143,7 +143,7 @@ public class TillReport(DatabaseSettings settings)
             left join dbo.shop_staff as seller on seller.store = s.store and seller.number = s.sold_by
             where s.trading_day = cast(@day as date) and s.store = @store and s.till = @till and s.receipt = @receipt
             order by s.sold_at desc
-            """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), receipt }, cancel)).FirstOrDefault();
+            """, new { store = Sql.Ansi(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), receipt }, cancel)).FirstOrDefault();
         if (sale is null)
             return null;
         var lines = await db.ReadAsync<ReceiptLine>("""
@@ -158,6 +158,4 @@ public class TillReport(DatabaseSettings settings)
             """, new { sale.Id, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
         return (sale, lines.ToList());
     }
-
-    private static DbString Store(string? store) => new() { Value = store, IsAnsi = true, Length = 10 };
 }

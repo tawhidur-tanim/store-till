@@ -86,8 +86,6 @@
     {
         var cancel = Context.CancelIfGone();
         _day = DateOnly.TryParse(Day, out var day) ? day : UkTime.Today;
-        if (Store.Length > 10)
-            return;
         _totals = (await Cash.DayAsync(Store, _day, cancel)).ToList();
         _refunds = (await Report.RefundTotalsAsync(Store, _day, cancel)).ToList();
         _status = (await Report.TillsAsync(Store, cancel)).ToList();

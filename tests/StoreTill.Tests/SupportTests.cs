@@ -79,6 +79,27 @@ public partial class SupportTests(SqlServer sql)
     }
 
     [Fact]
+    public async Task A_longer_store_code_is_another_store()
+    {
+        var key = await sql.KeyAsync("LONGSTORE1", 1);
+        var admin = await SignInAsync("Admin");
+
+        Assert.Contains("There is no such till.", await admin.GetStringAsync("/support/tills/LONGSTORE1X/1", Cancel));
+        Assert.Contains("No tills found.", await admin.GetStringAsync("/support?store=LONGSTORE1X", Cancel));
+        foreach (var page in new[] { "staff", "stock", "stock/count", "stock/delivery", "stock/low" })
+            Assert.Contains("There are no tills in store", await admin.GetStringAsync($"/support/stores/LONGSTORE1X/{page}", Cancel));
+        Assert.Contains("There is no such item", await admin.GetStringAsync("/support/stores/LONGSTORE1X/stock/5000000000017", Cancel));
+        Assert.Contains("There are no tills in store", await admin.GetStringAsync("/support/stores/LONGSTORE1X/day", Cancel));
+        var day = new DateOnly(2031, 1, 5);
+        await new SaleStore(sql.Db).SaveSalesAsync([new Sale(Guid.NewGuid(), "LONGSTORE1", 1, day, new DateTimeOffset(day, new TimeOnly(12, 0), TimeSpan.Zero),
+            PaymentMethod.Cash, 8m, [new SaleLine("5000000000017", "White T-shirt", 1, 8m)])]);
+        Assert.Contains("There are no sales in these dates.", await admin.GetStringAsync("/support/sales?store=LONGSTORE1X&from=2031-01-05&to=2031-01-05", Cancel));
+        await sql.Tills.BlockAsync("LONGSTORE1X", 1, "test");
+
+        Assert.NotNull(await sql.Tills.CheckAsync(key.Id, key.Key));
+    }
+
+    [Fact]
     public async Task An_admin_blocks_a_till_and_gives_it_a_new_code()
     {
         var key = await sql.KeyAsync("S3", 1);
