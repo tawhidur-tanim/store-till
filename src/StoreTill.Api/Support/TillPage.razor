@@ -95,7 +95,7 @@ else
         }
         else if (_totals.Difference is { } difference)
         {
-            <text>Counted @_totals.Counted!.Value.ToString("C") by @_totals.CountedBy, @(difference == 0 ? "which matches" : $"{Math.Abs(difference):C} {(difference > 0 ? "over" : "short")}").</text>
+            <text>Counted @_totals.Counted!.Value.ToString("C") by @_totals.CountedBy, @(difference == 0 ? "which matches" : TillTotals.OverOrShort(difference)).</text>
         }
         else
         {

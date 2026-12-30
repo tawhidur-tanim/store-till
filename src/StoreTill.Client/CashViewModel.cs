@@ -94,7 +94,7 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
             foreach (var clue in clues)
                 Clues.Add(Row(clue));
             Result = difference > 0 ? CashResult.Over : CashResult.Short;
-            Message = $"The till is {Math.Abs(difference).Pounds()} {(difference > 0 ? "over" : "short")}. "
+            Message = $"The till is {TillTotals.OverOrShort(difference)}. "
                 + (Clues.Count > 0 ? "Any one of these would explain it." : "No single sale or refund explains it. Count again.") + refused;
         }
         catch (HttpRequestException e) when (e.StatusCode is >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError)

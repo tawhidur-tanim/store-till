@@ -8,6 +8,9 @@ public record TillTotals(int Till, int Sales, decimal Cash, decimal Card, decima
 {
     public const string CountAgain = "Sales were made after this count. Count again.";
     public decimal? Difference => Counted - Cash;
+
+    public static string OverOrShort(decimal difference) =>
+        string.Create(CultureInfo.GetCultureInfo("en-GB"), $"{Math.Abs(difference):C} {(difference > 0 ? "over" : "short")}");
 }
 
 public enum ClueKind { EnteredTwice, CashShouldBeCard, CardShouldBeCash, DigitsSwapped, OneNote }

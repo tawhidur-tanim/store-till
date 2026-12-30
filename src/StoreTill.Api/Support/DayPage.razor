@@ -4,7 +4,7 @@
 
 <PageTitle>Store @Store, end of day</PageTitle>
 <h1>Store @Store, end of day</h1>
-@if (_tills.Count == 0)
+@if (_shopDay.Tills.Count == 0)
 {
     <p>There are no tills in store @Store.</p>
     return;
@@ -13,20 +13,20 @@
     <label>Day <input type="date" name="day" value="@_day.ToString("yyyy-MM-dd")" /></label>
     <button>Show</button>
 </form>
-@if (Behind())
+@if (_shopDay.Behind())
 {
     <p>Some tills have not sent everything, so these totals may be short.</p>
 }
 <table>
     <thead><tr><th>Till</th><th>Sales</th><th>Cash</th><th>Card</th><th>Refunds</th><th>Refunded</th><th>Not accepted</th><th>Counted</th><th>Difference</th></tr></thead>
     <tbody>
-        @foreach (var till in _tills)
+        @foreach (var till in _shopDay.Tills)
         {
             <tr>
-                <td><a href="/support/tills/@Uri.EscapeDataString(Store)/@till?day=@_day.ToString("yyyy-MM-dd")">@till</a> @Now(till)</td>
-                @if (_totals.SingleOrDefault(x => x.Till == till) is not { } total)
+                <td><a href="/support/tills/@Uri.EscapeDataString(Store)/@till?day=@_day.ToString("yyyy-MM-dd")">@till</a> @_shopDay.Problems(till)</td>
+                @if (_shopDay.Totals(till) is not { } total)
                 {
-                    <td colspan="8">@(Behind(till) ? "Nothing received yet" : "No sales")</td>
+                    <td colspan="8">@(_shopDay.Behind(till) ? "Nothing received yet" : "No sales")</td>
                 }
                 else
                 {
@@ -38,43 +38,31 @@
                     <td>@refunds.Value.ToString("C")</td>
                     <td>@CountAndValue(refunds.NotAccepted, refunds.NotAcceptedValue)</td>
                     <td>@total.Counted?.ToString("C")@(_again.Contains(till) ? ", counted again" : "")</td>
-                    <td>@(Behind(till) ? "Not all sales are in" : Difference(total))</td>
+                    <td>@_shopDay.Difference(total)</td>
                 }
             </tr>
         }
     </tbody>
     <tfoot>
+        @{ var shop = _shopDay.Total(); }
         <tr>
-            <td>@(Behind() ? "Total so far" : "Total")</td>
+            <td>@(_shopDay.Behind() ? "Total so far" : "Total")</td>
             <td>@_totals.Sum(x => x.Sales)</td>
             <td>@_totals.Sum(x => x.Cash).ToString("C")</td>
             <td>@_totals.Sum(x => x.Card).ToString("C")</td>
             <td>@_refunds.Sum(x => x.Number)</td>
             <td>@_refunds.Sum(x => x.Value).ToString("C")</td>
             <td>@CountAndValue(_refunds.Sum(x => x.NotAccepted), _refunds.Sum(x => x.NotAcceptedValue))</td>
-            @if (Behind())
-            {
-                <td></td>
-                <td>Not all sales are in</td>
-            }
-            else if (_totals.Count > 0 && _totals.All(x => x.Difference is not null && !x.SoldSinceCount))
-            {
-                <td>@_totals.Sum(x => x.Counted!.Value).ToString("C")</td>
-                <td>@Compare(_totals.Sum(x => x.Difference!.Value))</td>
-            }
-            else
-            {
-                <td></td>
-                <td>@(_totals.Count == 0 ? "" : "Not all counted")</td>
-            }
+            <td>@shop.Counted?.ToString("C")</td>
+            <td>@shop.Difference</td>
         </tr>
     </tfoot>
 </table>
 
 @code {
     [CascadingParameter] private HttpContext Context { get; set; } = null!;
-    private List<int> _tills = [];
-    private List<TillRow> _status = [];
+    // Empty until loaded, as the page draws once before that.
+    private StoreDay _shopDay = new(default, [], []);
     private List<TillTotals> _totals = [];
     private List<RefundTotal> _refunds = [];
     private List<int> _again = [];
@@ -90,40 +78,8 @@
         _totals = (await Cash.DayAsync(Store, _day, cancel)).ToList();
         _refunds = (await Report.RefundTotalsAsync(Store, _day, cancel)).ToList();
         _again = await Report.CountedAgainAsync(Store, _day, cancel);
-        _status = (await Report.TillsAsync(Store, cancel)).ToList();
-        _tills = _status.Select(t => t.Till).Union(_totals.Select(t => t.Till)).Order().ToList();
+        _shopDay = new StoreDay(_day, (await Report.TillsAsync(Store, cancel)).ToList(), _totals);
     }
-
-    private TillRow? Status(int till) =>
-        _status.SingleOrDefault(t => t.Till == till) is { LastSeen: { } seen } status && _day >= DateOnly.FromDateTime(seen.ToUk()).AddDays(-1)
-            ? status
-            : null;
-
-    private bool Behind(int till)
-    {
-        if (Status(till) is not { } status)
-            return false;
-        if (status.Waiting == 0 && _totals.Any(x => x.Till == till && x.Counted is not null && !x.SoldSinceCount))
-            return false;
-        // A blocked till can send nothing more.
-        if (status.Problem == "Blocked")
-            return _day <= DateOnly.FromDateTime(status.LastSeen!.Value.ToUk()).AddDays(1);
-        return status.Waiting > 0 || status.Problem == "Not heard from";
-    }
-
-    private bool Behind() => _tills.Any(Behind);
-
-    private string Now(int till) =>
-        Status(till) is not { } status ? ""
-        : string.Join(", ", new[] { status.Problem, status.Waiting > 0 ? $"{status.Waiting} waiting" : null }.Where(x => x is not null));
 
     private static string CountAndValue(int number, decimal value) => number == 0 ? "0" : $"{number}, {value:C}";
-
-    private static string Difference(TillTotals total) =>
-        total.SoldSinceCount ? TillTotals.CountAgain
-        : total.Difference is { } difference ? Compare(difference)
-        : "Not counted yet";
-
-    private static string Compare(decimal difference) =>
-        difference == 0 ? "Matches" : $"{Math.Abs(difference):C} {(difference > 0 ? "over" : "short")}";
 }
