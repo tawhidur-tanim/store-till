@@ -108,7 +108,7 @@ begin
     insert into dbo.delivery_lines (form_id, barcode, quantity)
     select @delivery, barcode, delivered from @shelf where delivered > 0;
 
-    insert into dbo.stock (store, barcode, quantity, counted_at)
+    insert into dbo.stock (store, barcode, quantity, counted_at, counted_by)
     select '0116', x.barcode,
            x.counted
            + coalesce((select sum(l.quantity)
@@ -120,7 +120,7 @@ begin
                        join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
                        where s.store = '0116' and s.trading_day >= cast(@counted as date) and s.sold_at > @counted
                              and (s.refund_of is null or s.restock = 1) and l.barcode = x.barcode), 0),
-           @counted
+           @counted, 'demo'
     from @shelf as x;
 
     commit;

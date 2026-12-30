@@ -28,21 +28,9 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
     public const int CoverDays = 14;
 
     private const string Items = """
-        select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, s.counted_at as CountedAt
+        select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, s.counted_at as CountedAt, s.counted_by as CountedBy
         from dbo.products as p
         left join dbo.stock as s on s.store = @store and s.barcode = p.barcode
-        """;
-
-    // Only for the picked rows. For every item it is many times slower.
-    private static string WithWho(string picked, string order) => $"""
-        select i.Barcode, i.Name, i.OnHand, i.CountedAt,
-               (select top 1 c.who
-                from dbo.stock_counts as c
-                join dbo.stock_count_lines as l on l.form_id = c.form_id
-                where c.store = @store and l.barcode = i.Barcode and l.counted_at = i.CountedAt
-                order by c.saved_at desc) as CountedBy
-        from ({picked}) as i
-        order by {order}
         """;
 
     private const string Matches = " (@search is null or p.name like @like escape '\\' or p.barcode = @code) ";
@@ -55,15 +43,12 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
         var values = Values(store, search, new { first = JsonSerializer.Serialize(recount.Keys), skip = (page - 1) * PageSize, PageSize });
         await using var db = new SqlConnection(settings.ConnectionString);
         var total = (await db.ReadAsync<int>($"select count(*) from dbo.products as p where {Matches}", values, cancel)).Single();
-        var rows = await db.ReadAsync<StockRow>(WithWho($"""
-            select p.barcode as Barcode, p.name as Name, s.quantity as OnHand, s.counted_at as CountedAt,
-                   case when p.barcode in (select barcode from openjson(@first) with (barcode varchar(20) '$')) then 0 else 1 end as Later
-            from dbo.products as p
-            left join dbo.stock as s on s.store = @store and s.barcode = p.barcode
+        var rows = await db.ReadAsync<StockRow>($"""
+            {Items}
             where {Matches}
-            order by Later, p.name, p.barcode
+            order by case when p.barcode in (select barcode from openjson(@first) with (barcode varchar(20) '$')) then 0 else 1 end, p.name, p.barcode
             offset @skip rows fetch next @PageSize rows only
-            """, "i.Later, i.Name, i.Barcode"), values, cancel);
+            """, values, cancel);
         return (rows.Select(r => (r, recount.GetValueOrDefault(r.Barcode))).ToList(), total);
     }
 
@@ -72,8 +57,7 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
         var values = Values(store, search, new { most });
         await using var db = new SqlConnection(settings.ConnectionString);
         var total = (await db.ReadAsync<int>($"select count(*) from dbo.products as p where {Matches}", values, cancel)).Single();
-        var rows = await db.ReadAsync<StockRow>(
-            WithWho($"{Items} where {Matches} order by p.name, p.barcode offset 0 rows fetch next @most rows only", "i.Name, i.Barcode"), values, cancel);
+        var rows = await db.ReadAsync<StockRow>($"{Items} where {Matches} order by p.name, p.barcode offset 0 rows fetch next @most rows only", values, cancel);
         return (rows.ToList(), total);
     }
 
@@ -81,10 +65,11 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         // varchar, or the index isn't used.
-        return await db.ReadAsync<StockRow>(WithWho($"""
+        return await db.ReadAsync<StockRow>($"""
             {Items}
             where p.barcode in (select barcode from openjson(@barcodes) with (barcode varchar(20) '$'))
-            """, "i.Name, i.Barcode"), new { store = Sql.Ansi(store), barcodes = JsonSerializer.Serialize(barcodes) }, cancel);
+            order by p.name, p.barcode
+            """, new { store = Sql.Ansi(store), barcodes = JsonSerializer.Serialize(barcodes) }, cancel);
     }
 
     public async Task<List<LowStock>> LowAsync(string store, DateOnly today, CancellationToken cancel = default)

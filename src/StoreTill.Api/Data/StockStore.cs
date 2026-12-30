@@ -58,9 +58,9 @@ public class StockStore(DatabaseSettings settings) : IStockStore
                    left join delivered as d on d.barcode = c.barcode) as c
             on t.store = @store and t.barcode = c.barcode
             when matched then
-                update set quantity = c.quantity, counted_at = c.counted_at
+                update set quantity = c.quantity, counted_at = c.counted_at, counted_by = @who
             when not matched then
-                insert (store, barcode, quantity, counted_at) values (@store, c.barcode, c.quantity, c.counted_at);
+                insert (store, barcode, quantity, counted_at, counted_by) values (@store, c.barcode, c.quantity, c.counted_at, @who);
 
             select cast(1 as bit);
             """, new { formId, store = Sql.Ansi(store), who, lines = JsonSerializer.Serialize(lines) }, transaction));

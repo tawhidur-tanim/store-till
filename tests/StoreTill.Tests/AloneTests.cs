@@ -86,6 +86,7 @@ public class AloneTests(SqlServer sql)
         await db.ExecuteAsync(script.Replace("sysutcdatetime() at", "cast('2026-06-15T18:00:00' as datetime2) at"));
 
         Assert.Equal(45, await db.ExecuteScalarAsync<long>("select quantity from dbo.stock where store = '0116' and barcode = '5000000000017'"));
+        Assert.Equal("demo", await db.ExecuteScalarAsync<string>("select counted_by from dbo.stock where store = '0116' and barcode = '5000000000017'"));
         var history = await new StockReport(sql.Db, stock).HistoryAsync("0116", "5000000000017", new DateOnly(2026, 6, 15), Cancel);
         Assert.Equal(45, history[0].OnHand);
     }
