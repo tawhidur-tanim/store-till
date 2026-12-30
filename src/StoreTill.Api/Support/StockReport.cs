@@ -173,33 +173,17 @@ public class StockReport(DatabaseSettings settings, IStockStore stock)
                  join dbo.stock_count_lines as l on l.form_id = c.form_id
                  where c.store = @store and l.barcode = @barcode and l.counted_at <= @from), @from);
 
-            declare @last date = dateadd(day, 1, sysutcdatetime());
-            declare @days table (day date not null primary key);
-            declare @day date = dateadd(day, -1, @since);
-            while @day <= @last
-            begin
-                insert into @days values (@day);
-                set @day = dateadd(day, 1, @day);
-            end;
+            -- The till's day can be one out.
+            declare @first date = dateadd(day, -1, @since);
 
-            with later as
-            (
-                select s.id, s.trading_day, s.sold_at, s.received_at, s.refund_of, s.restock
-                from @days as d
-                join dbo.sales as s on s.trading_day = d.day and s.store = @store
-                union all
-                select id, trading_day, sold_at, received_at, refund_of, restock
-                from dbo.sales
-                where trading_day > @last and store = @store
-            ),
-            events as
+            with events as
             (
                 select case when s.sold_at < s.received_at then s.sold_at else s.received_at end as at,
                        case when s.refund_of is null then 'Sold' else 'Back' end as kind,
                        cast(abs(l.quantity) as bigint) as quantity, cast(null as nvarchar(256)) as who, 0 as counted, cast(null as datetime2(3)) as saved_at
-                from later as s
+                from dbo.sales as s
                 join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
-                where l.barcode = @barcode and (s.refund_of is null or s.restock = 1)
+                where s.store = @store and s.trading_day >= @first and l.barcode = @barcode and (s.refund_of is null or s.restock = 1)
                 union all
                 select d.arrived_at, 'Delivered', l.quantity, d.who, 0, null
                 from dbo.deliveries as d

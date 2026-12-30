@@ -29,33 +29,17 @@ public class StockStore(DatabaseSettings settings) : IStockStore
             left join dbo.stock as t on t.store = @store and t.barcode = l.barcode
             where l.form_id = @formId and (t.counted_at is null or t.counted_at <= l.counted_at);
 
-            -- The till's day can be one out, and a fast clock further ahead.
-            declare @last date = dateadd(day, 1, sysutcdatetime());
-            declare @days table (day date not null primary key);
-            declare @day date = (select dateadd(day, -1, min(counted_at)) from @count);
-            while @day <= @last
-            begin
-                insert into @days values (@day);
-                set @day = dateadd(day, 1, @day);
-            end;
+            -- The till's day can be one out.
+            declare @first date = (select dateadd(day, -1, min(counted_at)) from @count);
 
-            with later as
-            (
-                select s.id, s.trading_day, s.sold_at, s.received_at, s.refund_of, s.restock
-                from @days as d
-                join dbo.sales as s on s.trading_day = d.day and s.store = @store
-                union all
-                select id, trading_day, sold_at, received_at, refund_of, restock
-                from dbo.sales
-                where trading_day > @last and store = @store
-            ),
-            sold as
+            with sold as
             (
                 select c.barcode, sum(cast(l.quantity as bigint)) as quantity
-                from later as s
+                from dbo.sales as s
                 join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
                 join @count as c on c.barcode = l.barcode
-                where s.sold_at > c.counted_at and s.received_at > c.counted_at and (s.refund_of is null or s.restock = 1)
+                where s.store = @store and s.trading_day >= @first
+                  and s.sold_at > c.counted_at and s.received_at > c.counted_at and (s.refund_of is null or s.restock = 1)
                 group by c.barcode
             ),
             delivered as
