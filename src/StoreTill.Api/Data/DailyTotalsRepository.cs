@@ -3,7 +3,7 @@ using Microsoft.Data.SqlClient;
 
 namespace StoreTill.Api.Data;
 
-public class DailyTotals(DatabaseSettings settings) : IDailyTotals
+public class DailyTotalsRepository(DatabaseSettings settings) : IDailyTotalsRepository
 {
     public async Task CheckAsync(Action<TotalFix> fixedOne, CancellationToken stop = default)
     {

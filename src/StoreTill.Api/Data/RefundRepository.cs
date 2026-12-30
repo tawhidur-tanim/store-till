@@ -7,9 +7,9 @@ namespace StoreTill.Api.Data;
 
 public class StoreBusyException : Exception;
 
-public class RefundStore(DatabaseSettings settings) : IRefundStore
+public class RefundRepository(DatabaseSettings settings) : IRefundRepository
 {
-    static RefundStore() => Sql.UsePreciseTimes();
+    static RefundRepository() => Sql.UsePreciseTimes();
 
     public async Task<List<SaleReply>> SaveRefundsAsync(IReadOnlyCollection<Sale> refunds)
     {

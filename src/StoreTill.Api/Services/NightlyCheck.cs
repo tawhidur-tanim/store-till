@@ -3,7 +3,7 @@ using StoreTill.Api.Support;
 
 namespace StoreTill.Api.Services;
 
-public class NightlyCheck(IDailyTotals totals, TimeProvider clock, ILogger<NightlyCheck> log) : BackgroundService
+public class NightlyCheck(IDailyTotalsRepository totals, TimeProvider clock, ILogger<NightlyCheck> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

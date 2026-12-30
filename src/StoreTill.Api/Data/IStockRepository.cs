@@ -5,7 +5,7 @@ public record DeliveryLine(string Barcode, int Quantity);
 
 public record Recount(string Barcode, string Why);
 
-public interface IStockStore
+public interface IStockRepository
 {
     Task<bool> CountAsync(Guid formId, string store, IReadOnlyCollection<CountLine> lines, string who);
 

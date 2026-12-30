@@ -69,7 +69,7 @@ public sealed class SqlServer : IAsyncLifetime
 
     public DatabaseSettings Db { get; } = new(Connection(Database));
 
-    public Tills Tills { get; } = new(new DatabaseSettings(Connection(Database)));
+    public TillRepository Tills { get; } = new(new DatabaseSettings(Connection(Database)));
 
     public HttpClient Client(params DelegatingHandler[] handlers) => _app.CreateDefaultClient(handlers);
 
@@ -97,7 +97,7 @@ public sealed class SqlServer : IAsyncLifetime
 
 internal static class OneRefund
 {
-    public static async Task<SaleReply> SaveRefundAsync(this IRefundStore refunds, Sale refund) => (await refunds.SaveRefundsAsync([refund]))[0];
+    public static async Task<SaleReply> SaveRefundAsync(this IRefundRepository refunds, Sale refund) => (await refunds.SaveRefundsAsync([refund]))[0];
 }
 
 internal static class Blocking

@@ -6,7 +6,7 @@ using StoreTill.Core;
 
 namespace StoreTill.Api.Data;
 
-public class Tills(DatabaseSettings settings)
+public class TillRepository(DatabaseSettings settings)
 {
     // No 0, O, 1 or I, as people type it.
     private const string CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

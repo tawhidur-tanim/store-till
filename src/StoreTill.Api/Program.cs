@@ -30,7 +30,7 @@ builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, _, _) =>
 }));
 var connectionString = builder.Configuration.GetConnectionString("StoreTill")
     ?? throw new InvalidOperationException("Set the StoreTill connection string.");
-builder.Services.AddStores(connectionString);
+builder.Services.AddRepositories(connectionString);
 builder.Services.AddServices();
 
 builder.Services.AddAuthentication(TillSignIn.Name).AddScheme<AuthenticationSchemeOptions, TillSignIn>(TillSignIn.Name, null);

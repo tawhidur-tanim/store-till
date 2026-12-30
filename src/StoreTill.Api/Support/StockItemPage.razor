@@ -1,8 +1,8 @@
 @page "/support/stores/{Store}/stock/{Barcode}"
 @inject StockReport Report
 @inject StockHistory History
-@inject Tills Tills
-@inject IStockStore Stock
+@inject TillRepository Tills
+@inject IStockRepository Stock
 
 <PageTitle>@(_item?.Name ?? "Item"), store @Store</PageTitle>
 <h1>@(_item?.Name ?? "There is no such item")</h1>

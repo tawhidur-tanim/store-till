@@ -1,7 +1,7 @@
 @page "/support/stores/{Store}/stock/count"
 @attribute [Authorize(Roles = "Admin")]
 @inherits EntryPage
-@inject IStockStore Stock
+@inject IStockRepository Stock
 
 <PageTitle>Count stock, store @Store</PageTitle>
 <h1>Count stock, store @Store</h1>

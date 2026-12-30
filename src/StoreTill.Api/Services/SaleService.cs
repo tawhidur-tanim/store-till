@@ -3,7 +3,7 @@ using StoreTill.Core;
 
 namespace StoreTill.Api.Services;
 
-public class SaleService(ISaleStore sales, IRefundStore refunds)
+public class SaleService(ISaleRepository sales, IRefundRepository refunds)
 {
     public async Task<List<SaleReply>> UploadAsync(string store, int till, IReadOnlyCollection<Sale> batch)
     {

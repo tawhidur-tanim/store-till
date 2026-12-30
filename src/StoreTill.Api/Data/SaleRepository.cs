@@ -4,7 +4,7 @@ using StoreTill.Core;
 
 namespace StoreTill.Api.Data;
 
-public class SaleStore(DatabaseSettings settings) : ISaleStore
+public class SaleRepository(DatabaseSettings settings) : ISaleRepository
 {
     public async Task<IEnumerable<Product>> ProductsAsync(CancellationToken cancel = default)
     {

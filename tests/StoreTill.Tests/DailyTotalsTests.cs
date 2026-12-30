@@ -23,12 +23,12 @@ public partial class DailyTotalsTests(SqlServer sql)
     [Fact]
     public async Task A_sale_sent_twice_is_counted_once()
     {
-        var store = new SaleStore(sql.Db);
+        var repository = new SaleRepository(sql.Db);
         var sales = new[] { Sale("D1", "1", 2), Sale("D1", "1", 1), Sale("D1", "2", 1, 5m) };
 
-        await store.SaveSalesAsync(sales);
-        await store.SaveSalesAsync(sales);
-        await store.SaveSalesAsync([sales[0], Sale("D1", "2", 3, 5m)]);
+        await repository.SaveSalesAsync(sales);
+        await repository.SaveSalesAsync(sales);
+        await repository.SaveSalesAsync([sales[0], Sale("D1", "2", 3, 5m)]);
 
         Assert.Equal([("1", 3L, 24m), ("2", 4L, 20m)], await TotalsAsync("D1"));
     }
@@ -37,8 +37,8 @@ public partial class DailyTotalsTests(SqlServer sql)
     public async Task Refunds_come_off_the_totals_only_once()
     {
         var sale = Sale("D2", "1", 2);
-        await new SaleStore(sql.Db).SaveSalesAsync([sale]);
-        var refunds = new RefundStore(sql.Db);
+        await new SaleRepository(sql.Db).SaveSalesAsync([sale]);
+        var refunds = new RefundRepository(sql.Db);
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { TradingDay = Day };
 
         await refunds.SaveRefundAsync(refund);
@@ -58,7 +58,7 @@ public partial class DailyTotalsTests(SqlServer sql)
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("insert into dbo.daily_items values ('D5', '2026-12-24', '1', 2147483647, 8)");
 
-        await new SaleStore(sql.Db).SaveSalesAsync([Sale("D5", "1", 1)]);
+        await new SaleRepository(sql.Db).SaveSalesAsync([Sale("D5", "1", 1)]);
 
         Assert.Equal([("1", 2147483648L, 16m)], await TotalsAsync("D5"));
     }
@@ -67,10 +67,10 @@ public partial class DailyTotalsTests(SqlServer sql)
     public async Task Refunds_in_one_batch_see_each_other()
     {
         var sale = Sale("D6", "1", 2);
-        await new SaleStore(sql.Db).SaveSalesAsync([sale]);
+        await new SaleRepository(sql.Db).SaveSalesAsync([sale]);
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { TradingDay = Day };
 
-        var replies = await new RefundStore(sql.Db).SaveRefundsAsync(
+        var replies = await new RefundRepository(sql.Db).SaveRefundsAsync(
             [refund, refund with { Id = Guid.NewGuid() }, refund with { Id = Guid.NewGuid() }]);
 
         Assert.Equal([SaleResult.Stored, SaleResult.Stored, SaleResult.NotAccepted], replies.Select(r => r.Result));
@@ -80,12 +80,12 @@ public partial class DailyTotalsTests(SqlServer sql)
     [Fact]
     public async Task First_sales_at_once_are_all_counted()
     {
-        var store = new SaleStore(sql.Db);
+        var sales = new SaleRepository(sql.Db);
         // New items each time, so all eight tills insert the same rows.
         for (var round = 0; round < 10; round++)
         {
             var lines = Enumerable.Range(0, 50).Select(i => new SaleLine($"{round * 100 + i}", "Item", 1, 8m)).ToList();
-            await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => store.SaveSalesAsync(
+            await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => sales.SaveSalesAsync(
                 [Sale("D3", "1", 1) with { Total = 400m, Lines = lines }]), Cancel)));
         }
 

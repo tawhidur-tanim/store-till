@@ -11,7 +11,7 @@ public static class SaleEndpoints
 {
     public static void MapSales(this WebApplication app)
     {
-        app.MapGet("/products", async (ISaleStore sales, CancellationToken cancel) => TypedResults.Ok(await sales.ProductsAsync(cancel)))
+        app.MapGet("/products", async (ISaleRepository sales, CancellationToken cancel) => TypedResults.Ok(await sales.ProductsAsync(cancel)))
             .WithSummary("Every product and its price.");
 
         // After an outage every till uploads at once, so most are told to come back.

@@ -3,7 +3,7 @@ using StoreTill.Core;
 
 namespace StoreTill.Api.Services;
 
-public class CashService(ICashStore cash)
+public class CashService(ICashRepository cash)
 {
     public Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day, CancellationToken cancel = default) => cash.DayAsync(store, day, cancel);
 

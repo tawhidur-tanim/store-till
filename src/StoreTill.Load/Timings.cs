@@ -54,13 +54,13 @@ public class Timings(string connectionString)
     private async Task SavingAsync(DateOnly day)
     {
         var shop = new Shop(1);
-        var store = new SaleStore(new DatabaseSettings(connectionString));
+        var sales = new SaleRepository(new DatabaseSettings(connectionString));
         List<Sale> Batch() => shop.Day(TimingStore, 1, day, 220).Where(s => s.RefundOf is null).Take(200).ToList();
 
         // Not completed, so nothing is kept.
         using var undone = new TransactionScope(TransactionScopeOption.Required,
             new TransactionOptions { IsolationLevel = IsolationLevel.ReadCommitted, Timeout = TimeSpan.FromMinutes(10) },
             TransactionScopeAsyncFlowOption.Enabled);
-        await TimeAsync("Saving 200 sales, daily totals included", () => store.SaveSalesAsync(Batch()));
+        await TimeAsync("Saving 200 sales, daily totals included", () => sales.SaveSalesAsync(Batch()));
     }
 }

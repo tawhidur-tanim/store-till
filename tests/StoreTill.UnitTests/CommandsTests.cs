@@ -10,7 +10,7 @@ public class CommandsTests
     public async Task An_unknown_command_does_not_start_the_API()
     {
         var builder = WebApplication.CreateBuilder();
-        builder.Services.AddStores("Server=none");
+        builder.Services.AddRepositories("Server=none");
         await using var app = builder.Build();
 
         Assert.True(await app.RunCommandAsync(["remove-staff", "sam"]));

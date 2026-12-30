@@ -9,7 +9,7 @@ public class StockTests(SqlServer sql)
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private StockStore Stock => new(sql.Db);
+    private StockRepository Stock => new(sql.Db);
 
     private static DateTime Ago(int minutes) => DateTime.UtcNow.AddMinutes(-minutes);
 
@@ -53,11 +53,11 @@ public class StockTests(SqlServer sql)
     {
         await CountAsync("K5", 3);
         var sales = new[] { Sale("K5", 2), Sale("K5", 2), Sale("K5", 1, "2") };
-        var store = new SaleStore(sql.Db);
+        var repository = new SaleRepository(sql.Db);
 
-        await store.SaveSalesAsync(sales);
-        await store.SaveSalesAsync(sales);
-        await store.SaveSalesAsync([sales[0]]);
+        await repository.SaveSalesAsync(sales);
+        await repository.SaveSalesAsync(sales);
+        await repository.SaveSalesAsync([sales[0]]);
 
         Assert.Equal(-1, await OnHandAsync("K5"));
         Assert.Null(await OnHandAsync("K5", "2"));
@@ -68,12 +68,12 @@ public class StockTests(SqlServer sql)
     {
         var counted = Ago(60);
         await CountAsync("K6", 10, counted);
-        var store = new SaleStore(sql.Db);
+        var sales = new SaleRepository(sql.Db);
 
-        await store.SaveSalesAsync([Sale("K6", 1, at: counted.AddMinutes(-1)), Sale("K6", 1, at: counted)]);
+        await sales.SaveSalesAsync([Sale("K6", 1, at: counted.AddMinutes(-1)), Sale("K6", 1, at: counted)]);
         Assert.Equal(10, await OnHandAsync("K6"));
 
-        await store.SaveSalesAsync([Sale("K6", 1, at: counted.AddSeconds(1))]);
+        await sales.SaveSalesAsync([Sale("K6", 1, at: counted.AddSeconds(1))]);
         Assert.Equal(9, await OnHandAsync("K6"));
     }
 
@@ -84,7 +84,7 @@ public class StockTests(SqlServer sql)
         await using (var db = new SqlConnection(sql.ConnectionString))
             await db.ExecuteAsync("update dbo.stock set counted_at = dateadd(minute, 30, sysutcdatetime()) where store = 'K7'");
 
-        await new SaleStore(sql.Db).SaveSalesAsync([Sale("K7", 1, at: Ago(-60))]);
+        await new SaleRepository(sql.Db).SaveSalesAsync([Sale("K7", 1, at: Ago(-60))]);
 
         Assert.Equal(10, await OnHandAsync("K7"));
     }
@@ -96,7 +96,7 @@ public class StockTests(SqlServer sql)
         await using (var db = new SqlConnection(sql.ConnectionString))
             await db.ExecuteAsync("update dbo.stock set quantity = -2147483648 where store = 'K10'");
 
-        await new SaleStore(sql.Db).SaveSalesAsync([Sale("K10", 1)]);
+        await new SaleRepository(sql.Db).SaveSalesAsync([Sale("K10", 1)]);
 
         Assert.Equal(-2147483649L, await OnHandAsync("K10"));
     }
@@ -105,14 +105,14 @@ public class StockTests(SqlServer sql)
     public async Task Two_tills_selling_the_last_one_both_count()
     {
         await CountAsync("K8", 1);
-        var store = new SaleStore(sql.Db);
+        var sales = new SaleRepository(sql.Db);
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);
         // Holds the lock until both tills are waiting.
         await using var held = await db.BeginTransactionAsync(Cancel);
         await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-K8', @LockMode = 'Exclusive'", transaction: held);
 
-        var both = Enumerable.Range(0, 2).Select(_ => store.SaveSalesAsync([Sale("K8", 1)])).ToList();
+        var both = Enumerable.Range(0, 2).Select(_ => sales.SaveSalesAsync([Sale("K8", 1)])).ToList();
         await db.UntilBlockingAsync(held, 2);
         await held.CommitAsync(Cancel);
         await Task.WhenAll(both);
@@ -133,7 +133,7 @@ public class StockTests(SqlServer sql)
         {
             // Reading its sale now is a deadlock.
             await db.ExecuteAsync("update dbo.stock set quantity = quantity where store = 'K9'", transaction: other);
-            saving = new SaleStore(sql.Db).SaveSalesAsync([sale]);
+            saving = new SaleRepository(sql.Db).SaveSalesAsync([sale]);
             await db.UntilBlockingAsync(other);
             await db.ExecuteAsync("select count(*) from dbo.sales with (readcommittedlock) where id = @Id", new { sale.Id }, other);
             await other.CommitAsync(Cancel);
@@ -151,8 +151,8 @@ public class StockTests(SqlServer sql)
     {
         await CountAsync("K11", 10);
         var sale = Sale("K11", 3);
-        await new SaleStore(sql.Db).SaveSalesAsync([sale]);
-        var refunds = new RefundStore(sql.Db);
+        await new SaleRepository(sql.Db).SaveSalesAsync([sale]);
+        var refunds = new RefundRepository(sql.Db);
         var back = Refund(sale, true);
 
         await refunds.SaveRefundsAsync([back]);
@@ -172,7 +172,7 @@ public class StockTests(SqlServer sql)
     {
         await CountAsync("K17", 10);
         await CountAsync("K17", 10, barcode: "2");
-        var refunds = new RefundStore(sql.Db);
+        var refunds = new RefundRepository(sql.Db);
 
         await refunds.SaveRefundAsync(Refund(Sale("K17", 1), false));
         await refunds.SaveRefundAsync(Refund(Sale("K17", 1, "2"), null));
@@ -188,7 +188,7 @@ public class StockTests(SqlServer sql)
         // SQL Server's clock can be a few ms behind.
         var sale = Sale("K12", 1, at: Ago(1));
         var later = Sale("K12", 1, "2", Ago(1));
-        var refunds = new RefundStore(sql.Db);
+        var refunds = new RefundRepository(sql.Db);
         var refund = Refund(sale, true);
         var second = Refund(later, true, Ago(-60));
 
@@ -198,7 +198,7 @@ public class StockTests(SqlServer sql)
         Assert.Equal(["1", "2"], (await Stock.ToRecountAsync("K12", Cancel)).Select(r => r.Barcode));
 
         await CountAsync("K12", 10, DateTime.UtcNow, "2");
-        await new SaleStore(sql.Db).SaveSalesAsync([sale, later]);
+        await new SaleRepository(sql.Db).SaveSalesAsync([sale, later]);
         await refunds.SaveRefundAsync(refund);
         await refunds.SaveRefundAsync(second);
         await refunds.SaveRefundAsync(refund);
@@ -211,11 +211,11 @@ public class StockTests(SqlServer sql)
     [Fact]
     public async Task A_count_allows_for_later_changes()
     {
-        var sales = new SaleStore(sql.Db);
+        var sales = new SaleRepository(sql.Db);
         var counted = Ago(60);
         var before = Sale("K13", 4, at: counted.AddMinutes(-5));
         await sales.SaveSalesAsync([before, Sale("K13", 2, at: counted.AddMinutes(5)), Sale("K13", 1, at: counted)]);
-        await new RefundStore(sql.Db).SaveRefundsAsync([Refund(before, true), Refund(before, false), Refund(before, true, counted.AddMinutes(-1))]);
+        await new RefundRepository(sql.Db).SaveRefundsAsync([Refund(before, true), Refund(before, false), Refund(before, true, counted.AddMinutes(-1))]);
         await Stock.DeliverAsync(Guid.NewGuid(), "K13", "DN-1", counted.AddMinutes(10), [new DeliveryLine("1", 20)], "Sam");
         await Stock.DeliverAsync(Guid.NewGuid(), "K13", "DN-2", counted.AddMinutes(-10), [new DeliveryLine("1", 100)], "Sam");
 
@@ -227,7 +227,7 @@ public class StockTests(SqlServer sql)
     [Fact]
     public async Task An_older_count_never_replaces_a_newer_one()
     {
-        var sales = new SaleStore(sql.Db);
+        var sales = new SaleRepository(sql.Db);
         await Stock.CountAsync(Guid.NewGuid(), "K14", [new("1", 10, Ago(30)), new("2", 10, Ago(90))], "Sam");
         await sales.SaveSalesAsync([Sale("K14", 1, "1", Ago(60)), Sale("K14", 1, "2", Ago(60))]);
         Assert.Equal(10, await OnHandAsync("K14", "1"));
@@ -254,7 +254,7 @@ public class StockTests(SqlServer sql)
     [Fact]
     public async Task A_count_made_while_sales_arrive_loses_none()
     {
-        var sales = new SaleStore(sql.Db);
+        var sales = new SaleRepository(sql.Db);
         var counted = DateTime.UtcNow.AddSeconds(-1);
         var selling = Task.Run(async () =>
         {
@@ -272,8 +272,8 @@ public class StockTests(SqlServer sql)
     [Fact]
     public async Task Arrival_order_does_not_change_stock()
     {
-        var sales = new SaleStore(sql.Db);
-        var refunds = new RefundStore(sql.Db);
+        var sales = new SaleRepository(sql.Db);
+        var refunds = new RefundRepository(sql.Db);
         for (var seed = 1; seed <= 8; seed++)
         {
             var random = new Random(seed);
@@ -345,8 +345,8 @@ public class StockTests(SqlServer sql)
         await using var transaction = await db.BeginTransactionAsync(Cancel);
         await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-K3', @LockMode = 'Exclusive'", transaction: transaction);
 
-        await Assert.ThrowsAsync<StoreBusyException>(() => new SaleStore(sql.Db).SaveSalesAsync([Sale("k3", 1)]));
+        await Assert.ThrowsAsync<StoreBusyException>(() => new SaleRepository(sql.Db).SaveSalesAsync([Sale("k3", 1)]));
         await Assert.ThrowsAsync<StoreBusyException>(() => CountAsync("K3", 1));
-        await new SaleStore(sql.Db).SaveSalesAsync([Sale("K4", 1)]);
+        await new SaleRepository(sql.Db).SaveSalesAsync([Sale("K4", 1)]);
     }
 }

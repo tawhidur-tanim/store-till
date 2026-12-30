@@ -7,7 +7,7 @@ public abstract class EntryPage : ComponentBase
     private const int Shown = 30;
 
     [Inject] protected StockReport Report { get; set; } = null!;
-    [Inject] private Data.Tills Tills { get; set; } = null!;
+    [Inject] private Data.TillRepository Tills { get; set; } = null!;
     [Inject] protected NavigationManager Navigation { get; set; } = null!;
     [CascadingParameter] private HttpContext Context { get; set; } = null!;
     [Parameter] public string Store { get; set; } = "";

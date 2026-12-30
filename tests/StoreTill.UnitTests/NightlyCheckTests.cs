@@ -6,7 +6,7 @@ namespace StoreTill.UnitTests;
 
 public class NightlyCheckTests
 {
-    private class Totals : IDailyTotals
+    private class Totals : IDailyTotalsRepository
     {
         public Exception? Problem { get; set; }
 

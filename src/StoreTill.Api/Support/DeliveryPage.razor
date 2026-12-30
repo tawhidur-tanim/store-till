@@ -1,7 +1,7 @@
 @page "/support/stores/{Store}/stock/delivery"
 @attribute [Authorize(Roles = "Admin")]
 @inherits EntryPage
-@inject IStockStore Stock
+@inject IStockRepository Stock
 
 <PageTitle>Book in a delivery, store @Store</PageTitle>
 <h1>Book in a delivery, store @Store</h1>

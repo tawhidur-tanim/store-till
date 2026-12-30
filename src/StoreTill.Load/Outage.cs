@@ -116,7 +116,7 @@ public class Outage(string connectionString, Uri api)
 
     private async Task CountStockAsync(IEnumerable<string> stores)
     {
-        var stock = new StockStore(new DatabaseSettings(connectionString));
+        var stock = new StockRepository(new DatabaseSettings(connectionString));
         var lines = Shop.Products.Select(p => new CountLine(p.Barcode, Counted, Day.ToDateTime(default))).ToList();
         foreach (var store in stores)
             await stock.CountAsync(Guid.NewGuid(), store, lines, "Load tool");
@@ -156,7 +156,7 @@ public class Outage(string connectionString, Uri api)
         {
             var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var id = await db.ExecuteScalarAsync<int>("insert into dbo.tills (store, till, key_hash) output inserted.id values (@store, @till, @hash)",
-                new { store, till, hash = Tills.Hash(key) }, transaction);
+                new { store, till, hash = TillRepository.Hash(key) }, transaction);
             keys.Add(new TillKey(id, store, till, key));
         }
         await transaction.CommitAsync();

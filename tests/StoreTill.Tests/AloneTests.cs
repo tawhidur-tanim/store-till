@@ -29,7 +29,7 @@ public class AloneTests(SqlServer sql)
             Enumerable.Range(10, 60).Select(i => new { barcode = $"77{i}", name = $"Paged {i}" }));
         try
         {
-            var report = new StockReport(sql.Db, new StockStore(sql.Db));
+            var report = new StockReport(sql.Db, new StockRepository(sql.Db));
 
             var (first, total) = await report.PageAsync("PAGES", "Paged", 1, Cancel);
             var (second, _) = await report.PageAsync("PAGES", "Paged", 2, Cancel);
@@ -52,7 +52,7 @@ public class AloneTests(SqlServer sql)
         await db.ExecuteAsync("insert into dbo.stock (store, barcode, quantity, counted_at) values ('MANY', @barcode, -1, sysutcdatetime())", items);
         try
         {
-            var (rows, _) = await new StockReport(sql.Db, new StockStore(sql.Db)).PageAsync("MANY", null, 1, Cancel);
+            var (rows, _) = await new StockReport(sql.Db, new StockRepository(sql.Db)).PageAsync("MANY", null, 1, Cancel);
 
             Assert.Equal(("Many 10000", "Below zero"), (rows[0].Item.Name, rows[0].Recount));
         }
@@ -79,7 +79,7 @@ public class AloneTests(SqlServer sql)
         var cancel = TestContext.Current.CancellationToken;
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync(EmptyShop);
-        var stock = new StockStore(sql.Db);
+        var stock = new StockRepository(sql.Db);
         await stock.DeliverAsync(Guid.NewGuid(), "0116", "DN-7", new DateTime(2026, 6, 15, 8, 0, 0, DateTimeKind.Utc), [new("5000000000017", 12)], "Sam");
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), cancel);
 
@@ -96,7 +96,7 @@ public class AloneTests(SqlServer sql)
     {
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync(EmptyShop);
-        var staff = new ShopStaff(sql.Db);
+        var staff = new ShopStaffRepository(sql.Db);
         foreach (var (name, manager) in new[] { ("Alex", true), ("Sam", false) })
             await staff.AddAsync("0116", name, manager, "test");
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), Cancel);
@@ -112,7 +112,7 @@ public class AloneTests(SqlServer sql)
         Assert.True(first.SoldAt < last.SoldAt);
         Assert.Equal(("Sam", "Alex"), (refund.SoldBy, refund.ApprovedBy));
         var fixes = new List<TotalFix>();
-        await new DailyTotals(sql.Db).CheckAsync(fixes.Add, Cancel);
+        await new DailyTotalsRepository(sql.Db).CheckAsync(fixes.Add, Cancel);
         Assert.DoesNotContain(fixes, f => f.Store == "0116");
     }
 
@@ -125,7 +125,7 @@ public class AloneTests(SqlServer sql)
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync(EmptyShop);
 
-        var stock = new StockStore(sql.Db);
+        var stock = new StockRepository(sql.Db);
         if (countedFirst)
             await stock.CountAsync(Guid.NewGuid(), "0116", [new("5000000000017", 100, new DateTime(2026, 6, 14, 12, 0, 0, DateTimeKind.Utc))], "Sam");
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), cancel);
@@ -184,14 +184,14 @@ public class AloneTests(SqlServer sql)
     {
         Sale Sale(string barcode, int quantity) => new(Guid.NewGuid(), "D4", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow,
             PaymentMethod.Cash, quantity * 8m, [new SaleLine(barcode, "Item", quantity, 8m)]);
-        await new SaleStore(sql.Db).SaveSalesAsync([Sale("1", 2), Sale("2", 1)]);
+        await new SaleRepository(sql.Db).SaveSalesAsync([Sale("1", 2), Sale("2", 1)]);
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("""
             update dbo.daily_items set quantity = 7 where store = 'D4' and barcode = '1';
             delete from dbo.daily_items where store = 'D4' and barcode = '2';
             insert into dbo.daily_items values ('D4', '2026-12-24', '3', 1, 8);
             """);
-        var check = new DailyTotals(sql.Db);
+        var check = new DailyTotalsRepository(sql.Db);
         var fixes = new List<TotalFix>();
 
         await check.CheckAsync(fixes.Add, Cancel);
@@ -210,7 +210,7 @@ public class AloneTests(SqlServer sql)
     {
         var sale = new Sale(Guid.NewGuid(), "W3", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow);
-        var database = new RefundStore(sql.Db);
+        var database = new RefundRepository(sql.Db);
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);
         // Holds the first copy before its exception is written.
@@ -219,7 +219,7 @@ public class AloneTests(SqlServer sql)
 
         var first = database.SaveRefundAsync(refund);
         await Task.Delay(1000, Cancel);
-        var arriving = new SaleStore(sql.Db).SaveSalesAsync([sale]);
+        var arriving = new SaleRepository(sql.Db).SaveSalesAsync([sale]);
         var second = database.SaveRefundAsync(refund);
         await Task.Delay(1000, Cancel);
         Assert.False(arriving.IsCompleted);
@@ -235,8 +235,8 @@ public class AloneTests(SqlServer sql)
     public async Task A_refund_picked_to_end_a_deadlock_is_tried_again()
     {
         var sale = new Sale(Guid.NewGuid(), "W2", 1, new DateOnly(2026, 12, 24), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
-        var database = new RefundStore(sql.Db);
-        await new SaleStore(sql.Db).SaveSalesAsync([sale]);
+        var database = new RefundRepository(sql.Db);
+        await new SaleRepository(sql.Db).SaveSalesAsync([sale]);
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);
         await db.ExecuteAsync("set deadlock_priority high");

@@ -4,7 +4,7 @@ using StoreTill.Core;
 
 namespace StoreTill.UnitTests;
 
-public class FakeSaleStore : ISaleStore, IRefundStore
+public class FakeSaleRepository : ISaleRepository, IRefundRepository
 {
     public List<Sale> Saved { get; } = [];
     public List<(Sale Sale, string Reason)> Refused { get; } = [];
@@ -30,7 +30,7 @@ public class FakeSaleStore : ISaleStore, IRefundStore
     }
 }
 
-public class FakeCashStore : ICashStore
+public class FakeCashRepository : ICashRepository
 {
     public List<TillTotals> Totals { get; } = [];
     public List<CashCount> Counts { get; } = [];

@@ -2,7 +2,7 @@ using StoreTill.Core;
 
 namespace StoreTill.Api.Data;
 
-public interface ISaleStore
+public interface ISaleRepository
 {
     Task<IEnumerable<Product>> ProductsAsync(CancellationToken cancel = default);
     Task<List<SaleReply>> SaveSalesAsync(IReadOnlyCollection<Sale> sales);

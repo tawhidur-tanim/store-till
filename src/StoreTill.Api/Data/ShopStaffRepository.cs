@@ -4,7 +4,7 @@ using StoreTill.Core;
 
 namespace StoreTill.Api.Data;
 
-public class ShopStaff(DatabaseSettings settings)
+public class ShopStaffRepository(DatabaseSettings settings)
 {
     public async Task<IEnumerable<StaffMember>> ListAsync(string store, CancellationToken cancel = default)
     {

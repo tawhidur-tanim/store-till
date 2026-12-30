@@ -53,7 +53,7 @@ public class LoadTests(SqlServer sql)
     {
         await new History(sql.ConnectionString).LoadAsync(new DateOnly(2021, 5, 1), 1, 1);
 
-        var names = (await new SaleStore(sql.Db).ProductsAsync(TestContext.Current.CancellationToken)).ToDictionary(p => p.Barcode, p => p.Name);
+        var names = (await new SaleRepository(sql.Db).ProductsAsync(TestContext.Current.CancellationToken)).ToDictionary(p => p.Barcode, p => p.Name);
 
         Assert.All(Shop.Products, p => Assert.Equal(p.Name, names[p.Barcode]));
     }

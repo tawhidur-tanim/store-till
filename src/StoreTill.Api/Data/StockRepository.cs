@@ -4,7 +4,7 @@ using Microsoft.Data.SqlClient;
 
 namespace StoreTill.Api.Data;
 
-public class StockStore(DatabaseSettings settings) : IStockStore
+public class StockRepository(DatabaseSettings settings) : IStockRepository
 {
     public Task<bool> CountAsync(Guid formId, string store, IReadOnlyCollection<CountLine> lines, string who)
     {

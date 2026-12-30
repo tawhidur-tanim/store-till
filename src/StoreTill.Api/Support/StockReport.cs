@@ -16,7 +16,7 @@ public record LowStock(string Barcode, string Name, long OnHand, long Sold)
     public long Order => (long)Math.Ceiling((decimal)Sold * StockReport.CoverDays / StockReport.SalesDays - Math.Max(OnHand, 0));
 }
 
-public class StockReport(DatabaseSettings settings, IStockStore stock)
+public class StockReport(DatabaseSettings settings, IStockRepository stock)
 {
     public const int PageSize = 50;
     public const int SalesDays = 28;

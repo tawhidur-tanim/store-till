@@ -17,7 +17,7 @@ public static class Commands
 
     public static async Task<bool> RunCommandAsync(this WebApplication app, string[] args)
     {
-        var tills = app.Services.GetRequiredService<Tills>();
+        var tills = app.Services.GetRequiredService<TillRepository>();
         switch (args)
         {
             case ["update-database"]:
@@ -25,7 +25,7 @@ public static class Commands
                 break;
 
             case ["check-totals"]:
-                await CheckTotalsAsync(app.Services.GetRequiredService<IDailyTotals>());
+                await CheckTotalsAsync(app.Services.GetRequiredService<IDailyTotalsRepository>());
                 break;
 
             // code 0116 1: a set-up code for store 0116, till 1
@@ -62,7 +62,7 @@ public static class Commands
         return true;
     }
 
-    private static async Task CheckTotalsAsync(IDailyTotals totals)
+    private static async Task CheckTotalsAsync(IDailyTotalsRepository totals)
     {
         var wrong = 0;
         await totals.CheckAsync(fix =>
@@ -75,12 +75,12 @@ public static class Commands
 
     private static async Task AddPersonAsync(IServiceProvider services, string store, string name, string role)
     {
-        if (!await services.GetRequiredService<Tills>().HasStoreAsync(store))
+        if (!await services.GetRequiredService<TillRepository>().HasStoreAsync(store))
         {
             Answer(false, $"There are no tills in store {store}. Make a set-up code for one first.");
             return;
         }
-        var added = await services.GetRequiredService<ShopStaff>().AddAsync(store, name, role == "Manager", "Command line");
+        var added = await services.GetRequiredService<ShopStaffRepository>().AddAsync(store, name, role == "Manager", "Command line");
         Answer(true, $"{name}, {role.ToLowerInvariant()}: number {added.Number}, PIN {added.Pin}");
     }
 

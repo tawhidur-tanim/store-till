@@ -82,7 +82,7 @@ public partial class SupportTests(SqlServer sql)
     public async Task Counting_again_keeps_the_counts_before()
     {
         await sql.KeyAsync("S30", 1);
-        var cash = new CashStore(sql.Db);
+        var cash = new CashRepository(sql.Db);
         var day = new DateOnly(2026, 12, 24);
         var support = await SignInAsync("Support");
         const string page = "/support/tills/S30/1?day=2026-12-24";
@@ -114,7 +114,7 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("There is no such item", await admin.GetStringAsync("/support/stores/LONGSTORE1X/stock/5000000000017", Cancel));
         Assert.Contains("There are no tills in store", await admin.GetStringAsync("/support/stores/LONGSTORE1X/day", Cancel));
         var day = new DateOnly(2031, 1, 5);
-        await new SaleStore(sql.Db).SaveSalesAsync([new Sale(Guid.NewGuid(), "LONGSTORE1", 1, day, new DateTimeOffset(day, new TimeOnly(12, 0), TimeSpan.Zero),
+        await new SaleRepository(sql.Db).SaveSalesAsync([new Sale(Guid.NewGuid(), "LONGSTORE1", 1, day, new DateTimeOffset(day, new TimeOnly(12, 0), TimeSpan.Zero),
             PaymentMethod.Cash, 8m, [new SaleLine("5000000000017", "White T-shirt", 1, 8m)])]);
         Assert.Contains("There are no sales in these dates.", await admin.GetStringAsync("/support/sales?store=LONGSTORE1X&from=2031-01-05&to=2031-01-05", Cancel));
         await sql.Tills.BlockAsync("LONGSTORE1X", 1, "test");
@@ -142,7 +142,7 @@ public partial class SupportTests(SqlServer sql)
     public async Task Removing_or_blocking_twice_does_no_harm()
     {
         await sql.KeyAsync("S11", 1);
-        var staff = new ShopStaff(sql.Db);
+        var staff = new ShopStaffRepository(sql.Db);
         await staff.AddAsync("S11", "Ann", false, "test");
         var admin = await SignInAsync("Admin");
 
@@ -307,8 +307,8 @@ public partial class SupportTests(SqlServer sql)
         var coat = Sale("S27", 8, "s27-1", "Coat", 2, 40m);
         var sales = new List<Sale> { coat, Sale("S27", 13, "s27-2", "Sock", 3, 2m), Sale("S28", 9, "s27-2", "Sock", 50, 2m) };
         foreach (var shop in sales.GroupBy(s => s.Store))
-            await new SaleStore(sql.Db).SaveSalesAsync([.. shop]);
-        await new RefundStore(sql.Db).SaveRefundAsync(coat.Refund(coat.Lines[0], 1, PaymentMethod.Cash, coat.SoldAt) with { TradingDay = day });
+            await new SaleRepository(sql.Db).SaveSalesAsync([.. shop]);
+        await new RefundRepository(sql.Db).SaveRefundAsync(coat.Refund(coat.Lines[0], 1, PaymentMethod.Cash, coat.SoldAt) with { TradingDay = day });
         var support = await SignInAsync("Support");
         async Task<string> PageAsync(string query) =>
             Regex.Replace(WebUtility.HtmlDecode(await support.GetStringAsync($"/support/sales?{query}", Cancel)), @">\s+<", "><");
@@ -472,7 +472,7 @@ public partial class SupportTests(SqlServer sql)
 
         Assert.Equal(18, count);
         Assert.Equal(DateTime.Parse(lastSale).AddHours(-1), last);
-        var sales = new CashStore(sql.Db);
+        var sales = new CashRepository(sql.Db);
         var date = DateOnly.FromDateTime(DateTime.Parse(now));
         var cash = Assert.Single(await sales.DayAsync("0116", date, Cancel)).Cash;
         await sales.CountAsync("0116", date, 1, new CashCount(cash - 28, "Sam"));
@@ -584,13 +584,13 @@ public partial class SupportTests(SqlServer sql)
 
         await SendFormAsync(admin, "/support/stores/S13/staff", "add", ("Form.Name", "Alex"));
 
-        Assert.Empty(await new ShopStaff(sql.Db).ListAsync("S13", Cancel));
+        Assert.Empty(await new ShopStaffRepository(sql.Db).ListAsync("S13", Cancel));
     }
 
     [Fact]
     public async Task New_staff_never_share_or_reuse_numbers()
     {
-        var staff = new ShopStaff(sql.Db);
+        var staff = new ShopStaffRepository(sql.Db);
         var both = await Task.WhenAll(staff.AddAsync("S9", "Ann", false, "test"), staff.AddAsync("S9", "Bea", false, "test"));
         Assert.Equal([101, 102], both.Select(b => b.Number).Order());
         await staff.RemoveAsync("S9", 102, "test");

@@ -4,7 +4,7 @@ using StoreTill.Core;
 
 namespace StoreTill.Api.Data;
 
-public class CashStore(DatabaseSettings settings) : ICashStore
+public class CashRepository(DatabaseSettings settings) : ICashRepository
 {
     public async Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day, CancellationToken cancel = default)
     {

@@ -7,7 +7,7 @@ using StoreTill.Api.Data;
 
 namespace StoreTill.Api;
 
-public class TillSignIn(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, Tills tills)
+public class TillSignIn(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, TillRepository tills)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string Name = "Till";

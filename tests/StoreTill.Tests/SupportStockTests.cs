@@ -14,7 +14,7 @@ public partial class SupportTests
 
     private static readonly Dictionary<string, HttpClient> SignedIn = [];
 
-    private StockStore Stock => new(sql.Db);
+    private StockRepository Stock => new(sql.Db);
 
     // Only so many sign-ins a minute are allowed.
     private async Task<HttpClient> StaffAsync(string role) =>
@@ -42,7 +42,7 @@ public partial class SupportTests
         Assert.DoesNotContain("warn", page);
 
         await Stock.CountAsync(Guid.NewGuid(), "P1", [new(Shirt, 1, Ago(60)), new(Jeans, 7, Ago(60))], "Sam");
-        await new SaleStore(sql.Db).SaveSalesAsync([Sold("P1", 3, Shirt, Ago(30))]);
+        await new SaleRepository(sql.Db).SaveSalesAsync([Sold("P1", 3, Shirt, Ago(30))]);
 
         page = await TextAsync(support, "/support/stores/P1/stock");
         Assert.Contains("<strong class=\"warn\">-2</strong>", page);
@@ -68,8 +68,8 @@ public partial class SupportTests
     [Fact]
     public async Task An_items_history_ends_on_the_number_in_stock()
     {
-        var sales = new SaleStore(sql.Db);
-        var refunds = new RefundStore(sql.Db);
+        var sales = new SaleRepository(sql.Db);
+        var refunds = new RefundRepository(sql.Db);
         var report = new StockReport(sql.Db, Stock);
         var history = new StockHistory(sql.Db);
         var today = UkTime.Today;
@@ -152,7 +152,7 @@ public partial class SupportTests
         Assert.Null(await OnHandAsync("P3", "5000000000031"));
         Assert.Contains("Saved the count of 2 items.", await TextAsync(admin, "/support/stores/P3/stock?counted=2"));
 
-        await new SaleStore(sql.Db).SaveSalesAsync([Sold("P3", 2, Shirt, DateTime.UtcNow)]);
+        await new SaleRepository(sql.Db).SaveSalesAsync([Sold("P3", 2, Shirt, DateTime.UtcNow)]);
         Assert.Equal("/support/stores/P3/stock?already=1", await SentAsync(admin, page, "count", count));
         Assert.Equal(10, await OnHandAsync("P3", Shirt));
         var row = Assert.Single(await new StockReport(sql.Db, Stock).ItemsAsync("P3", [Shirt], TestContext.Current.CancellationToken));
