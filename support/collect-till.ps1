@@ -13,9 +13,10 @@ if (-not $logs) { throw "There is no till log in $Folder." }
 $about = Join-Path $env:TEMP 'till.txt'
 $disk = Get-PSDrive (Split-Path $Folder -Qualifier).TrimEnd(':')
 $sales = Get-ChildItem $Folder -Filter '*.db' | ForEach-Object { '{0}, {1:N0} KB, last changed {2:dd MMM HH:mm}' -f $_.Name, ($_.Length / 1KB), $_.LastWriteTime }
+$version = if (Test-Path $Program) { (Get-Item $Program).VersionInfo.FileVersion } else { 'program not found' }
 @(
     "Collected:  $(Get-Date -Format 'dd MMM yyyy HH:mm')"
-    "Version:    $((Get-Item $Program).VersionInfo.FileVersion)"
+    "Version:    $version"
     "Windows:    $([Environment]::OSVersion.Version)"
     "Disk free:  $([math]::Round($disk.Free / 1GB, 1)) GB"
     "Sales file: $($sales -join '; ')"
