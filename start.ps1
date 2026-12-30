@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
 if (Get-NetTCPConnection -LocalPort 5230 -State Listen -ErrorAction SilentlyContinue) { throw 'Something else is using port 5230.' }
+if (Get-Process StoreTill.Desktop -ErrorAction SilentlyContinue) { throw 'The till is already open. Close it first.' }
 
 dotnet build -v q
 if ($LASTEXITCODE) { exit 1 }
