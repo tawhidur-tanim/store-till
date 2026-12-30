@@ -3,7 +3,6 @@ using StoreTill.Api.Support;
 
 namespace StoreTill.Api.Services;
 
-/// <summary>Checks the daily totals against the sales at 2 in the morning. After a failure it tries again in an hour.</summary>
 public class NightlyCheck(IDailyTotals totals, TimeProvider clock, ILogger<NightlyCheck> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -16,12 +15,10 @@ public class NightlyCheck(IDailyTotals totals, TimeProvider clock, ILogger<Night
         }
     }
 
-    /// <summary>Checks once, and says how long to wait before the next time.</summary>
     public async Task<TimeSpan> RunAsync(CancellationToken stoppingToken)
     {
         try
         {
-            // Logged as each one is saved, so none are lost if a later one fails.
             await totals.CheckAsync(fix => log.LogWarning("Daily totals were wrong: {Fix}", fix), stoppingToken);
             return UntilNight();
         }

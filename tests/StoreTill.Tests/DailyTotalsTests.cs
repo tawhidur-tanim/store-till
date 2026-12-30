@@ -5,7 +5,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Tests;
 
-/// <summary>The daily totals, which the reports read instead of every sale.</summary>
 public partial class DailyTotalsTests(SqlServer sql)
 {
     private static readonly DateOnly Day = new(2026, 12, 24);
@@ -82,7 +81,7 @@ public partial class DailyTotalsTests(SqlServer sql)
     public async Task First_sales_at_once_are_all_counted()
     {
         var store = new SaleStore(sql.Db);
-        // Each sale has the same 50 items, none of them sold before, so the eight tills all try to make the same rows.
+        // New items each time, so all eight tills insert the same rows.
         for (var round = 0; round < 10; round++)
         {
             var lines = Enumerable.Range(0, 50).Select(i => new SaleLine($"{round * 100 + i}", "Item", 1, 8m)).ToList();

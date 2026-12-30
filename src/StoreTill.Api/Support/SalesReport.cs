@@ -10,16 +10,13 @@ public record ItemSales(string Name, long Quantity, decimal Amount, long Best, l
 public record RefundsMade(int Number, decimal Value);
 public record HourSales(int Hour, decimal Amount);
 
-/// <summary>Sales over a range of days, read from the daily totals. No store means every store.</summary>
 public class SalesReport(DatabaseSettings settings)
 {
-    /// <summary>Where the totals are read from. The load tool puts the sales themselves here, to time the difference.</summary>
     public string Totals { get; init; } = "dbo.daily_items";
 
     private static string Where(string? store) =>
         (store is null ? "" : "store = @store and ") + "trading_day between cast(@from as date) and cast(@to as date)";
 
-    /// <summary>The days that had sales, with refunds taken off.</summary>
     public Task<List<DaySales>> DaysAsync(string? store, DateOnly from, DateOnly to, CancellationToken cancel = default) => QueryAsync<DaySales>($"""
         select cast(trading_day as datetime2) as Day, sum(quantity) as Quantity, sum(amount) as Amount
         from {Totals} as totals
@@ -34,7 +31,6 @@ public class SalesReport(DatabaseSettings settings)
         where refund_of is not null and {Where(store)}
         """, store, from, to, cancel))[0];
 
-    /// <summary>The 10 items that took the most and the 10 that took the least, of those sold.</summary>
     public Task<List<ItemSales>> BestAndWorstAsync(string? store, DateOnly from, DateOnly to, CancellationToken cancel = default) => QueryAsync<ItemSales>($"""
         with sold as
         (
@@ -63,7 +59,6 @@ public class SalesReport(DatabaseSettings settings)
         order by sum(amount) desc, store
         """, null, from, to, cancel);
 
-    /// <summary>One shop's day by the hour in UK time. This reads the sales, as the daily totals have no times.</summary>
     public async Task<List<HourSales>> HoursAsync(string store, DateOnly day, CancellationToken cancel = default)
     {
         var sales = await QueryAsync<(DateTime SoldAt, decimal Total)>($"select sold_at, total from dbo.sales where {Where(store)}", store, day, day, cancel);

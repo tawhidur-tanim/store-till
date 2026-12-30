@@ -25,14 +25,12 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
     public string Title => $"Store {me.Store}, till {me.Number}";
     public ObservableCollection<SaleLine> Lines { get; } = [];
 
-    /// <summary>The products that can be pressed: the best sellers, or what matches the name being typed.</summary>
     public ObservableCollection<Product> Tiles { get; } = [];
     public Sync Sync { get; } = sync;
     public SignInViewModel SignIn { get; } = signIn;
     public RefundViewModel Refunds { get; } = refunds;
     public CashViewModel Cash { get; } = cash;
 
-    /// <summary>A barcode scanner types the number and presses Enter, which runs this command.</summary>
     [RelayCommand]
     private void Scan()
     {
@@ -45,11 +43,9 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
     private void Press(Product tile)
     {
         Barcode = "";
-        // Read again, in case the price has changed since the tile was drawn.
         Add(tile.Barcode);
     }
 
-    // False when it was a name being typed and not a barcode, so it stays in the box.
     private bool Add(string barcode)
     {
         Product? product;
@@ -78,9 +74,7 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
         return true;
     }
 
-    // Something can be scanned while a name is half typed, so a name that ends in a barcode counts as that barcode.
-    // Only when what comes before the digits finds something by name. Otherwise an unknown code with a letter
-    // in it could be taken for a shorter one.
+    // A barcode can be scanned while a name is half typed.
     private Product? FindAtEnd(string typed)
     {
         var digits = typed.Reverse().TakeWhile(char.IsAsciiDigit).Count();
@@ -93,7 +87,6 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
         return null;
     }
 
-    // A scanner only types digits, so scanning never searches. One letter is too little to search for.
     partial void OnBarcodeChanged(string value)
     {
         if (_searching || value.Trim().Length > 1 && value.Any(char.IsLetter))
@@ -114,7 +107,6 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
         }
         catch (SqliteException)
         {
-            // Add says so when something is scanned.
             products = [];
         }
         Tiles.Clear();
@@ -131,7 +123,6 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
 
     private bool CanRemove() => Selected is not null;
 
-    // Can run again while the last sale is still uploading, so the next customer doesn't wait.
     [RelayCommand(CanExecute = nameof(CanPay), AllowConcurrentExecutions = true)]
     private async Task PayAsync(PaymentMethod payment)
     {
@@ -141,7 +132,6 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
             Message = "The clock is wrong. Set the date and time before selling.";
             return;
         }
-        // Saved on this till before anything is sent, so the customer never waits for the network.
         var sale = _basket.ToSale(me.Store, me.Number, payment, now) with { SoldBy = SignIn.User!.Number };
         try
         {
@@ -161,7 +151,6 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
 
     private bool CanPay(PaymentMethod payment) => _basket.Lines.Count > 0;
 
-    /// <summary>The newest sale or refund, even if the till was restarted since.</summary>
     [RelayCommand]
     private void PrintAgain()
     {
@@ -181,7 +170,6 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
         }
     }
 
-    // A sale has one seller, so it has to be finished first.
     [RelayCommand(CanExecute = nameof(CanSignOut))]
     private void SignOut() => SignIn.User = null;
 

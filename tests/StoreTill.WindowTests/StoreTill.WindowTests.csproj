@@ -6,7 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
-    <!-- Built first, and started from their own folders. -->
     <ProjectReference Include="..\..\src\StoreTill.Api\StoreTill.Api.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\StoreTill.Desktop\StoreTill.Desktop.csproj" ReferenceOutputAssembly="false" />
     <PackageReference Include="Dapper" />

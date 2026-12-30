@@ -82,7 +82,6 @@ public class TillKeyTests(SqlServer sql)
             var enrolling = sql.Tills.EnrolAsync(code);
             await Task.WhenAll(enrolling, sql.Tills.BlockAsync("K9", 1, "test"));
 
-            // Whichever went first, the till ends up blocked, or with a key that works.
             var blocked = await db.ExecuteScalarAsync<bool>("select cast(case when blocked_at is null then 0 else 1 end as bit) from dbo.tills where store = 'K9' and till = 1");
             Assert.True(blocked || await enrolling is { } key && await TryAsync(key) == HttpStatusCode.OK);
         }

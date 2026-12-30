@@ -5,7 +5,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Tests;
 
-/// <summary>Stock on hand. The rules are in docs/spec.md. Each test has its own shop.</summary>
 public class StockTests(SqlServer sql)
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -42,11 +41,9 @@ public class StockTests(SqlServer sql)
         Assert.True(await Stock.DeliverAsync(delivery, "K1", "DN-1", Ago(30), delivered, "Sam"));
         Assert.False(await Stock.CountAsync(count, "K1", counted, "Sam"));
         Assert.False(await Stock.DeliverAsync(delivery, "K1", "DN-1", Ago(30), delivered, "Sam"));
-        // The same note typed into a new form.
         Assert.False(await Stock.DeliverAsync(Guid.NewGuid(), "K1", "DN-1", Ago(30), delivered, "Sam"));
         Assert.Equal(15, await OnHandAsync("K1"));
 
-        // Another store can have a note with that number.
         Assert.True(await Stock.DeliverAsync(Guid.NewGuid(), "K2", "DN-1", Ago(30), delivered, "Sam"));
         Assert.Null(await OnHandAsync("K2"));
     }
@@ -63,7 +60,6 @@ public class StockTests(SqlServer sql)
         await store.SaveSalesAsync([sales[0]]);
 
         Assert.Equal(-1, await OnHandAsync("K5"));
-        // Not counted yet, so there is still no number.
         Assert.Null(await OnHandAsync("K5", "2"));
     }
 
@@ -74,7 +70,6 @@ public class StockTests(SqlServer sql)
         await CountAsync("K6", 10, counted);
         var store = new SaleStore(sql.Db);
 
-        // Sold before the count, or at the same moment, so the count already saw it gone.
         await store.SaveSalesAsync([Sale("K6", 1, at: counted.AddMinutes(-1)), Sale("K6", 1, at: counted)]);
         Assert.Equal(10, await OnHandAsync("K6"));
 
@@ -86,8 +81,6 @@ public class StockTests(SqlServer sql)
     public async Task A_fast_clock_is_judged_by_arrival_time()
     {
         await CountAsync("K7", 10);
-        // The count is given a time half an hour from now. The till's clock is an hour fast, so only head office's
-        // time shows that the sale reached us before it.
         await using (var db = new SqlConnection(sql.ConnectionString))
             await db.ExecuteAsync("update dbo.stock set counted_at = dateadd(minute, 30, sysutcdatetime()) where store = 'K7'");
 
@@ -115,7 +108,7 @@ public class StockTests(SqlServer sql)
         var store = new SaleStore(sql.Db);
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);
-        // Holds the shop's lock until both tills are waiting for it, so they really are at once.
+        // Holds the lock until both tills are waiting.
         await using var held = await db.BeginTransactionAsync(Cancel);
         await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-K8', @LockMode = 'Exclusive'", transaction: held);
 
@@ -138,7 +131,7 @@ public class StockTests(SqlServer sql)
         Task<List<SaleReply>> saving;
         await using (var other = await db.BeginTransactionAsync(Cancel))
         {
-            // The save writes the sale, then waits for this row. Reading its sale now is a deadlock.
+            // Reading its sale now is a deadlock.
             await db.ExecuteAsync("update dbo.stock set quantity = quantity where store = 'K9'", transaction: other);
             saving = new SaleStore(sql.Db).SaveSalesAsync([sale]);
             await db.UntilBlockingAsync(other);
@@ -169,7 +162,6 @@ public class StockTests(SqlServer sql)
         Assert.Equal(8, await OnHandAsync("K11"));
         Assert.Empty(await Stock.ToRecountAsync("K11", Cancel));
 
-        // A till that doesn't ask yet.
         await refunds.SaveRefundAsync(Refund(sale, null));
         Assert.Equal(8, await OnHandAsync("K11"));
         Assert.Equal([new Recount("1", "A refund did not say if the item went back on the shelf")], await Stock.ToRecountAsync("K11", Cancel));
@@ -182,7 +174,6 @@ public class StockTests(SqlServer sql)
         await CountAsync("K17", 10, barcode: "2");
         var refunds = new RefundStore(sql.Db);
 
-        // Neither sale has arrived.
         await refunds.SaveRefundAsync(Refund(Sale("K17", 1), false));
         await refunds.SaveRefundAsync(Refund(Sale("K17", 1, "2"), null));
 
@@ -194,21 +185,18 @@ public class StockTests(SqlServer sql)
     {
         await CountAsync("K12", 10);
         await CountAsync("K12", 10, barcode: "2");
-        // Not this very moment: SQL Server's clock can be a few milliseconds behind, and pulls a count back to its own time.
+        // SQL Server's clock can be a few ms behind.
         var sale = Sale("K12", 1, at: Ago(1));
         var later = Sale("K12", 1, "2", Ago(1));
         var refunds = new RefundStore(sql.Db);
         var refund = Refund(sale, true);
-        // This till's clock is an hour fast, so only the time it arrived shows the count came after it.
         var second = Refund(later, true, Ago(-60));
 
-        // The sales haven't arrived, so neither can be accepted yet.
         Assert.Equal(SaleResult.KeptAsException, (await refunds.SaveRefundAsync(refund)).Result);
         await refunds.SaveRefundAsync(second);
         Assert.Equal(10, await OnHandAsync("K12"));
         Assert.Equal(["1", "2"], (await Stock.ToRecountAsync("K12", Cancel)).Select(r => r.Barcode));
 
-        // Item 2 is counted again, which covers its refund.
         await CountAsync("K12", 10, DateTime.UtcNow, "2");
         await new SaleStore(sql.Db).SaveSalesAsync([sale, later]);
         await refunds.SaveRefundAsync(refund);
@@ -226,7 +214,6 @@ public class StockTests(SqlServer sql)
         var sales = new SaleStore(sql.Db);
         var counted = Ago(60);
         var before = Sale("K13", 4, at: counted.AddMinutes(-5));
-        // Sold and delivered after the shelf was counted, and saved before the count was typed in.
         await sales.SaveSalesAsync([before, Sale("K13", 2, at: counted.AddMinutes(5)), Sale("K13", 1, at: counted)]);
         await new RefundStore(sql.Db).SaveRefundsAsync([Refund(before, true), Refund(before, false), Refund(before, true, counted.AddMinutes(-1))]);
         await Stock.DeliverAsync(Guid.NewGuid(), "K13", "DN-1", counted.AddMinutes(10), [new DeliveryLine("1", 20)], "Sam");
@@ -234,7 +221,6 @@ public class StockTests(SqlServer sql)
 
         await CountAsync("K13", 10, counted);
 
-        // 10, less 2 sold since, with 1 back on the shelf and 20 delivered.
         Assert.Equal(29, await OnHandAsync("K13"));
     }
 
@@ -249,7 +235,6 @@ public class StockTests(SqlServer sql)
 
         await Stock.CountAsync(Guid.NewGuid(), "K14", [new("1", 50, Ago(45)), new("2", 50, Ago(45))], "Sam");
 
-        // Item 1 was counted later than that already. Item 2 was sold before this count.
         Assert.Equal(10, await OnHandAsync("K14", "1"));
         Assert.Equal(50, await OnHandAsync("K14", "2"));
     }
@@ -327,7 +312,6 @@ public class StockTests(SqlServer sql)
 
             foreach (var item in new[] { "0", "1", "2" })
             {
-                // Added up by hand from the last count.
                 var last = counts.Where(c => c.Item == item).OrderBy(c => c.At).Cast<(string Item, int Quantity, DateTime At)?>().LastOrDefault();
                 int? expected = last is not { } count ? null
                     : count.Quantity
@@ -361,10 +345,8 @@ public class StockTests(SqlServer sql)
         await using var transaction = await db.BeginTransactionAsync(Cancel);
         await db.ExecuteAsync("exec sp_getapplock @Resource = 'store-K3', @LockMode = 'Exclusive'", transaction: transaction);
 
-        // The store code is in small letters, and the lock is still the same one.
         await Assert.ThrowsAsync<StoreBusyException>(() => new SaleStore(sql.Db).SaveSalesAsync([Sale("k3", 1)]));
         await Assert.ThrowsAsync<StoreBusyException>(() => CountAsync("K3", 1));
-        // Another shop isn't held up.
         await new SaleStore(sql.Db).SaveSalesAsync([Sale("K4", 1)]);
     }
 }

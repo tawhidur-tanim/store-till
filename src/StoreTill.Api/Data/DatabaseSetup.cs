@@ -9,7 +9,6 @@ public class DatabaseSetup(DatabaseSettings settings)
 
     static DatabaseSetup() => Sql.UsePreciseTimes();
 
-    /// <summary>For local use: creates the database if it is missing, then runs the scripts in db/changes it hasn't had yet.</summary>
     public async Task CreateAsync()
     {
         var database = new SqlConnectionStringBuilder(settings.ConnectionString);
@@ -26,8 +25,7 @@ public class DatabaseSetup(DatabaseSettings settings)
                 """, new { name });
             try
             {
-                // Readers don't wait for writers. Without this, reading refunds could deadlock. It is the default in Azure SQL.
-                // It can't be changed while the database is in use, so it gives up soon instead of cutting anyone off.
+                // Without this, reading refunds could deadlock. Gives up rather than cut anyone off.
                 await master.ExecuteAsync("""
                     if exists (select 1 from sys.databases where name = @name and is_read_committed_snapshot_on = 0)
                     begin

@@ -18,7 +18,6 @@ public sealed class LocalSalesTests : IDisposable
         for (var i = 0; i < 500; i++)
         {
             var refundOf = i > 0 && random.Next(5) == 0 ? made[random.Next(i)].Id : (Guid?)null;
-            // Dated in any order, as a wrong clock can leave them.
             made.Add(new Sale(Guid.NewGuid(), "0116", 1, Today.AddDays(-random.Next(60)), DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m,
                 [new SaleLine("5000000000017", "White T-shirt", 1, 8m)], refundOf));
         }

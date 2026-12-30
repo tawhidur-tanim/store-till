@@ -1,4 +1,3 @@
-<!-- Used instead of Light or Dark when Windows is in high contrast. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <SolidColorBrush x:Key="Back" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />

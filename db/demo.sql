@@ -1,8 +1,4 @@
--- One made-up day for store 0116, till 1. Does nothing if that till already has sales today.
--- The £28.00 cash sale was really paid by card, so the till is short.
--- Before 16:32 every time is moved back, so that no sale is in the future.
--- Receipts are numbered from 1001, so they don't clash with the till's own, which start at 1.
--- The shop's stock was counted yesterday evening and scarves arrived after that, so bath towels are running low.
+-- One made-up day for store 0116, till 1. The £28 cash sale was paid by card, so the till is short.
 set nocount on;
 
 declare @now datetime2(0) = sysutcdatetime() at time zone 'UTC' at time zone 'GMT Standard Time';
@@ -10,7 +6,6 @@ declare @today date = @now;
 declare @back int = datediff(minute, '16:32', cast(@now as time));
 if @back > 0 set @back = 0;
 
--- More to sell than the five the database starts with, so the till looks like a shop's.
 insert into dbo.products (barcode, name, price)
 select n.barcode, n.name, n.price
 from (values ('5000000001002', N'Black hoodie', 22.00), ('5000000001019', N'Canvas tote bag', 6.00), ('5000000001026', N'Cotton cushion', 9.00),
@@ -20,7 +15,6 @@ from (values ('5000000001002', N'Black hoodie', 22.00), ('5000000001019', N'Canv
       ('5000000001125', N'Striped pyjamas', 16.00), ('5000000001132', N'Summer dress', 25.00), ('5000000001149', N'Winter gloves', 10.00)) as n (barcode, name, price)
 where not exists (select 1 from dbo.products as p where p.barcode = n.barcode);
 
--- Sales are by the first cashier, and refunds are approved by the first manager.
 declare @cashier int = (select top 1 number from dbo.shop_staff where store = '0116' and left_at is null order by manager, number);
 declare @manager int = (select top 1 number from dbo.shop_staff where store = '0116' and left_at is null and manager = 1 order by number);
 
@@ -53,13 +47,12 @@ begin
     insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, restock)
     select d.id, '0116', 1, @today,
            cast(dateadd(minute,
-                        -- Not back past midnight, so the sales stay on today.
+                        -- Keeps the sales on today.
                         case when datediff(minute, '00:00', d.sold) + @back > 0 then datediff(minute, '00:00', d.sold) + @back else 0 end,
                         cast(@today as datetime2(0)))
                 at time zone 'GMT Standard Time' at time zone 'UTC' as datetime2(3)),
            d.payment, d.quantity * p.price, original.id,
            @cashier, case when d.refund_of is not null then @manager end, 1000 + row_number() over (order by d.sold),
-           -- Refunded items went back on the shelf.
            case when d.refund_of is not null then 1 end
     from @day as d
     join dbo.products as p on p.barcode = d.barcode
@@ -82,7 +75,6 @@ begin
         insert (store, trading_day, barcode, quantity, amount)
         values ('0116', @today, sold.barcode, sold.quantity, sold.amount);
 
-    -- A shop that has counted before has the day's sales taken off its stock, as when a till sends them.
     update t
     set quantity -= sold.quantity
     from dbo.stock as t
@@ -116,7 +108,6 @@ begin
     insert into dbo.delivery_lines (form_id, barcode, quantity)
     select @delivery, barcode, delivered from @shelf where delivered > 0;
 
-    -- What has been delivered since the count is added, whoever booked it in, and what has sold since is taken off.
     insert into dbo.stock (store, barcode, quantity, counted_at)
     select '0116', x.barcode,
            x.counted

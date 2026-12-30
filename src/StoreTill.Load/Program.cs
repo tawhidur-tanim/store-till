@@ -3,14 +3,10 @@ using Microsoft.Data.SqlClient;
 using StoreTill.Api.Data;
 using StoreTill.Load;
 
-// history <days> <sales per till>    fills the database with past sales
-// receipts <searches>                finds random receipts and times it
-// outage <tills> <sales per till>    every till reconnects at once with waiting sales, then checks what arrived and the stock
-// timings                            times the sales report with and without the daily totals
 var connectionString = Environment.GetEnvironmentVariable("STORE_TILL_LOAD_DB")
     ?? "Server=localhost;Database=store_till_load;Integrated Security=True;TrustServerCertificate=True";
 
-// Loading drops keys for a while and adds made-up sales, so it must never run on a real database.
+// Never run this on a real database.
 if (!new SqlConnectionStringBuilder(connectionString).InitialCatalog.EndsWith("_load", StringComparison.Ordinal))
     throw new InvalidOperationException("The load tool only works on a database whose name ends in _load.");
 
@@ -34,7 +30,6 @@ switch (args)
 }
 return 0;
 
-// Set STORE_TILL_DATA to keep the files somewhere other than SQL Server's own folder.
 async Task CreateDatabaseAsync()
 {
     var target = new SqlConnectionStringBuilder(connectionString);

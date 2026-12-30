@@ -6,15 +6,13 @@ namespace StoreTill.Api.Data;
 
 public class DailyTotals(DatabaseSettings settings) : IDailyTotals
 {
-    /// <summary>What saving a batch adds to the sales, for the load tool to time.</summary>
     public const string Added = Sql.AddToDailyItems;
 
-    /// <summary>Every shop and day that had sales arrive in the last week, however old the day is.</summary>
     public async Task CheckAsync(Action<TotalFix> fixedOne, CancellationToken stop = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         await db.OpenAsync(stop);
-        // Reads every sale's arrival time, which is fine once a night and saves an index on every upload.
+        // Reads every sale's arrival time. Fine once a night, and saves an index.
         var arrived = await db.QueryAsync<(string Store, DateTime Day)>(new CommandDefinition(
             "select distinct store, trading_day from dbo.sales where received_at >= dateadd(day, -7, sysutcdatetime())",
             commandTimeout: 600, cancellationToken: stop));
@@ -24,8 +22,7 @@ public class DailyTotals(DatabaseSettings settings) : IDailyTotals
             stop.ThrowIfCancellationRequested();
             var shopDay = new { store = Sql.Ansi(store), day };
             await using var transaction = await db.BeginTransactionAsync(stop);
-            // Holds the shop's rows for that day, so no sale can be added to them until this one is checked.
-            // The sales are read by the next statement, so it sees every sale that got in before.
+            // Locks the day's rows first, so the next read sees every sale that got in.
             await db.ExecuteAsync("select count(*) from dbo.daily_items with (updlock, holdlock) where store = @store and trading_day = cast(@day as date)",
                 shopDay, transaction);
             var rows = await db.ExecuteAsync("""
@@ -57,10 +54,6 @@ public class DailyTotals(DatabaseSettings settings) : IDailyTotals
         }
     }
 
-    /// <summary>
-    /// Adds up the sales that were there before the daily totals. Each day is replaced in one transaction,
-    /// so it can be stopped and run again.
-    /// </summary>
     public async Task<int> FillAsync(Action<DateTime>? filled = null)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -76,12 +69,9 @@ public class DailyTotals(DatabaseSettings settings) : IDailyTotals
         return days.Count;
     }
 
-    /// <summary>
-    /// Sales can arrive meanwhile: the whole table is locked first, so they wait until the transaction ends
-    /// and are then added on top.
-    /// </summary>
+    // Locks the whole table, so new sales wait and are added on top.
     public static Task FillDayAsync(SqlConnection db, DbTransaction transaction, DateTime day) => db.ExecuteAsync("""
-        -- On its own, so the lock is held before the next statement looks at which shops sold that day.
+        -- On its own, so the lock is taken before the shops are read.
         select top (1) store from dbo.daily_items with (tablockx, holdlock);
 
         delete d

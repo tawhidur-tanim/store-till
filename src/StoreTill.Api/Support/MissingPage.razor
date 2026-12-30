@@ -1,4 +1,4 @@
-@* Any other address under /support. Without this it would be taken for a till's call, and refused in JSON. *@
+@* Without this page, a wrong support address would ask for a till's key. *@
 @page "/support/{*Address}"
 
 <PageTitle>No page here</PageTitle>
@@ -8,7 +8,7 @@
     [CascadingParameter] private HttpContext Context { get; set; } = null!;
     [Parameter] public string? Address { get; set; }
 
-    // Set only as the answer goes out. A 404 set any sooner makes .NET drop this page and answer in JSON.
+    // Set any sooner, .NET answers in JSON instead.
     protected override void OnInitialized() => Context.Response.OnStarting(() =>
     {
         Context.Response.StatusCode = StatusCodes.Status404NotFound;

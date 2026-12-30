@@ -45,7 +45,6 @@ public class RefundViewModelTests
         Refunds.Damaged = true;
         await Refunds.RefundCommand.ExecuteAsync(PaymentMethod.Cash);
         Assert.False(_fake.Sales.Saved.Single(s => s.RefundOf is not null).Restock);
-        // The next refund is asked about again.
         Assert.False(Refunds.Damaged);
     }
 

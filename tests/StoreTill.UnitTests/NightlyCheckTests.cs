@@ -37,10 +37,8 @@ public class NightlyCheckTests
 
         Assert.Equal(TimeSpan.FromHours(1), await check.RunAsync(TestContext.Current.CancellationToken));
 
-        // What was put right before the failure is in the log.
         Assert.Contains("Daily totals were wrong: store 0116, 2026-06-14: put right 3 daily totals", log.Written);
 
-        // The clock says 12:00 UTC in June, which is 13:00 in London.
         totals.Problem = null;
         Assert.Equal(TimeSpan.FromHours(13), await check.RunAsync(TestContext.Current.CancellationToken));
     }

@@ -11,7 +11,6 @@ using StoreTill.Api.Data;
 
 namespace StoreTill.Tests;
 
-/// <summary>The whole path: the till's view model, its SQLite file, the API and SQL Server.</summary>
 public sealed class TillTests(SqlServer sql) : IDisposable
 {
     private const string TShirt = "5000000000017";
@@ -64,7 +63,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await SellAsync(till);
         Assert.Equal("Offline, 2 waiting to upload", till.Sync.Status);
 
-        // A new view model on the same file is what a restart looks like.
         (till, _) = await OpenAsync("T1");
         await SellAsync(till);
         Assert.Equal("Offline, 3 waiting to upload", till.Sync.Status);
@@ -133,7 +131,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal(("", 9m), (till.Barcode, till.Total));
         Assert.Equal(2, till.Tiles.Count);
 
-        // Digits are a barcode, so the tiles stay as they are.
         till.Tiles.Clear();
         till.Barcode = "500000000002";
         till.Barcode = "5000000000024";
@@ -149,7 +146,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         sales.ReplaceProducts([new(TShirt, "White T-shirt", 8m), new("5000000000024", "Slim jeans", 28m)]);
         till.ShowTilesCommand.Execute(null);
 
-        // One letter is not searched for yet.
         till.Tiles.Clear();
         till.Barcode = "s";
         Assert.Empty(till.Tiles);
@@ -161,7 +157,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal(("", 28m), (till.Barcode, till.Total));
         Assert.Equal(2, till.Tiles.Count);
 
-        // A code that isn't listed must not sell the product whose barcode it ends in.
         sales.ReplaceProducts([new("12345678", "Belt", 9m)]);
         till.Barcode = "x9900012345678";
         till.ScanCommand.Execute(null);
@@ -251,7 +246,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         till.Refunds.LoadCommand.Execute(null);
         till.Refunds.SelectedSale = Assert.Single(till.Refunds.Sales);
         till.Refunds.SelectedItem = Assert.Single(till.Refunds.SelectedSale.Left);
-        // The list from head office is empty for this store.
         sales.ReplaceStaff([Alex]);
         till.Refunds.BackOnShelf = true;
         (till.Refunds.ManagerNumber, till.Refunds.ManagerPin) = ("102", "222222");
@@ -274,7 +268,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await till.Sync.RunAsync();
         await SellAsync(till);
         var sale = Assert.Single(sales.Recent(Today));
-        // Made while the till's clock was wrong.
         sales.Save(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.Now.AddYears(-1)));
 
         till.Refunds.LoadCommand.Execute(null);
@@ -387,7 +380,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
             var response = await base.SendAsync(request, cancel);
             if (request.Method == HttpMethod.Put && request.RequestUri!.AbsolutePath.StartsWith("/banking/"))
             {
-                // Head office times are to the millisecond, and no real sale follows that closely.
+                // Head office times are only to the millisecond.
                 await Task.Delay(20, cancel);
                 await happens();
             }
@@ -445,7 +438,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         var other = await sql.TillClientAsync("T39");
         var sale = new Sale(Guid.NewGuid(), "T39", 1, Today, DateTimeOffset.UtcNow, PaymentMethod.Cash, 8m, [new SaleLine(TShirt, "White T-shirt", 1, 8m)]);
-        // Sold while the count was on its way, so it reaches head office after the count does.
         var (till, _) = await OpenAsync("T39", between: new AfterCount(() => other.PostAsJsonAsync("sales", new[] { sale })));
         await till.Sync.RunAsync();
 
@@ -460,7 +452,7 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     public async Task A_fast_clock_needs_no_recount_each_time()
     {
         var clock = new Clock();
-        // From noon, so that the sale can't be dated tomorrow.
+        // From noon, so the sale can't be dated tomorrow.
         clock.Now = Noon.AddMinutes(4);
         var (till, _) = await OpenAsync("T46", clock);
         await till.Sync.RunAsync();
@@ -471,9 +463,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await till.Cash.CheckCommand.ExecuteAsync(null);
         Assert.StartsWith("The till is £8.00 short.", till.Cash.Message);
 
-        // Counted first, then another sale before anyone looks at head office.
         clock.Pass(TimeSpan.FromMinutes(1));
-        // Head office stamps both with its own clock, which only moves every few milliseconds.
+        // Head office's clock only moves every few ms.
         await Task.Delay(50, TestContext.Current.CancellationToken);
         await SellAsync(till);
         await till.Sync.RunAsync();
@@ -567,7 +558,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await till.Sync.RunAsync();
         await SellAsync(till);
         var sale = Assert.Single(sales.Recent(Today));
-        // Someone else has already refunded it at head office.
         var other = await (await sql.TillClientAsync("T11", 2)).PostAsJsonAsync("sales", new[] { sale.Refund(sale.Lines[0], 2, PaymentMethod.Cash, DateTimeOffset.Now) },
             TestContext.Current.CancellationToken);
         Assert.Contains("Stored", await other.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -578,7 +568,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
 
         Assert.Equal("Online", till.Sync.Status);
         Assert.Empty(till.Refunds.Sales);
-        // Both refunds took cash out, and only one was allowed.
         var totals = await (await sql.TillClientAsync("T11")).GetFromJsonAsync<List<TillTotals>>($"banking/{Today:yyyy-MM-dd}", TestContext.Current.CancellationToken);
         Assert.Equal(-8m, totals!.Sum(t => t.Cash));
     }
@@ -678,7 +667,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         var (till, sales) = await OpenAsync("T20");
         await till.Sync.RunAsync();
-        // The list from head office is empty for this store.
         sales.ReplaceStaff([Sam, Alex]);
         till.SignOutCommand.Execute(null);
         till.SignIn.Number = "101";
@@ -719,7 +707,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         new LocalSales(_file).ReplaceStaff([Sam, Alex]);
         var clock = new Clock();
-        // A new one each time is what a restart looks like.
         StaffMember? Try(string number, string pin) => new StaffCheck(new LocalSales(_file), clock).Check(number, pin).Person;
 
         for (var i = 0; i < 5; i++)
@@ -806,7 +793,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
     {
         var (till, sales) = await OpenAsync("T23");
         await till.Sync.RunAsync();
-        // A file where the folder should be, so nothing can be printed.
         File.WriteAllText(Receipts, "");
         await SellAsync(till);
         Assert.Equal("Paid £8.00 by cash. The receipt did not print.", till.Message);
@@ -819,7 +805,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal([0x1B, (byte)'@'], bytes[..2]);
         Assert.Contains((byte)0x9C, bytes);
         var text = System.Text.Encoding.ASCII.GetString(bytes);
-        // Head office has no staff for this store, so the name is gone and the number is printed.
         Assert.Contains("Receipt T23-1-1\nServed by 102", text);
         Assert.Contains("1 x White T-shirt", text);
         Assert.Matches(@"\d\d/\d\d/\d{4} \d\d:\d\d", text);
@@ -869,7 +854,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await till.Sync.RunAsync();
         await SellAsync(till);
         var sale = sales.Last()!;
-        // Saved but not printed, as when the printer fails or the till is restarted.
         sales.Save(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.Now) with { SoldBy = sale.SoldBy });
 
         till.PrintAgainCommand.Execute(null);
@@ -886,7 +870,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         Assert.Equal(3, new LocalSales(_file).Save(Sale()).Receipt);
     }
 
-    // Now can be set wrong. The timestamp only moves when time passes, as on a real till.
     private sealed class Clock : TimeProvider
     {
         private long _timestamp;
@@ -965,14 +948,12 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         till.Cash.OpenCommand.Execute(null);
         AssertCleared(till.Cash);
 
-        // Yesterday counted after midnight, then opened again.
         till.Cash.Day = till.Cash.Day!.Value.AddDays(-1);
         till.Cash.CountedCash = "8";
         await till.Cash.CheckCommand.ExecuteAsync(null);
         till.Cash.OpenCommand.Execute(null);
         AssertCleared(till.Cash);
 
-        // Yesterday checked, then the day put back to today by hand.
         var today = till.Cash.Day;
         till.Cash.Day = today!.Value.AddDays(-1);
         till.Cash.CountedCash = "8";
@@ -1046,7 +1027,6 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         await till.Sync.RunAsync();
         _network = NetworkState.NoProducts;
 
-        // A restarted till asks for the list again.
         (till, sales) = await OpenAsync("T17");
         await till.Sync.RunAsync();
 

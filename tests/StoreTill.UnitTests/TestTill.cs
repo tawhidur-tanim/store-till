@@ -3,7 +3,6 @@ using StoreTill.Client;
 
 namespace StoreTill;
 
-/// <summary>Puts the view models together the way the till does.</summary>
 public static class TestTill
 {
     public static TillViewModel Build(string store, ILocalSales sales, IHeadOffice headOffice, IReceiptPrinter printer, TimeProvider clock, TestLog? log = null) =>

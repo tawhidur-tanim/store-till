@@ -33,7 +33,6 @@ public class HeadOfficeTests
     public async Task A_set_up_fault_is_not_blamed_on_network()
     {
         var log = new TestLog();
-        // With no address to send to, HttpClient throws InvalidOperationException.
         var enrol = new EnrolViewModel(new HttpClient(), null, log) { Code = "ANYTHING22" };
 
         await enrol.EnrolCommand.ExecuteAsync(null);
@@ -66,7 +65,6 @@ public class HeadOfficeTests
     {
         var sales = new FakeSales();
         sales.Save(Sale);
-        // Gives up after a few, or a till that kept sending would never finish the test.
         var network = new Answer(replies, "application/json") { Most = 3 };
         var headOffice = new HeadOffice(new HttpClient(network) { BaseAddress = new Uri("http://head-office/") }, sales);
 

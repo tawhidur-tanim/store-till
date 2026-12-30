@@ -33,7 +33,7 @@
     </div>
     <p class="muted">A delivery only adds to an item's stock if it arrived after the item was last counted. Otherwise the count already had it.</p>
     <ItemEntry Rows="Rows" Boxes="Boxes" Total="Total" Search="@Search" Lines="@Lines" Heading="Delivered" />
-    @* After the Find button, so Enter in a box finds and doesn't save. *@
+    @* After Find, so Enter doesn't save. *@
     <p><button name="do" value="save" class="main">Book in</button></p>
 </form>
 </AuthorizeView>
@@ -71,7 +71,6 @@
         }
         if (added)
         {
-            // Those counted since it arrived keep their number, and the next page says so.
             var after = (await Report.ItemsAsync(Store, items.Keys)).Count(i => i.CountedAt >= at);
             Done($"delivered={items.Count}&after={after}");
         }

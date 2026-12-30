@@ -3,14 +3,12 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace StoreTill.Client;
 
-/// <summary>Light or dark, remembered in a small file on this till.</summary>
 public partial class ThemeViewModel(string file) : ObservableObject
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Other))]
     private bool _dark = Saved(file);
 
-    /// <summary>What the button offers.</summary>
     public string Other => Dark ? "Light" : "Dark";
 
     [RelayCommand]
@@ -23,11 +21,10 @@ public partial class ThemeViewModel(string file) : ObservableObject
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // It still changes now. It just won't be remembered.
+            // Not remembered, but that's all.
         }
     }
 
-    // A file that can't be read is no reason for the till not to start.
     private static bool Saved(string file)
     {
         try

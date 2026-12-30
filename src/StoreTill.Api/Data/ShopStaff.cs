@@ -4,7 +4,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Api.Data;
 
-/// <summary>Who can use the tills in each store.</summary>
 public class ShopStaff(DatabaseSettings settings)
 {
     public async Task<IEnumerable<StaffMember>> ListAsync(string store, CancellationToken cancel = default)
@@ -18,22 +17,17 @@ public class ShopStaff(DatabaseSettings settings)
             """, new { store = Sql.Ansi(store) }, cancel);
     }
 
-    /// <summary>The highest number given out so far, leavers included.</summary>
     public async Task<int> LastNumberAsync(string store)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.QuerySingleAsync<int>("select coalesce(max(number), 100) from dbo.shop_staff where store = @store", new { store = Sql.Ansi(store) });
     }
 
-    /// <summary>
-    /// Returns their number and PIN. The PIN can't be read again later.
-    /// Null means someone else was added after that number, or the same form was sent twice.
-    /// </summary>
     public async Task<(int Number, string Pin)?> AddAsync(string store, string name, bool manager, string who, int after)
     {
         var pin = Pin.New();
         await using var db = new SqlConnection(settings.ConnectionString);
-        // Numbers are never used again, so old sales keep pointing at the right person.
+        // Numbers are never reused.
         var number = await db.QuerySingleOrDefaultAsync<int?>("""
             insert into dbo.shop_staff (store, number, name, manager, pin_hash, added_by)
             output inserted.number

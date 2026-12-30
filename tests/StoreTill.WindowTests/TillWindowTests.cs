@@ -7,10 +7,6 @@ using Microsoft.Data.SqlClient;
 
 namespace StoreTill.WindowTests;
 
-/// <summary>
-/// Starts the real API and the real till and works the till the way a screen reader would, without the mouse or keyboard.
-/// It opens a window, so it only runs when asked for.
-/// </summary>
 public sealed partial class TillWindowTests : IDisposable
 {
     private const string Database = "store_till_window";
@@ -45,7 +41,6 @@ public sealed partial class TillWindowTests : IDisposable
         till.Shows("Sam");
         till.Picture("2-signed-in");
 
-        // Two T-shirts for cash.
         till.Type("BarcodeBox", TShirt);
         till.Press("Add");
         till.Until(() => till.Value("BarcodeBox") == "", "the first T-shirt to be added");
@@ -58,7 +53,6 @@ public sealed partial class TillWindowTests : IDisposable
         till.Until(() => Count("select count(*) from dbo.sales where store = '0116'") == 1, "the sale to reach head office");
         till.Picture("4-sold");
 
-        // One comes back.
         till.Choose("Refund");
         till.PickFirst("Sales on this till");
         till.PickFirst("Items left to refund");
@@ -81,7 +75,6 @@ public sealed partial class TillWindowTests : IDisposable
         till.Picture("6-cash");
         Assert.Equal(1, Count("select count(*) from dbo.cash_counts where store = '0116' and till = 1 and counted = 8"));
 
-        // Head office goes away, and the till carries on.
         StopApi();
         till.Choose("Sell");
         till.Type("BarcodeBox", TShirt);
@@ -95,7 +88,6 @@ public sealed partial class TillWindowTests : IDisposable
         till.Picture("8-back-online");
         Assert.Equal(1, Count("select count(*) from dbo.sales where store = '0116' and payment = 'Card' and total = 8"));
         Assert.Equal(3, Count("select count(*) from dbo.sales where store = '0116'"));
-        // Two sold, one back and one more sold.
         Assert.Equal(2, Count($"select sum(quantity) from dbo.daily_items where store = '0116' and barcode = '{TShirt}'"));
 
         till.Close();
@@ -136,7 +128,6 @@ public sealed partial class TillWindowTests : IDisposable
             """);
     }
 
-    // The same configuration as the tests were built in.
     private static string Built(string project, string framework, string file)
     {
         var output = new DirectoryInfo(AppContext.BaseDirectory);
@@ -159,7 +150,6 @@ public sealed partial class TillWindowTests : IDisposable
         return start;
     }
 
-    /// <summary>Runs one of the API's commands and gives what it printed last.</summary>
     private string Command(params string[] args)
     {
         using var run = Process.Start(Api(args))!;
@@ -179,7 +169,7 @@ public sealed partial class TillWindowTests : IDisposable
     private void StartApi()
     {
         _api = Process.Start(Api())!;
-        // Read and thrown away, or the API would stop when nobody takes what it writes.
+        // Otherwise the API blocks when its output fills up.
         _api.BeginOutputReadLine();
 
         using var http = new HttpClient { BaseAddress = new Uri(_address) };

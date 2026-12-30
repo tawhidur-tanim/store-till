@@ -6,7 +6,7 @@ public static class Money
 {
     private static readonly CultureInfo Uk = CultureInfo.GetCultureInfo("en-GB");
 
-    // No thousands commas, or "7,50" would be read as 750.
+    // No thousands commas, or "7,50" reads as 750.
     private const NumberStyles Style = NumberStyles.AllowCurrencySymbol | NumberStyles.AllowDecimalPoint
         | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite;
 

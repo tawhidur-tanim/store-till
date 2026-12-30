@@ -14,16 +14,13 @@ public static class SaleEndpoints
         app.MapGet("/products", async (ISaleStore sales, CancellationToken cancel) => TypedResults.Ok(await sales.ProductsAsync(cancel)))
             .WithSummary("Every product and its price.");
 
-        // After an outage every till uploads at once. Only so many batches are saved at a time, a few more can queue,
-        // and the rest are told to come back later instead of piling up.
-        // A batch takes its place only once it has all arrived, so slow connections don't hold up the others.
+        // After an outage every till uploads at once, so most are told to come back.
         var saving = new ConcurrencyLimiter(new ConcurrencyLimiterOptions
         {
             PermitLimit = app.Configuration.GetValue("UploadsAtOnce", 16),
             QueueLimit = 200
         });
 
-        // Up to 500 sales at a time.
         app.MapPost("/sales", async Task<Results<Ok<List<SaleReply>>, ProblemHttpResult>> (List<Sale> sales, SaleService service, ClaimsPrincipal user) =>
         {
             if (sales.Count is 0 or > 500 || sales.Contains(null!) || sales.DistinctBy(s => s.Id).Count() != sales.Count)
@@ -35,7 +32,6 @@ public static class SaleEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .RequireRateLimiting("arriving").AddEndpointFilter(async (context, next) =>
         {
-            // The body has been read by now.
             using var place = await saving.AcquireAsync(1, context.HttpContext.RequestAborted);
             if (place.IsAcquired)
             {
@@ -45,7 +41,7 @@ public static class SaleEndpoints
                 }
                 catch (StoreBusyException)
                 {
-                    // Answered below, the same as when there is no place.
+                    // The till is told to try again, below.
                 }
             }
             TryLater(context.HttpContext);

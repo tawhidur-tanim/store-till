@@ -4,7 +4,6 @@ using StoreTill.Client;
 
 namespace StoreTill.Desktop;
 
-/// <summary>What the till was doing, for support to read. The last full file is kept as well.</summary>
 public class TillLog(string path) : ITillLog
 {
     private const int FullAt = 1_000_000;

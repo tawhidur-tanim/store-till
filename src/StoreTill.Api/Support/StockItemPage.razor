@@ -33,7 +33,6 @@ else
 <table>
     <thead><tr><th>Day</th><th class="number">Sold</th><th class="number">Back on shelf</th><th class="number">Delivered</th><th>Counted</th><th class="number">At the end of the day</th></tr></thead>
     <tbody>
-        @* Today is always there, to show the number as it stands. *@
         @foreach (var day in _days.Where((d, i) => i == 0 || d.Sold + d.Back + d.Delivered > 0 || d.Counts.Count > 0))
         {
             <tr>
@@ -60,7 +59,6 @@ else
     protected override async Task OnInitializedAsync()
     {
         var cancel = Context.CancelIfGone();
-        // Longer ones would be cut to fit, and could find something else.
         if (Store.Length > 10 || Barcode.Length > 20 || !await Tills.HasStoreAsync(Store))
             return;
         _item = (await Report.ItemsAsync(Store, [Barcode], cancel)).SingleOrDefault();

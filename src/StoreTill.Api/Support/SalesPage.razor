@@ -100,9 +100,7 @@ else
         _from = DateOnly.TryParse(From, out var from) ? from : Sale.IsSensible(_to) ? _to.AddDays(-29) : _to;
         _day = DateOnly.TryParse(Day, out var day) ? day : _to;
 
-        // Store codes are 10 characters at most, and a longer one would be cut to fit.
         _problem = Store?.Length > 10 ? "A store code is 10 characters at most."
-            // Days can't be added to or taken from the first and last dates there are.
             : !Sale.IsSensible(_from) || !Sale.IsSensible(_to) || !Sale.IsSensible(_day) ? "Choose dates from 2020 to 2099."
             : _from > _to ? "The from date is after the to date."
             : _to >= _from.AddYears(1) ? "Choose a year at most."
@@ -124,7 +122,6 @@ else
 
     private IEnumerable<(string, decimal)> EveryHour() => _hours.Select(h => ($"{h.Hour:00}:00", h.Amount));
 
-    // Days without sales are shown too, so a gap can be seen.
     private IEnumerable<(string, decimal)> EveryDay()
     {
         var sold = _days.ToDictionary(d => DateOnly.FromDateTime(d.Day), d => d.Amount);

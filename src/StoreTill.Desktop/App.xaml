@@ -4,7 +4,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- The colours must stay first, because Theme.cs swaps them. -->
+                <!-- Must stay first: Theme.cs swaps it. -->
                 <ResourceDictionary Source="Look/Light.xaml" />
                 <ResourceDictionary Source="Look/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>

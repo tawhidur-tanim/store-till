@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 
 namespace StoreTill.Core;
 
-/// <summary>Someone who works on the tills of one store.</summary>
 public record StaffMember(int Number, string Name, bool Manager, string PinHash);
 
 public static class Pin

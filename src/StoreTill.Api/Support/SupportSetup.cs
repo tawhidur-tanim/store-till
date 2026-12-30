@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace StoreTill.Api.Support;
 
-/// <summary>How adding or removing an account went. Problem is empty if it worked, and only adding gives a password.</summary>
 public record StaffChange(string? Password = null, string? Problem = null);
 
-/// <summary>Staff sign in with a name and password and get a cookie. Support can look, Admin can also set up and block tills.</summary>
 public static class SupportSetup
 {
     public const string Policy = "Support";
@@ -34,7 +32,6 @@ public static class SupportSetup
             if (!builder.Environment.IsDevelopment())
                 o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
         });
-        // Someone whose account is removed is signed out within a minute.
         builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
         builder.Services.AddAuthorizationBuilder().AddPolicy(Policy, p =>
             p.AddAuthenticationSchemes(IdentityConstants.ApplicationScheme).RequireRole("Support", "Admin"));
@@ -52,7 +49,6 @@ public static class SupportSetup
         app.MapRazorComponents<Page>().RequireAuthorization(Policy);
     }
 
-    /// <summary>Makes an account. Its password isn't kept anywhere else.</summary>
     public static async Task<StaffChange> AddStaffAsync(IServiceProvider services, string name, string role)
     {
         if (role is not ("Support" or "Admin"))

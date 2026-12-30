@@ -2,16 +2,11 @@ using System.Globalization;
 
 namespace StoreTill.Api.Support;
 
-/// <summary>Reads what was typed into the count and delivery forms.</summary>
 public static class StockForm
 {
     public const int MostItems = 500;
     public const int MostOfOne = 100_000;
 
-    /// <summary>
-    /// The number typed for each item, from the boxes and from lines of "barcode, number".
-    /// Where says which box or line it was, for the message.
-    /// </summary>
     public static List<(string Barcode, string Number, string Where)> Typed(IReadOnlyDictionary<string, string> boxes, string lines)
     {
         var typed = boxes.Select(b => (b.Key, b.Value.Trim(), $"Barcode {b.Key}")).ToList();
@@ -25,7 +20,6 @@ public static class StockForm
         return typed;
     }
 
-    /// <summary>Checks every one, and says all that is wrong at once.</summary>
     public static (Dictionary<string, int> Items, List<string> Problems) Read(
         List<(string Barcode, string Number, string Where)> typed, IReadOnlyDictionary<string, string> names, int least)
     {
@@ -47,7 +41,6 @@ public static class StockForm
         return (items, problems);
     }
 
-    /// <summary>A time typed in UK time, as UTC, or what is wrong with it.</summary>
     public static (DateTime Utc, string? Problem) Time(string typed, DateTime? now = null)
     {
         if (!DateTime.TryParseExact(typed, ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var uk)
@@ -63,12 +56,11 @@ public static class StockForm
             return (default, "That time was skipped when the clocks went forward.");
         }
         var present = now ?? DateTime.UtcNow;
-        // In the hour that happens twice, if the second time round is still to come, it was the first.
+        // 01:30 happens twice when the clocks go back.
         if (utc > present && UkTime.IsTwice(uk))
             utc = utc.AddHours(-1);
         return utc > present ? (default, "That time hasn't happened yet.") : (utc, null);
     }
 
-    // To the second, so what happens in the same minute stays in order.
     public static string Now => DateTime.UtcNow.ToUk().ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
 }

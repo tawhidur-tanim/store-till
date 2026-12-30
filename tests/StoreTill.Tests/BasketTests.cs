@@ -60,7 +60,6 @@ public class BasketTests
         var basket = new Basket();
         basket.Add(Socks);
 
-        // Half past midnight in British Summer Time is still the day before in UTC.
         var sale = basket.ToSale("0116", 1, PaymentMethod.Card, new DateTimeOffset(2026, 7, 2, 0, 30, 0, TimeSpan.FromHours(1)));
 
         Assert.Equal(new DateOnly(2026, 7, 2), sale.TradingDay);

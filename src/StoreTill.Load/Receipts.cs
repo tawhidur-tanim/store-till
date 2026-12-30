@@ -6,7 +6,6 @@ using StoreTill.Api.Support;
 
 namespace StoreTill.Load;
 
-/// <summary>Times the support page's receipt search on random receipts.</summary>
 public class Receipts(string connectionString)
 {
     private const int CannotOpenDatabase = 4060;
@@ -22,7 +21,6 @@ public class Receipts(string connectionString)
             return false;
         }
         var report = new TillReport(new DatabaseSettings(connectionString));
-        // The first hundred are a warm-up.
         foreach (var p in picked.Take(100))
             await report.ReceiptAsync(p.Store, p.Till, DateOnly.FromDateTime(p.Day), p.Receipt);
 
@@ -39,11 +37,9 @@ public class Receipts(string connectionString)
         return true;
     }
 
-    /// <summary>Picks numbers without reading the sales themselves, so the search has to find them on its own.</summary>
     private async Task<List<Printed>> PickAsync(int count)
     {
         await using var db = new SqlConnection(connectionString);
-        // Before any history is loaded there is no table, or not even a database.
         try
         {
             await db.OpenAsync();
@@ -54,7 +50,6 @@ public class Receipts(string connectionString)
         }
         if (await db.ExecuteScalarAsync<int?>("select object_id('dbo.planted_mistakes')") is null)
             return [];
-        // Every till has the same number of sales on a day, numbered from 1.
         var days = new List<(DateTime Day, int Last)>();
         foreach (var day in await db.QueryAsync<DateTime>("select distinct trading_day from dbo.planted_mistakes"))
             if (await db.ExecuteScalarAsync<int?>(

@@ -8,10 +8,8 @@ using StoreTill.Core;
 
 namespace StoreTill.Load;
 
-/// <summary>Times the sales report's queries, and saving a batch, with and without the daily totals.</summary>
 public class Timings(string connectionString)
 {
-    // The same report reading every sale instead of the daily totals.
     private const string EverySale = """
         (select s.store, s.trading_day, l.barcode, cast(l.quantity as bigint) as quantity, l.quantity * l.unit_price as amount
          from dbo.sales as s
@@ -69,8 +67,6 @@ public class Timings(string connectionString)
         return ((times[Runs / 2 - 1] + times[Runs / 2]) / 2, times[^1]);
     }
 
-    // Saves 200 sales as a till would. The daily totals part is timed by doing it again by itself,
-    // less the time the same batch takes without it. It is all undone at the end.
     private async Task SavingAsync(DateOnly day)
     {
         var shop = new Shop(1);
@@ -78,7 +74,7 @@ public class Timings(string connectionString)
         var date = day.ToDateTime(default);
         List<Sale> Batch() => shop.Day(TimingStore, 1, day, 220).Where(s => s.RefundOf is null).Take(200).ToList();
 
-        // Never completed, so nothing is kept.
+        // Not completed, so nothing is kept.
         using var undone = new TransactionScope(TransactionScopeOption.Required,
             new TransactionOptions { IsolationLevel = IsolationLevel.ReadCommitted, Timeout = TimeSpan.FromMinutes(10) },
             TransactionScopeAsyncFlowOption.Enabled);

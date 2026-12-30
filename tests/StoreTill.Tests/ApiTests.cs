@@ -19,7 +19,6 @@ public class ApiTests(SqlServer sql)
     private static readonly DateOnly Day = new(2026, 12, 24);
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    // Sold on the day, at this time of day.
     private static Sale NewSale(string store, PaymentMethod payment = PaymentMethod.Cash, decimal price = 8m, int till = 1) =>
         new(Guid.NewGuid(), store, till, Day, new DateTimeOffset(Day.ToDateTime(TimeOnly.FromDateTime(DateTime.UtcNow)), TimeSpan.Zero), payment, price, [new SaleLine("5000000000017", "White T-shirt", 1, price)]);
 
@@ -232,7 +231,6 @@ public class ApiTests(SqlServer sql)
         var sales = Enumerable.Range(1, 40).Select(i => NewSale($"M{i}")).ToList();
         await Task.WhenAll(sales.Select(SendAsync));
 
-        // Two copies of each refund, so half are resends.
         var refunds = sales.Select(s => s.Refund(s.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow)).ToList();
         var replies = await Task.WhenAll(refunds.Concat(refunds).Select(SendAsync));
 
@@ -286,7 +284,6 @@ public class ApiTests(SqlServer sql)
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { Store = "B15", TradingDay = Day };
         Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
 
-        // It went back to a card, so no cash left the till.
         await CountAsync("B15", 1, 0m);
         var clue = Assert.Single((await (await sql.TillClientAsync("B15")).GetFromJsonAsync<List<CashClue>>("banking/2026-12-24/clues", SqlServer.Json, Cancel))!);
         Assert.Equal((ClueKind.CashShouldBeCard, -8m), (clue.Kind, clue.Amount));
@@ -323,7 +320,6 @@ public class ApiTests(SqlServer sql)
     public async Task A_date_far_in_the_past_is_refused()
     {
         Assert.Equal(SaleResult.Invalid, await SendAsync(NewSale("A14") with { TradingDay = new DateOnly(1700, 1, 1) }));
-        // A day either side is as far as a time zone can move it.
         var sale = NewSale("A14");
         Assert.Equal(SaleResult.Stored, await SendAsync(sale with { Id = Guid.NewGuid(), TradingDay = Day.AddDays(1) }));
         Assert.Equal(SaleResult.Invalid, await SendAsync(sale with { TradingDay = Day.AddDays(2) }));
@@ -340,7 +336,7 @@ public class ApiTests(SqlServer sql)
     }
 }
 
-// A batch that starts to arrive and then stops, as on a very slow line.
+// A batch that stops part way, like a very slow line.
 internal sealed class SlowBatch : HttpContent
 {
     public TaskCompletionSource Started { get; } = new();

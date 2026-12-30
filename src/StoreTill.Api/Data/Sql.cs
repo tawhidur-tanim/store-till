@@ -5,20 +5,18 @@ using StoreTill.Core;
 
 namespace StoreTill.Api.Data;
 
-/// <summary>What more than one store needs.</summary>
 internal static class Sql
 {
     public const int DuplicateKey = 2627;
     public const int Deadlock = 1205;
 
-    // Dapper sends times as the old datetime type, which can be 2 ms out.
+    // Dapper sends the old datetime type, which can be 2 ms out.
     public static void UsePreciseTimes() => SqlMapper.AddTypeMap(typeof(DateTime), DbType.DateTime2);
 
-    /// <summary>A read that stops if whoever asked for it has gone.</summary>
     public static async Task<List<T>> ReadAsync<T>(this SqlConnection db, string sql, object? values, CancellationToken cancel) =>
         (await OrCancelled(db.QueryAsync<T>(new CommandDefinition(sql, values, cancellationToken: cancel)), cancel)).AsList();
 
-    // SqlClient can report a cancelled read as a SqlException or an InvalidOperationException, which would be logged as an error.
+    // A cancelled read can throw either of these.
     public static async Task<T> OrCancelled<T>(Task<T> read, CancellationToken cancel)
     {
         try
@@ -31,13 +29,10 @@ internal static class Sql
         }
     }
 
-    // store is varchar. Sending it as nvarchar would stop SQL Server using the index properly.
+    // store is varchar. As nvarchar the index isn't used.
     public static DbString Ansi(string? value) => new() { Value = value, IsAnsi = true, Length = 10 };
 
-    /// <summary>
-    /// Adds the sales in @new to the daily totals. Refunds are negative.
-    /// holdlock, so two tills selling an item for the first time that day can't both insert its row.
-    /// </summary>
+    // holdlock, so two tills can't both insert an item's first row.
     public const string AddToDailyItems = """
         merge dbo.daily_items with (holdlock) as d
         using (select s.store, s.trading_day, l.barcode, sum(cast(l.quantity as bigint)) as quantity, sum(l.quantity * l.unit_price) as amount
@@ -53,10 +48,7 @@ internal static class Sql
             values (sold.store, sold.trading_day, sold.barcode, sold.quantity, sold.amount);
         """;
 
-    /// <summary>
-    /// Takes the sales in @new off the stock. Only counted items change, and only for what happened after the count,
-    /// by the earlier of the till's time and head office's. Refunds are negative, so they add. Needs the shop's lock.
-    /// </summary>
+    // Only counted items, and only what happened after the count. Needs the shop's lock.
     public const string TakeFromStock = """
         update t
         set quantity -= sold.quantity
@@ -71,7 +63,6 @@ internal static class Sql
           on sold.store = t.store and sold.barcode = t.barcode;
         """;
 
-    /// <summary>Splits a big batch, so one till can't hold the shop's lock for long. Sending a batch again is safe.</summary>
     public static IEnumerable<List<Sale>> Parts(IEnumerable<Sale> sales)
     {
         var part = new List<Sale>();
@@ -90,11 +81,7 @@ internal static class Sql
             yield return part;
     }
 
-    /// <summary>
-    /// Runs the work in one transaction, holding the shop's lock, so one shop's sales and stock change one at a time.
-    /// Every path takes the lock first and then the tables in the same order. See Lock order in docs/spec.md.
-    /// If SQL Server stops it because of a deadlock, or another copy got in first, it is done again.
-    /// </summary>
+    // Lock order is in docs/spec.md. Retried after a deadlock.
     public static async Task<T> InStoresAsync<T>(DatabaseSettings settings, IEnumerable<string> stores, Func<SqlConnection, SqlTransaction, Task<T>> work)
     {
         for (var attempt = 1; ; attempt++)
@@ -117,7 +104,6 @@ internal static class Sql
         }
     }
 
-    /// <summary>Held until the transaction ends.</summary>
     private static async Task LockStoreAsync(SqlConnection db, string store, SqlTransaction transaction)
     {
         var result = await db.ExecuteScalarAsync<int>("""

@@ -8,7 +8,6 @@ public static class SaleRules
 
     public static bool IsMoney(decimal amount) => amount == decimal.Round(amount, 2) && Math.Abs(amount) < 10_000_000;
 
-    /// <summary>Returns what is wrong with the sale, or null if it can be stored.</summary>
     public static string? Check(Sale sale)
     {
         if (sale.Id == Guid.Empty)
@@ -19,8 +18,7 @@ public static class SaleRules
             return "The till number is missing.";
         if (!Sale.IsSensible(sale.TradingDay) || !Sale.IsSensible(DateOnly.FromDateTime(sale.SoldAt.UtcDateTime)))
             return "The date is wrong.";
-        // A till takes both from one reading of its clock, so they can't be more than a day apart, however wrong it is.
-        // Stock relies on it, as a count looks for the sales after it by their day.
+        // The till takes both from one clock reading. Stock counts rely on it.
         if (Math.Abs(sale.TradingDay.DayNumber - DateOnly.FromDateTime(sale.SoldAt.UtcDateTime).DayNumber) > 1)
             return "The day does not match the time of the sale.";
         if (!Enum.IsDefined(sale.Payment))

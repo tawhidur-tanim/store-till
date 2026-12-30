@@ -7,7 +7,6 @@ using StoreTill.Api.Data;
 
 namespace StoreTill.Api;
 
-/// <summary>Reads "Authorization: Till id.key" and finds out which till is calling.</summary>
 public class TillSignIn(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, Tills tills)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {

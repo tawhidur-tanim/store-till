@@ -4,7 +4,6 @@ namespace StoreTill.Core;
 
 public record CashCount(decimal Counted, string CountedBy);
 
-/// <summary>What one till took in a day, less refunds. Counted and Difference are empty until someone counts the cash.</summary>
 public record TillTotals(int Till, int Sales, decimal Cash, decimal Card, decimal? Counted, string? CountedBy, bool SoldSinceCount = false)
 {
     public const string CountAgain = "Sales were made after this count. Count again.";
@@ -13,10 +12,8 @@ public record TillTotals(int Till, int Sales, decimal Cash, decimal Card, decima
 
 public enum ClueKind { EnteredTwice, CashShouldBeCard, CardShouldBeCash, DigitsSwapped, OneNote }
 
-/// <summary>Something that would explain the difference exactly. It is a place to look, not proof.</summary>
 public record CashClue(ClueKind Kind, decimal Amount, DateTimeOffset? SoldAt = null, string? Items = null);
 
-/// <summary>Mistakes in the count itself, which no sale will show.</summary>
 public static class CountMistakes
 {
     private static readonly decimal[] Notes = [5, 10, 20, 50];

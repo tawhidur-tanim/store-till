@@ -4,10 +4,8 @@ using Microsoft.Data.Sqlite;
 
 namespace StoreTill.Client;
 
-/// <summary>The colour of the status light. The words beside it say what is going on.</summary>
 public enum Health { Good, Warning, Bad }
 
-/// <summary>Sends waiting sales to head office and shows whether the till is online.</summary>
 public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvider clock, ITillLog log) : ObservableObject
 {
     private static readonly TimeSpan CheckInEvery = TimeSpan.FromMinutes(5);
@@ -16,15 +14,14 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
     [ObservableProperty] private Health _health = Health.Warning;
     [ObservableProperty] private bool _keyRefused;
     private Task _running = Task.CompletedTask;
-    // Timestamps, because waits timed by the date would stretch when someone corrects a fast clock.
+    // Timestamps, so correcting the clock doesn't stretch a wait.
     private long? _busyFrom, _checkedInAt, _warnedAt;
     private TimeSpan _busyFor;
-    // So a fault that comes back every ten seconds is written once.
+    // So a repeating fault is logged once.
     private string? _fault;
 
     public bool AllSent => sales.Count(SaleState.Waiting) == 0;
 
-    /// <summary>How long to leave it before trying again.</summary>
     public TimeSpan Wait { get; private set; } = TimeSpan.FromSeconds(10);
 
     public async Task KeepRunningAsync()
@@ -36,7 +33,6 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
         }
     }
 
-    /// <summary>If it is already running, this waits for that run instead of starting another.</summary>
     public Task RunAsync() => _running.IsCompleted ? _running = SendAsync() : _running;
 
     private async Task SendAsync()
@@ -60,18 +56,18 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
             Show("Head office busy");
             return;
         }
-        // The random part stops every till coming back at the same moment.
+        // So tills don't all come back at once.
         var random = TimeSpan.FromSeconds(Random.Shared.NextDouble() * 5);
         try
         {
             var checkInDue = Passed(CheckInEvery, _checkedInAt);
-            // Sent first as well, so support sees how much is waiting even when uploads fail.
+            // First, so support sees what is waiting even if uploads fail.
             if (!AllSent && checkInDue && Passed(CheckInEvery, _warnedAt))
             {
                 _warnedAt = clock.GetTimestamp();
                 await TrySendStatusAsync();
             }
-            // With nothing to send, this is how the till finds out the network has gone.
+            // How the till notices the network has gone.
             if (AllSent && !checkInDue)
                 await headOffice.PingAsync();
             await headOffice.UploadAsync();
@@ -104,7 +100,6 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
                 _ => "Head office has a problem"
             }, KeyRefused ? Health.Bad : Health.Warning);
         }
-        // Something wrong in the till itself. It is written down and tried again, and the sales stay waiting.
         catch (Exception e) when (e is not SqliteException)
         {
             Wait = TimeSpan.FromSeconds(10) + random;
@@ -125,7 +120,7 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
         }
         catch (Exception e) when (HeadOffice.IsNetworkProblem(e))
         {
-            // The upload that follows shows what is wrong.
+            // The upload will show the problem.
         }
     }
 
@@ -133,7 +128,6 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
     {
         var waiting = sales.Count(SaleState.Waiting);
         var refused = sales.Count(SaleState.Refused);
-        // Green only when nothing is left behind.
         Health = waiting + refused > 0 && health == Health.Good ? Health.Warning : health;
         Status = state
             + (waiting > 0 ? $", {waiting} waiting to upload" : "")

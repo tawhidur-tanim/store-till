@@ -22,7 +22,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        // Otherwise the app would end when the set-up window closes.
+        // By default, closing the set-up window would end the whole app.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         var folder = Environment.GetEnvironmentVariable("STORE_TILL_FOLDER")
@@ -101,7 +101,6 @@ public partial class App : Application
         await till.Sync.KeepRunningAsync();
     }
 
-    /// <summary>Asks for a code from support. Returns false if the window was closed.</summary>
     public bool Enrol()
     {
         var enrol = new EnrolViewModel(_http, _key, _log);

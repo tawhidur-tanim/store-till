@@ -8,7 +8,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Load;
 
-/// <summary>Fills the database with past sales, and plants cash mistakes whose cause is known.</summary>
 public class History(string connectionString)
 {
     private static readonly string[] SaleColumns = ["id", "store", "till", "trading_day", "sold_at", "payment", "total", "refund_of", "receipt"];
@@ -16,15 +15,13 @@ public class History(string connectionString)
     private static readonly string[] CountColumns = ["store", "trading_day", "till", "counted", "counted_by"];
     private static readonly string[] MistakeColumns = ["store", "trading_day", "till", "kind", "sale_id"];
 
-    // Sales are made up in parallel but written by one day at a time. Big parallel writes deadlock on table locks.
+    // Big parallel writes deadlock.
     private readonly SemaphoreSlim _writer = new(1);
 
     public async Task LoadAsync(DateOnly lastDay, int days, int salesPerTill)
     {
         await PrepareAsync();
-        // Puts back any keys missing after a load that was stopped halfway.
         await RunAsync(CreateIdIndex);
-        // A day is saved all at once or not at all, so the days already there can be skipped.
         var dates = new List<DateOnly>();
         await using (var db = new SqlConnection(connectionString))
             foreach (var day in Enumerable.Range(0, days).Select(d => lastDay.AddDays(d - days + 1)))
@@ -55,7 +52,7 @@ public class History(string connectionString)
         Console.WriteLine($"Loaded {loaded:N0} sales in {watch.Elapsed.TotalSeconds:N0} s.");
     }
 
-    // Ids are random, so adding them to their index one by one gets slower as it grows. It is quicker to build it at the end.
+    // Faster to build this index at the end.
     private const string DropIdIndex = """
         alter table dbo.sale_lines drop constraint if exists fk_sale_lines_sales;
         alter table dbo.sales drop constraint if exists fk_sales_refund_of;
@@ -97,7 +94,6 @@ public class History(string connectionString)
                 insert into dbo.products (barcode, name, price) values (@Barcode, @Name, @Price)
             """, Shop.Products);
 
-        // Support can only open a till that is listed. These have no key, so nothing can send sales as them.
         var tills =
             from store in Enumerable.Range(1, Shop.Stores)
             from till in Enumerable.Range(1, Shop.TillsPerStore)
@@ -109,7 +105,6 @@ public class History(string connectionString)
             """, tills);
     }
 
-    /// <summary>One day for every store, saved in one transaction.</summary>
     private async Task<int> LoadDayAsync(DateOnly day, int salesPerTill)
     {
         var date = day.ToDateTime(default);
@@ -127,7 +122,6 @@ public class History(string connectionString)
                 var made = shop.Day(store, till, day, salesPerTill);
                 var cash = made.Where(s => s.Payment == PaymentMethod.Cash).Sum(s => s.Total);
 
-                // 1 till in 20 has a mistake each day. The sale keeps what was entered, and the cash shows what happened.
                 if (random.Next(20) == 0)
                 {
                     var wrong = made[random.Next(made.Count)];

@@ -15,7 +15,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Tests;
 
-/// <summary>Tests that would get in the way of the others, so they run by themselves.</summary>
 [CollectionDefinition(DisableParallelization = true)]
 public class Alone;
 
@@ -63,7 +62,6 @@ public class AloneTests(SqlServer sql)
         }
     }
 
-    // Store 0116 as if it were new, whatever other tests left in it.
     private const string EmptyShop = """
         delete from dbo.sale_lines where sale_id in (select id from dbo.sales where store = '0116');
         delete from dbo.sales where store = '0116';
@@ -82,7 +80,6 @@ public class AloneTests(SqlServer sql)
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync(EmptyShop);
         var stock = new StockStore(sql.Db);
-        // Before anything was counted, and after the time the demo's count is dated.
         await stock.DeliverAsync(Guid.NewGuid(), "0116", "DN-7", new DateTime(2026, 6, 15, 8, 0, 0, DateTimeKind.Utc), [new("5000000000017", 12)], "Sam");
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), cancel);
 
@@ -137,7 +134,6 @@ public class AloneTests(SqlServer sql)
         await RunAsync("2026-06-15T18:00:00");
         if (!countedFirst)
         {
-            // Towels nearly gone and the refunded jeans back on the shelf.
             Assert.Equal([33, 22, 26, 24, 2], (await KeptAsync()).Select(k => (int)k.Item2));
             Assert.Empty(await stock.ToRecountAsync("0116", Cancel));
         }
@@ -208,7 +204,7 @@ public class AloneTests(SqlServer sql)
         }
     }
 
-    // Here because its lock is on the whole staff table, so another test could be the one found waiting.
+    // In Alone because the lock is on the whole staff table.
     [Fact]
     public async Task A_cancelled_read_logs_no_error()
     {
@@ -220,7 +216,6 @@ public class AloneTests(SqlServer sql)
         var till = app.CreateClient();
         var key = await sql.KeyAsync("T91", 1);
         till.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Till", $"{key.Id}.{key.Key}");
-        // Holds the staff list, so the read is still waiting when the till gives up.
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);
         await using var held = await db.BeginTransactionAsync(Cancel);
@@ -236,7 +231,7 @@ public class AloneTests(SqlServer sql)
         Assert.Empty(errors.Lines);
     }
 
-    // The check goes through every shop, so it would also repair what another test has just broken.
+    // The check goes through every shop, so it runs alone.
     [Fact]
     public async Task The_nightly_check_fixes_and_logs_totals()
     {
@@ -271,13 +266,12 @@ public class AloneTests(SqlServer sql)
         var database = new RefundStore(sql.Db);
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.OpenAsync(Cancel);
-        // Stops the first copy after it has found no sale, before its exception is written.
+        // Holds the first copy before its exception is written.
         await using var hold = await db.BeginTransactionAsync(Cancel);
         await db.ExecuteAsync("select count(*) from dbo.refund_exceptions with (tablockx, holdlock)", transaction: hold);
 
         var first = database.SaveRefundAsync(refund);
         await Task.Delay(1000, Cancel);
-        // The sale waits for the store's lock, which the refund holds.
         var arriving = new SaleStore(sql.Db).SaveSalesAsync([sale]);
         var second = database.SaveRefundAsync(refund);
         await Task.Delay(1000, Cancel);
@@ -302,7 +296,7 @@ public class AloneTests(SqlServer sql)
         Task<SaleReply> saving;
         await using (var other = await db.BeginTransactionAsync(Cancel))
         {
-            // The refund takes the store's lock, then waits for this table. Asking for that lock now is a deadlock.
+            // Asking for the shop's lock now is a deadlock.
             await db.ExecuteAsync("select count(*) from dbo.refund_exceptions with (tablockx, holdlock)", transaction: other);
             saving = database.SaveRefundAsync(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, DateTimeOffset.UtcNow));
             await db.UntilBlockingAsync(other);
@@ -321,7 +315,7 @@ public class AloneTests(SqlServer sql)
         SqlConnection.ClearAllPools();
         var database = new DatabaseSetup(sql.Db);
 
-        // Put back whatever happens, or every test after this one would run without it.
+        // Or every later test would run without it.
         try
         {
             await using var someone = new SqlConnection(sql.ConnectionString);
@@ -338,7 +332,6 @@ public class AloneTests(SqlServer sql)
         Assert.True(await master.ExecuteScalarAsync<bool>("select is_read_committed_snapshot_on from sys.databases where name = 'store_till_test'"));
     }
 
-    /// <summary>Says how a request ended.</summary>
     private sealed class Finished(TaskCompletionSource<int> status) : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>

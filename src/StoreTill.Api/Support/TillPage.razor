@@ -20,7 +20,7 @@
             <input type="hidden" name="after" value="@(_events.FirstOrDefault()?.Id ?? 0)" />
             <button>Make a set-up code</button>
         </form>
-        @* Only hidden when blocked, so a second click still has a form to go to. *@
+        @* Hidden, not removed, so a second click still has a form. *@
         <form method="post" hidden="@(_till.Problem == "Blocked")" @formname="block" @onsubmit="() => BlockAsync(context.User.Identity!.Name!)">
             <AntiforgeryToken />
             <button>Block this till</button>
@@ -187,7 +187,6 @@ else
         _clues = await Cash.ExplainAsync(Store, _day, _totals, cancel);
         _ahead = await Report.DatedAheadAsync(Store, Till, _day, cancel);
         _refunds = (await Report.RefundsAsync(Store, Till, _day, cancel)).ToList();
-        // The printed number starts with the store and till. Either form will do.
         var typed = Receipt?.Trim() ?? "";
         var start = $"{Store}-{Till}-";
         if (int.TryParse(typed.StartsWith(start) ? typed[start.Length..] : typed, out _number))
@@ -206,7 +205,6 @@ else
     private async Task BlockAsync(string who)
     {
         await Tills.BlockAsync(Store, Till, who);
-        // Otherwise refreshing the page would send the form again.
         Navigation.NavigateTo($"/support/tills/{Uri.EscapeDataString(Store)}/{Till}");
     }
 }

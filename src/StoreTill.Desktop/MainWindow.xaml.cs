@@ -17,24 +17,22 @@ public partial class MainWindow : Window
         ThemeButton.DataContext = theme;
     }
 
-    // A scanner types into whatever has the focus, so it has to go back to the barcode box after each click.
+    // A scanner types into whatever has the focus.
     private void BackToBarcode(object sender, RoutedEventArgs e) => BarcodeBox.Focus();
 
-    // A name stays in the box after Enter or Add. Selected, the next scan or typing replaces it.
     private void SelectName(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
             BarcodeBox.SelectAll();
     }
 
-    // The click comes before the command, so this waits for it.
+    // The click comes before the command.
     private void AddTyped(object sender, RoutedEventArgs e)
     {
         BarcodeBox.Focus();
         Dispatcher.BeginInvoke(DispatcherPriority.Input, BarcodeBox.SelectAll);
     }
 
-    // As many tiles in a row as fit.
     private void FitTiles(object sender, SizeChangedEventArgs e)
     {
         ((UniformGrid)sender).Columns = Math.Max(2, (int)(e.NewSize.Width / 140));
@@ -46,7 +44,7 @@ public partial class MainWindow : Window
 
     private Control PadBox => PinBox.IsFocused ? PinBox : NumberBox;
 
-    // Sent as typing, so the caret and the longest PIN work as they do with the keyboard.
+    // Sent as typing, so the caret and max length work.
     private void PadDigit(object sender, RoutedEventArgs e)
     {
         var box = PadBox;
@@ -95,13 +93,13 @@ public partial class MainWindow : Window
         FocusLater(NumberBox);
     }
 
-    // A password box can't be bound to the view model.
+    // A PasswordBox can't be bound.
     private void ManagerPinChanged(object sender, RoutedEventArgs e) => Till.Refunds.ManagerPin = ManagerPinBox.Password;
 
-    // The click comes before the refund runs, so this waits until it has used the PIN.
+    // Cleared after the refund has read it.
     private void ClearManagerPin(object sender, RoutedEventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Input, ManagerPinBox.Clear);
 
-    // The box can't take the focus until it is on the screen.
+    // It can't take focus until it is shown.
     private void FocusLater(Control box) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () => box.Focus());
 
     private async void EnterCode(object sender, RoutedEventArgs e)
@@ -112,7 +110,7 @@ public partial class MainWindow : Window
 
     private void TabChanged(object sender, SelectionChangedEventArgs e)
     {
-        // Lists inside the tabs raise this event too.
+        // Lists inside the tabs raise this too.
         if (e.OriginalSource != Tabs || DataContext is not TillViewModel till)
             return;
         ManagerPinBox.Clear();

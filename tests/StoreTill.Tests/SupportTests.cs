@@ -10,7 +10,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Tests;
 
-/// <summary>Uses the support pages the way a browser does: open the page, then send its form with its hidden fields.</summary>
 public partial class SupportTests(SqlServer sql)
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -169,7 +168,6 @@ public partial class SupportTests(SqlServer sql)
         Assert.NotNull(await sql.Tills.CheckAsync(key.Id, key.Key));
     }
 
-    // This time of day, on that day.
     private static DateTimeOffset On(DateOnly day) => new(day.ToDateTime(TimeOnly.FromDateTime(DateTime.UtcNow)), TimeSpan.Zero);
 
     [Fact]
@@ -220,7 +218,6 @@ public partial class SupportTests(SqlServer sql)
         var wrongTotal = sale with { Id = Guid.NewGuid(), Total = 1_000_000_000m, Receipt = 8 };
         Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
         await SendAsync(sale with { Total = 9m }, wrongTotal);
-        // Sent again when the reply was lost.
         await SendAsync(sale with { Total = 9m }, wrongTotal);
 
         var page = WebUtility.HtmlDecode(await (await SignInAsync("Support")).GetStringAsync("/support/tills/S16/1", Cancel));
@@ -238,7 +235,6 @@ public partial class SupportTests(SqlServer sql)
         Task SendAsync(params Sale[] sales) => api.PostAsJsonAsync("sales", sales, Cancel);
         await SendAsync(sale with { Total = 9m }, other);
         await SendAsync(sale);
-        // A different sale with an id that is taken stays on the list.
         await SendAsync(other with { Payment = PaymentMethod.Card });
 
         var refused = await new TillReport(sql.Db).RefusedAsync("S20", 1, Cancel);
@@ -262,7 +258,7 @@ public partial class SupportTests(SqlServer sql)
     [Fact]
     public async Task The_sales_report_matches_and_checks_dates()
     {
-        // Years of their own, so no other test's sales are in the report for all stores.
+        // Years no other test uses.
         var day = new DateOnly(2020, 6, 10);
         Sale Sale(string store, int hour, string barcode, string name, int quantity, decimal price) =>
             new(Guid.NewGuid(), store, 1, day, new DateTimeOffset(2020, 6, 10, hour, 30, 0, TimeSpan.Zero), PaymentMethod.Cash,
@@ -279,10 +275,8 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("<td>£86.00</td><td>1, £40.00</td><td>£46.00</td><td>4</td>", page);
         Assert.Contains("<th scope=\"row\">Tue 9 Jun</th><td aria-hidden=\"true\"><span style=\"width: 0%\"></span></td><td>£0.00</td>", page);
         Assert.Contains("<th scope=\"row\">Wed 10 Jun</th><td aria-hidden=\"true\"><span style=\"width: 100%\"></span></td><td>£46.00</td>", page);
-        // Best first and worst first. product names come from the product list, and a barcode that isn't on it is shown as it is.
         Assert.Contains("<td>s27-1</td><td class=\"number\">1</td><td class=\"number\">£40.00</td></tr><tr><td>s27-2</td><td class=\"number\">3</td><td class=\"number\">£6.00</td>", page);
         Assert.Contains("<td>s27-2</td><td class=\"number\">3</td><td class=\"number\">£6.00</td></tr><tr><td>s27-1</td><td class=\"number\">1</td><td class=\"number\">£40.00</td>", page);
-        // 08:30 UTC is 09:30 in London in June. The refund was made at the same time as the sale.
         Assert.Contains("<th scope=\"row\">09:00</th>", page);
         Assert.Contains("<td>£40.00</td></tr><tr><th scope=\"row\">14:00</th>", page);
 
@@ -325,7 +319,6 @@ public partial class SupportTests(SqlServer sql)
         await SellAsync(1, PaymentMethod.Cash, 28m);
         await SellAsync(1, PaymentMethod.Cash, 8m, refund: true);
         await SellAsync(2, PaymentMethod.Card, 12m);
-        // A refund whose sale never arrived is kept as an exception.
         await SellAsync(2, PaymentMethod.Cash, 5m, unknown: true);
         await sql.KeyAsync("S22", 3);
         await CountAsync(1, 20m);
@@ -371,7 +364,6 @@ public partial class SupportTests(SqlServer sql)
         Assert.Contains("<td>Total so far</td>", page);
         Assert.Contains("Not all sales are in", page);
 
-        // What a till says now has nothing to do with a day long before.
         page = await PageAsync(today.AddDays(-10));
         Assert.DoesNotContain("waiting", page);
         Assert.Contains("<td>Total</td>", page);
@@ -429,7 +421,6 @@ public partial class SupportTests(SqlServer sql)
     public async Task The_demo_day_has_no_sales_in_the_future(string now, string lastSale)
     {
         await using var db = new SqlConnection(sql.ConnectionString);
-        // The times are UTC, an hour behind the shop's in June. Each case is its own day.
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "demo.sql"), Cancel);
         var at = DateTime.Parse(now).AddHours(-1);
         await db.ExecuteAsync(script.Replace("sysutcdatetime() at", $"cast('{at:s}' as datetime2) at"));
@@ -439,7 +430,6 @@ public partial class SupportTests(SqlServer sql)
 
         Assert.Equal(18, count);
         Assert.Equal(DateTime.Parse(lastSale).AddHours(-1), last);
-        // The cash check docs/running.md describes still works.
         var sales = new CashStore(sql.Db);
         var date = DateOnly.FromDateTime(DateTime.Parse(now));
         var cash = Assert.Single(await sales.DayAsync("0116", date, Cancel)).Cash;
@@ -463,7 +453,6 @@ public partial class SupportTests(SqlServer sql)
         Assert.Equal("Clock wrong", await SendAsync(1, At(10)));
         Assert.Equal("Clock wrong", await SendAsync(2, At(-10)));
         Assert.Null(await SendAsync(3, At(2)));
-        // An older till doesn't send the time.
         Assert.Null(await SendAsync(4, new { version = "1.0.0", waiting = 0, refused = 0 }));
     }
 
@@ -473,7 +462,6 @@ public partial class SupportTests(SqlServer sql)
         using var api = await sql.TillClientAsync("S18");
         Sale Sale(int minutes) => new(Guid.NewGuid(), "S18", 1, UkTime.Today, DateTimeOffset.UtcNow.AddMinutes(minutes), PaymentMethod.Cash, 8m, [new SaleLine("1", "T-shirt", 1, 8m)]);
         await api.PostAsJsonAsync("sales", new[] { Sale(10), Sale(2), Sale(-60) }, Cancel);
-        // A refund that is kept as an exception, because its sale isn't here.
         var unknown = Sale(10);
         await api.PostAsJsonAsync("sales", new[] { unknown.Refund(unknown.Lines[0], 1, PaymentMethod.Cash, unknown.SoldAt) with { TradingDay = unknown.TradingDay } }, Cancel);
 
@@ -534,7 +522,6 @@ public partial class SupportTests(SqlServer sql)
         Assert.Equal((101, "Alex", true), (alex.Number, alex.Name, alex.Manager));
         Assert.True(Pin.Matches(PinShown().Match(page).Groups[1].Value, alex.PinHash));
 
-        // Refreshing the page sends the same form again.
         page = await (await SendFormAsync(admin, "/support/stores/S8/staff", "add", ("Form.After", "100"), ("Form.Name", "Alex"))).Content.ReadAsStringAsync(Cancel);
         Assert.Contains("nobody was added", page);
         Assert.Contains("If it was this person, remove them and add them again.", page);

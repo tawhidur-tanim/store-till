@@ -9,7 +9,7 @@ public partial class EnrolWindow : Window
     {
         InitializeComponent();
         DataContext = enrol;
-        // Closing now would lose the key that is on its way.
+        // Closing now would lose the key.
         Closing += (_, e) => e.Cancel = enrol.EnrolCommand.IsRunning && enrol.Key is null;
         enrol.PropertyChanged += (_, e) =>
         {

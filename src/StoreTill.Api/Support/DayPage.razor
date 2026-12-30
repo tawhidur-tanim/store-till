@@ -52,7 +52,6 @@
             <td>@_refunds.Sum(x => x.Number)</td>
             <td>@_refunds.Sum(x => x.Value).ToString("C")</td>
             <td>@Kept(_refunds.Sum(x => x.Kept), _refunds.Sum(x => x.KeptValue))</td>
-            @* A total of only some of the tills would look like a shortage, or hide one. *@
             @if (Behind())
             {
                 <td></td>
@@ -87,7 +86,6 @@
     {
         var cancel = Context.CancelIfGone();
         _day = DateOnly.TryParse(Day, out var day) ? day : UkTime.Today;
-        // Store codes are 10 characters at most, and a longer one would be cut to fit.
         if (Store.Length > 10)
             return;
         _totals = (await Cash.DayAsync(Store, _day, cancel)).ToList();
@@ -96,8 +94,6 @@
         _tills = _status.Select(t => t.Till).Union(_totals.Select(t => t.Till)).Order().ToList();
     }
 
-    // What a till says about itself is as of now. It matters from the day before it was last heard from,
-    // as sales can wait overnight. Older days are left alone.
     private TillRow? Status(int till) =>
         _status.SingleOrDefault(t => t.Till == till) is { LastSeen: { } seen } status && _day >= DateOnly.FromDateTime(seen.ToUk()).AddDays(-1)
             ? status
@@ -107,10 +103,9 @@
     {
         if (Status(till) is not { } status)
             return false;
-        // Counted, with nothing sold since and nothing waiting, its day is finished even if it has been closed.
         if (status.Waiting == 0 && _totals.Any(x => x.Till == till && x.Counted is not null && !x.SoldSinceCount))
             return false;
-        // A blocked till can send nothing more, so it only matters up to the day after it was last heard from.
+        // A blocked till can send nothing more.
         if (status.Problem == "Blocked")
             return _day <= DateOnly.FromDateTime(status.LastSeen!.Value.ToUk()).AddDays(1);
         return status.Waiting > 0 || status.Problem == "Not heard from";

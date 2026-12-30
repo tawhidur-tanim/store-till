@@ -17,7 +17,7 @@ builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 5_000_000);
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
-    // Without this a sale with no payment method would count as cash.
+    // Otherwise a sale with no payment method counts as cash.
     o.SerializerOptions.RespectRequiredConstructorParameters = true;
     o.SerializerOptions.RespectNullableAnnotations = true;
 });
@@ -33,8 +33,8 @@ var connectionString = builder.Configuration.GetConnectionString("StoreTill")
 builder.Services.AddStores(connectionString);
 builder.Services.AddServices();
 
-// Everything needs a till's key unless it says otherwise.
 builder.Services.AddAuthentication(TillSignIn.Name).AddScheme<AuthenticationSchemeOptions, TillSignIn>(TillSignIn.Name, null);
+// Everything needs a till's key unless it says otherwise.
 builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder(TillSignIn.Name).RequireAuthenticatedUser().Build());
 builder.AddSupportDesk(connectionString);
 
@@ -46,14 +46,12 @@ builder.Services.AddRateLimiter(o =>
         SaleEndpoints.TryLater(context.HttpContext);
         return ValueTask.CompletedTask;
     };
-    // Batches still arriving or waiting are held in memory, so there is a limit on those too.
     o.AddConcurrencyLimiter("arriving", limit => limit.PermitLimit = 500);
-    // So one till's key can't take all of those. A till only ever sends one or two things at a time.
+    // So one till's key can't use up every upload slot.
     var perTill = builder.Configuration.GetValue("UploadsPerTill", 4);
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => context.User.FindFirstValue("store") is { } store
         ? RateLimitPartition.GetConcurrencyLimiter($"{store} {context.User.Till()}", _ => new ConcurrencyLimiterOptions { PermitLimit = perTill })
         : RateLimitPartition.GetNoLimiter(""));
-    // Slows down anyone guessing codes or passwords, without holding up anyone else.
     o.AddPolicy("enrol", context => PerAddress(context, 20));
     var signIns = builder.Configuration.GetValue("SignInsPerMinute", 60);
     o.AddPolicy("sign-in", context => PerAddress(context, signIns));
@@ -65,7 +63,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
     StatusCodeSelector = e => e is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError
 });
 app.UseStatusCodePages();
-// The key is checked first, so nobody else can use up the upload slots.
+// Checked first, so strangers can't use up upload slots.
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -74,11 +72,9 @@ app.UseAntiforgery();
 if (app.Environment.IsDevelopment())
     await app.Services.GetRequiredService<DatabaseSetup>().CreateAsync();
 
-// Such as "StoreTill.Api code 0116 1". The commands are in Commands.cs.
 if (await app.RunCommandAsync(args))
     return;
 
-// What a till can call, at /openapi/v1.json.
 if (app.Environment.IsDevelopment())
     app.MapOpenApi().AllowAnonymous();
 app.MapTills();

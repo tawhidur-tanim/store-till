@@ -4,7 +4,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Client;
 
-/// <summary>Who is using the till.</summary>
 public partial class SignInViewModel(StaffCheck check) : ObservableObject
 {
     [ObservableProperty] private string _number = "";

@@ -4,11 +4,8 @@ using StoreTill.Core;
 
 namespace StoreTill.UnitTests;
 
-// Head office's stores, held in memory.
-
 public class FakeSaleStore : ISaleStore, IRefundStore
 {
-    /// <summary>What was saved, in the order it was saved.</summary>
     public List<Sale> Saved { get; } = [];
     public List<(Sale Sale, string Reason)> Refused { get; } = [];
     public Func<Sale, SaleResult> Result { get; set; } = _ => SaleResult.Stored;
@@ -38,7 +35,6 @@ public class FakeCashStore : ICashStore
     public List<TillTotals> Totals { get; } = [];
     public List<CashCount> Counts { get; } = [];
 
-    /// <summary>The difference asked about, if clues were looked for.</summary>
     public decimal? LookedFor { get; private set; }
 
     public Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day, CancellationToken cancel = default) => Task.FromResult<IEnumerable<TillTotals>>(Totals);

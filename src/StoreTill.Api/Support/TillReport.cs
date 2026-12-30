@@ -13,11 +13,9 @@ public record RefundTotal(int Till, int Number, decimal Value, int Kept, decimal
 public record RefusedRow(int? Receipt, DateTime TradingDay, decimal? Total, string Reason);
 public record TillEvent(long Id, DateTime At, string What, string Who);
 
-/// <summary>What support needs to know about the tills.</summary>
 public class TillReport(DatabaseSettings settings)
 {
-    // Tills report every five minutes, so three missed reports means something is wrong.
-    // A till sends 200 sales at a time, so only a few should ever be waiting. 100 is hours of selling that haven't arrived.
+    // Tills report every 5 minutes and send 200 sales at a time.
     private const string Rows = """
         select store as Store, till as Till,
                case when key_hash is null then 'Not set up'
@@ -30,13 +28,11 @@ public class TillReport(DatabaseSettings settings)
                last_seen_at as LastSeen, version as Version, waiting as Waiting, refused as Refused
         from dbo.tills
         """;
-    // A till with no key and no code isn't waiting to be set up, like the ones the load tool adds. It is left off the problem list.
     private const string Listed = $"""
         from ({Rows} where @store is not null or key_hash is not null or code_hash is not null) as t
         where (@store is null and Problem is not null) or Store = @store
         """;
 
-    /// <summary>One store's tills, or without a store the first 100 that have a problem.</summary>
     public async Task<IEnumerable<TillRow>> TillsAsync(string? store, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -47,7 +43,6 @@ public class TillReport(DatabaseSettings settings)
             """, new { store = Store(store) }, cancel);
     }
 
-    /// <summary>How many tills the list would have if it wasn't cut.</summary>
     public async Task<int> CountAsync(string? store, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -72,7 +67,6 @@ public class TillReport(DatabaseSettings settings)
             """, new { store = Store(store), till }, cancel);
     }
 
-    /// <summary>Sales and refunds of that day which the till dated more than 5 minutes after head office got them.</summary>
     public async Task<int> DatedAheadAsync(string store, int till, DateOnly day, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -85,10 +79,6 @@ public class TillReport(DatabaseSettings settings)
             """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel)).Single();
     }
 
-    /// <summary>
-    /// The newest 20 sales that were refused, whatever day is being looked at. One accepted since is left out,
-    /// unless it was refused because another sale already had its id.
-    /// </summary>
     public async Task<IEnumerable<RefusedRow>> RefusedAsync(string store, int till, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -102,7 +92,6 @@ public class TillReport(DatabaseSettings settings)
             """, new { store = Store(store), till, usedId = SaleRules.UsedId }, cancel);
     }
 
-    /// <summary>The day's refunds, with who approved them. A problem means the till paid one out that head office could not accept.</summary>
     public async Task<IEnumerable<RefundRow>> RefundsAsync(string store, int till, DateOnly day, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -121,10 +110,6 @@ public class TillReport(DatabaseSettings settings)
             """, new { store = Store(store), till, day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
     }
 
-    /// <summary>
-    /// What each till of a store paid back that day. Kept counts the refunds head office could not accept,
-    /// which are part of the number too, because the money has gone.
-    /// </summary>
     public async Task<IEnumerable<RefundTotal>> RefundTotalsAsync(string store, DateOnly day, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -142,11 +127,10 @@ public class TillReport(DatabaseSettings settings)
             """, new { store = Store(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
     }
 
-    /// <summary>The sale on a receipt, and how many of each item have come back since.</summary>
     public async Task<(ReceiptRow Sale, List<ReceiptLine> Lines)?> ReceiptAsync(string store, int till, DateOnly day, int receipt, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        // A till whose file was replaced starts its numbers again, so there can be more than one. The newest wins.
+        // A replaced till starts its numbers again, so the newest wins.
         var sale = (await db.ReadAsync<ReceiptRow>("""
             select s.id as Id, s.sold_at as SoldAt, s.payment as Payment, s.total as Total, seller.name as SoldBy,
                    cast(case when s.refund_of is null then 0 else 1 end as bit) as IsRefund, s.reason as Problem, count(*) over () as Found

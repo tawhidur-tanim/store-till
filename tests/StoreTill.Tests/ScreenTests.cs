@@ -5,7 +5,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Tests;
 
-/// <summary>What the till's screen needs that doesn't need head office.</summary>
 public sealed class ScreenTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory().FullName;
@@ -51,7 +50,7 @@ public sealed class ScreenTests : IDisposable
         var clock = Stopwatch.StartNew();
         var tiles = sales.BestSellers(today.AddDays(-30), 16);
 
-        // Takes well under a tenth of a second. Looking through everything sold once for each product took several.
+        // This used to take several seconds.
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"Took {clock.Elapsed}.");
         Assert.Equal(["Item 19000", "Item 00004"], tiles.Take(2).Select(p => p.Name));
         Assert.Equal(16, tiles.Count);

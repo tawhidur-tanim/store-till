@@ -8,7 +8,6 @@ using StoreTill.Load;
 
 namespace StoreTill.Tests;
 
-/// <summary>The load tool drops keys while it works, so these run by themselves.</summary>
 [Collection(typeof(Alone))]
 public class LoadTests(SqlServer sql)
 {
@@ -85,7 +84,7 @@ public class LoadTests(SqlServer sql)
         var cancel = TestContext.Current.CancellationToken;
         await using var saving = new SqlConnection(sql.ConnectionString);
         await saving.OpenAsync(cancel);
-        // Enough totals that SQL Server reads the sales first and looks each store up, as it would on a real database.
+        // Enough rows to get the query plan a real database would.
         await saving.ExecuteAsync("""
             insert into dbo.daily_items (store, trading_day, barcode, quantity, amount)
             select 'FILLER', '2021-07-03', concat('', row_number() over (order by (select null))), 1, 1
@@ -93,7 +92,6 @@ public class LoadTests(SqlServer sql)
             """);
         var sale = await saving.BeginTransactionAsync(cancel);
         var id = Guid.NewGuid();
-        // What saving a sale does, held open before it is committed.
         await saving.ExecuteAsync("""
             insert into dbo.sales (id, store, till, trading_day, sold_at, payment, total) values (@id, 'F3', 1, '2021-07-02', '2021-07-02T10:00:00', 'Card', 2);
             insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price) values ('2021-07-02', @id, 1, '1', 'Item', 1, 2);
@@ -128,7 +126,6 @@ public class LoadTests(SqlServer sql)
         var history = new History(sql.ConnectionString);
         var report = new TillReport(sql.Db);
         await history.LoadAsync(new DateOnly(2021, 4, 1), 1, 1);
-        // Like a database loaded before the tool added its tills.
         await using var db = new SqlConnection(sql.ConnectionString);
         await db.ExecuteAsync("delete from dbo.tills where store like '0[0-5][0-9][0-9]' and key_hash is null and code_hash is null");
         var before = await report.CountAsync(null, TestContext.Current.CancellationToken);
@@ -137,7 +134,6 @@ public class LoadTests(SqlServer sql)
 
         Assert.Equal("Not set up", (await report.TillAsync("0500", 5, TestContext.Current.CancellationToken))!.Problem);
         Assert.Equal(before, await report.CountAsync(null, TestContext.Current.CancellationToken));
-        // A till somebody made a code for is still waiting to be set up.
         await sql.Tills.NewCodeAsync("0500", 5, "test");
         Assert.Equal(before + 1, await report.CountAsync(null, TestContext.Current.CancellationToken));
     }

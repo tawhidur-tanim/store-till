@@ -12,10 +12,6 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
         return await db.ReadAsync<Product>("select barcode, name, price from dbo.products order by name", null, cancel);
     }
 
-    /// <summary>
-    /// Stores new sales with their items, and says what happened to each.
-    /// A till that never got our reply sends the batch again, and the sales already here are left alone.
-    /// </summary>
     public async Task<List<SaleReply>> SaveSalesAsync(IReadOnlyCollection<Sale> sales)
     {
         var replies = new List<SaleReply>();
@@ -61,7 +57,6 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
                     lines = Sql.LineRows(sales).AsTableValuedParameter("dbo.sale_line_rows")
                 }, transaction)).Select(r => new SaleReply(r.Id, Enum.Parse<SaleResult>(r.Result))).ToList());
 
-    /// <summary>Notes why sales were refused, for support. One sent again is only noted once.</summary>
     public async Task KeepRefusedAsync(string store, int till, IEnumerable<(Sale Sale, string Reason)> refused)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -72,10 +67,9 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
             """, refused.Select(r => new
         {
             store = Sql.Ansi(store), till, r.Sale.Id, r.Sale.Receipt, TradingDay = r.Sale.TradingDay.ToDateTime(default),
-            // The total can be what was wrong with it.
             Total = SaleRules.IsMoney(r.Sale.Total) ? r.Sale.Total : (decimal?)null, r.Reason
         }));
-        // Only the newest are kept, so a till's key in the wrong hands can't fill the database.
+        // Only the newest, so a stolen key can't fill the database.
         await db.ExecuteAsync("""
             delete from dbo.refused_sales
             where store = @store and till = @till

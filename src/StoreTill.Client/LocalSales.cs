@@ -5,10 +5,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Client;
 
-/// <summary>
-/// The till's own SQLite file. Every sale is saved here first and stays until head office confirms it,
-/// so closing the app or losing the network does not lose a sale.
-/// </summary>
 public class LocalSales : ILocalSales
 {
     private readonly string _connection;
@@ -32,7 +28,6 @@ public class LocalSales : ILocalSales
             """);
     }
 
-    /// <summary>Returns the sale with its receipt number.</summary>
     public Sale Save(Sale sale) => SaveAll([sale])[0];
 
     public List<Sale> SaveAll(IEnumerable<Sale> sales)
@@ -49,7 +44,6 @@ public class LocalSales : ILocalSales
         return saved;
     }
 
-    /// <summary>The newest sale or refund. Ones saved before receipts had numbers get theirs here.</summary>
     public Sale? Last()
     {
         using var db = Open();
@@ -58,16 +52,12 @@ public class LocalSales : ILocalSales
         return reader.Read() ? JsonSerializer.Deserialize<Sale>(reader.GetString(1))! with { Receipt = reader.GetInt32(0) } : null;
     }
 
-    /// <summary>Oldest first.</summary>
     public List<Sale> Waiting(int most) =>
         Query("select json from sales where state = 'Waiting' order by number limit $most", ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Sale>(j)!);
 
-    /// <summary>
-    /// Sales since that day and every refund, newest first. A wrong clock can date a refund long before its sale.
-    /// Refused refunds stay in, because the customer already has the money.
-    /// </summary>
+    // A wrong clock can date a refund before its sale.
     public List<Sale> Recent(DateOnly since) =>
-        // Written as two lists, so that each one uses its index. With "or", every sale the till ever made is read.
+        // Two lists so each uses its index. "or" reads every sale.
         Query("""
             select json from sales
             where number in (select number from sales where json_extract(json, '$.RefundOf') is not null
@@ -97,7 +87,6 @@ public class LocalSales : ILocalSales
         Query("select json from products where barcode = $barcode", ("$barcode", barcode))
             .Select(j => JsonSerializer.Deserialize<Product>(j)).FirstOrDefault();
 
-    /// <summary>What this till has sold most of since that day, filled up with other products by name.</summary>
     public List<Product> BestSellers(DateOnly since, int most) =>
         Query("""
             select p.json
@@ -114,10 +103,8 @@ public class LocalSales : ILocalSales
             limit $most
             """, ("$since", since.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), ("$most", most)).ConvertAll(j => JsonSerializer.Deserialize<Product>(j)!);
 
-    /// <summary>Products with that in their name.</summary>
     public List<Product> Search(string part, int most)
     {
-        // So that % and _ are looked for like any other letter.
         var like = part.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
         return Query("""
             select json from products
@@ -143,7 +130,6 @@ public class LocalSales : ILocalSales
         Query("select json from staff where number = $number", ("$number", number))
             .Select(j => JsonSerializer.Deserialize<StaffMember>(j)).FirstOrDefault();
 
-    /// <summary>Anyone who isn't on the new list can't sign in any more.</summary>
     public void ReplaceStaff(IEnumerable<StaffMember> staff)
     {
         using var db = Open();

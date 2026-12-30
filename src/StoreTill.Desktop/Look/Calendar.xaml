@@ -1,7 +1,5 @@
-<!-- The calendar of the date picker. The one that comes with WPF is always light, so it is drawn here. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- A day, month or year to press. -->
     <ControlTemplate x:Key="CalendarCell" TargetType="Button">
         <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                 BorderThickness="2" CornerRadius="6">
@@ -63,7 +61,6 @@
         </Style.Triggers>
     </Style>
 
-    <!-- The month name and the arrows at the top. -->
     <Style x:Key="CalendarTop" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource Text}" />
         <Setter Property="Background" Value="Transparent" />
@@ -88,7 +85,7 @@
         </Setter>
     </Style>
 
-    <!-- The names of the parts are the ones WPF looks for. -->
+    <!-- WPF looks for these part names. -->
     <Style x:Key="CalendarPage" TargetType="CalendarItem">
         <Setter Property="Template">
             <Setter.Value>
@@ -147,7 +144,6 @@
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <!-- Pressing the month name shows months, and then years. -->
                         <DataTrigger Binding="{Binding DisplayMode, RelativeSource={RelativeSource AncestorType=Calendar}}" Value="Year">
                             <Setter TargetName="PART_MonthView" Property="Visibility" Value="Hidden" />
                             <Setter TargetName="PART_YearView" Property="Visibility" Value="Visible" />

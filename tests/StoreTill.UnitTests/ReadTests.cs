@@ -6,7 +6,7 @@ namespace StoreTill.UnitTests;
 
 public class ReadTests
 {
-    // What SqlClient throws when a read is cancelled. SqlException has no constructor to call.
+    // SqlException has no constructor to call.
     public static TheoryData<Exception> Failures => new()
     {
         (SqlException)RuntimeHelpers.GetUninitializedObject(typeof(SqlException)),

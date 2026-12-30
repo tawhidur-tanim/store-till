@@ -5,10 +5,8 @@ namespace StoreTill.Client;
 
 public record WrongPins(int Count, DateTimeOffset Last);
 
-/// <summary>The person signing in, or else what to tell them.</summary>
 public record PinCheck(StaffMember? Person, string Problem = "");
 
-/// <summary>Checks a staff number and PIN against the list on this till, so it works offline.</summary>
 public class StaffCheck(ILocalSales sales, TimeProvider clock)
 {
     private const int Tries = 5;
@@ -21,9 +19,9 @@ public class StaffCheck(ILocalSales sales, TimeProvider clock)
             if (!int.TryParse(number, out var n) || sales.FindStaff(n) is not { } person)
                 return new(null, sales.HasStaff() ? "That number and PIN don't match." : "This till has no staff list. Check it is online, or call support.");
 
-            // Kept on disk, so restarting the till doesn't give more tries.
+            // Kept on disk, so a restart gives no more tries.
             var wrong = sales.WrongPins(n);
-            // One dated far ahead was made while the clock was fast, and would last until then.
+            // A lock dated far ahead came from a fast clock.
             var now = clock.GetUtcNow();
             if (wrong is not null && (wrong.Last + LockedFor < now || wrong.Last > now + LockedFor))
                 wrong = null;

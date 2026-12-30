@@ -19,11 +19,9 @@ public class StockStore(DatabaseSettings settings) : IStockStore
             insert into dbo.stock_counts (form_id, store, who) values (@formId, @store, @who);
             insert into dbo.stock_count_lines (form_id, barcode, quantity, counted_at)
             select @formId, barcode, quantity,
-                   -- Nothing was counted in the future.
                    case when counted_at > sysutcdatetime() then sysutcdatetime() else counted_at end
             from openjson(@lines) with (barcode varchar(20) '$.Barcode', quantity int '$.Quantity', counted_at datetime2(3) '$.CountedAt');
 
-            -- An older count never replaces a newer one.
             declare @count table (barcode varchar(20) not null primary key, quantity int not null, counted_at datetime2(3) not null);
             insert into @count (barcode, quantity, counted_at)
             select l.barcode, l.quantity, l.counted_at
@@ -31,8 +29,7 @@ public class StockStore(DatabaseSettings settings) : IStockStore
             left join dbo.stock as t on t.store = @store and t.barcode = l.barcode
             where l.form_id = @formId and (t.counted_at is null or t.counted_at <= l.counted_at);
 
-            -- The sales since are read a day at a time, as they are kept in that order. The till's day can be one
-            -- either side of the day here, and a till with a fast clock can be further ahead.
+            -- The till's day can be one out, and a fast clock further ahead.
             declare @last date = dateadd(day, 1, sysutcdatetime());
             declare @days table (day date not null primary key);
             declare @day date = (select dateadd(day, -1, min(counted_at)) from @count);
@@ -52,7 +49,6 @@ public class StockStore(DatabaseSettings settings) : IStockStore
                 from dbo.sales
                 where trading_day > @last and store = @store
             ),
-            -- Sales, less the refunds that went back on the shelf.
             sold as
             (
                 select c.barcode, sum(cast(l.quantity as bigint)) as quantity
@@ -96,7 +92,6 @@ public class StockStore(DatabaseSettings settings) : IStockStore
                 return;
             end
 
-            -- Nothing has arrived in the future.
             if @arrivedAt > sysutcdatetime()
                 set @arrivedAt = sysutcdatetime();
             insert into dbo.deliveries (form_id, store, note, arrived_at, who) values (@formId, @store, @note, @arrivedAt, @who);
@@ -109,15 +104,13 @@ public class StockStore(DatabaseSettings settings) : IStockStore
             from dbo.stock as t
             join dbo.delivery_lines as l on l.form_id = @formId and l.barcode = t.barcode
             join dbo.deliveries as d on d.form_id = l.form_id
-            -- The saved time, rounded the same way as the count's.
             where t.store = @store and d.arrived_at > t.counted_at;
 
             select cast(1 as bit);
             """, new { formId, store = Sql.Ansi(store), note, arrivedAt, who, lines = JsonSerializer.Serialize(lines) }, transaction));
     }
 
-    // Checked before the lock is taken. A count reads the sales day by day since its time, so a very old one
-    // would hold up the shop for a long while.
+    // A count reads every day since its time, so a very old one would hold the lock.
     private static void Check(IEnumerable<string> barcodes, IEnumerable<DateTime> times)
     {
         if (barcodes.GroupBy(b => b).FirstOrDefault(g => g.Count() > 1) is { } twice)
@@ -146,7 +139,6 @@ public class StockStore(DatabaseSettings settings) : IStockStore
             join dbo.refund_exception_lines as l on l.id = e.id
             join dbo.stock as c on c.store = e.store and c.barcode = l.barcode
             where e.store = @store and e.sold_at > c.counted_at and e.received_at > c.counted_at
-              -- A damaged one couldn't have added to the stock anyway.
               and (e.restock is null or e.restock = 1)
             order by Barcode, Why
             """, new { store = Sql.Ansi(store) }, cancel);

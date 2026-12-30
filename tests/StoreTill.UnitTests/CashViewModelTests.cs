@@ -54,7 +54,6 @@ public class CashViewModelTests
     [Fact]
     public async Task A_cash_check_fault_is_logged()
     {
-        // Totals with no cash counted, which head office never sends.
         _fake.HeadOffice.Totals = new TillTotals(1, 1, 8m, 0m, null, null);
 
         await CheckAsync("8");

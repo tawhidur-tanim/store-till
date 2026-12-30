@@ -10,9 +10,7 @@ public class CashStore(DatabaseSettings settings) : ICashStore
     public async Task<IEnumerable<TillTotals>> DayAsync(string store, DateOnly day, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        // The full join keeps a till that was counted but sold nothing, and one that sold but was not counted.
-        // A till only counts once all its sales are uploaded, so cash that arrives after the count was taken after it.
-        // Both times are head office's, because a till's clock can be wrong.
+        // Cash that arrives after a count is missing from it. Both times are head office's.
         return await db.ReadAsync<TillTotals>("""
             select coalesce(s.till, c.till) as Till,
                    coalesce(s.sales, 0)     as Sales,
@@ -41,11 +39,6 @@ public class CashStore(DatabaseSettings settings) : ICashStore
             """, new { store = Sql.Ansi(store), day = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }, cancel);
     }
 
-    /// <summary>
-    /// Finds sales and refunds that would explain the difference on their own.
-    /// Something entered as cash that wasn't cash makes the till short by its total.
-    /// Something entered as card that was cash makes it over by its total. Refunds have negative totals, so they work the other way round.
-    /// </summary>
     public async Task<IEnumerable<CashClue>> CluesAsync(string store, DateOnly day, int till, decimal difference, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -88,7 +81,6 @@ public class CashStore(DatabaseSettings settings) : ICashStore
 
     private record ClueSale(string Payment, decimal Total, DateTime SoldAt, string? Items, bool Repeated);
 
-    /// <summary>Counting the same till again replaces the first count.</summary>
     public async Task CountAsync(string store, DateOnly day, int till, CashCount count)
     {
         await using var db = new SqlConnection(settings.ConnectionString);

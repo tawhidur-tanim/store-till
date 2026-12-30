@@ -9,7 +9,7 @@ public static class CashEndpoints
 {
     public static void MapCash(this WebApplication app)
     {
-        // A till sees the cash of its own store, and counts only its own.
+        // A till sees only its own shop's cash.
         app.MapGet("/banking/{day}", async (DateOnly day, CashService cash, ClaimsPrincipal user, CancellationToken cancel) =>
                 TypedResults.Ok(await cash.DayAsync(user.Store(), day, cancel)))
             .WithSummary("The store's cash for a day, till by till.");

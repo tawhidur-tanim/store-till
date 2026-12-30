@@ -2,10 +2,8 @@ using StoreTill.Core;
 
 namespace StoreTill.Client;
 
-/// <summary>Sales still to upload, and sales head office turned down.</summary>
 public enum SaleState { Waiting, Refused }
 
-/// <summary>What the till keeps on its own disk.</summary>
 public interface ILocalSales
 {
     Sale Save(Sale sale);

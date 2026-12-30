@@ -2,7 +2,6 @@ using StoreTill.Core;
 
 namespace StoreTill.Load;
 
-/// <summary>Makes up sales. The same seed always gives the same amounts, though the ids differ.</summary>
 public class Shop(int seed)
 {
     public const int Stores = 500;
@@ -22,10 +21,8 @@ public class Shop(int seed)
         {
             var at = opens.AddMinutes(minute);
             var payment = _random.NextDouble() < 0.2 ? PaymentMethod.Cash : PaymentMethod.Card;
-            // About 1 in 30 is a refund of something sold on this till today.
             if (sales.Count > 0 && _random.Next(30) == 0 && sales[_random.Next(sales.Count)] is { RefundOf: null } earlier
                 && earlier.LeftToRefund(sales) is [var line, ..])
-                // Most go back on the shelf and the rest are damaged.
                 sales.Add(earlier.Refund(line, till, earlier.Payment, at) with { Restock = sales.Count % 4 != 0 });
             else
                 sales.Add(NewSale(store, till, day, at, payment));
@@ -53,7 +50,6 @@ public class Shop(int seed)
         return (from colour in colours
                 from item in items
                 select new { colour, item })
-            // 59 so they can't be mistaken for the demo products, which start with 50.
             .Select((x, i) => new Product($"59{i:00000000000}", $"{x.colour} {x.item}", random.Next(4, 90) + pence[random.Next(3)]))
             .ToList();
     }

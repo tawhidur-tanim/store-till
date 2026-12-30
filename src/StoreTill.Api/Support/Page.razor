@@ -13,7 +13,7 @@
         </Found>
     </Router>
     <script>
-        // So a double click doesn't send a form twice.
+        // Stops a double click sending a form twice.
         addEventListener('submit', e => { if (e.target.method === 'post') setTimeout(() => e.submitter.disabled = true) })
     </script>
 </body>

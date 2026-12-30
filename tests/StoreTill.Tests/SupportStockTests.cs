@@ -10,14 +10,13 @@ namespace StoreTill.Tests;
 
 public partial class SupportTests
 {
-    // Two of the demo products.
     private const string Shirt = "5000000000017", Jeans = "5000000000024";
 
     private static readonly Dictionary<string, HttpClient> SignedIn = [];
 
     private StockStore Stock => new(sql.Db);
 
-    // One account of each role for all these tests, as only so many sign-ins a minute are allowed.
+    // Only so many sign-ins a minute are allowed.
     private async Task<HttpClient> StaffAsync(string role) =>
         SignedIn.TryGetValue(role, out var browser) ? browser : SignedIn[role] = await SignInAsync(role);
 
@@ -77,7 +76,6 @@ public partial class SupportTests
         {
             var random = new Random(seed);
             var store = $"H{seed}";
-            // Some of it from before the 30 days shown.
             DateTime Time() => Ago(random.Next(1, 45 * 24 * 60));
             var sold = new List<Sale>();
             var changes = new List<(DateTime At, int Quantity)>();
@@ -117,7 +115,6 @@ public partial class SupportTests
             Assert.Equal(kept, days[0].OnHand);
             foreach (var day in days)
             {
-                // Added up by hand: the last count by that evening, and what came after it until then.
                 bool ByThen(DateTime at) => DateOnly.FromDateTime(at.ToUk()) <= day.Day;
                 var last = counts.Where(c => ByThen(c.At)).OrderBy(c => c.At).Cast<(DateTime At, int Quantity)?>().LastOrDefault();
                 long? expected = last is not { } count ? null : count.Quantity + changes.Where(c => c.At > count.At && ByThen(c.At)).Sum(c => c.Quantity);
@@ -126,7 +123,6 @@ public partial class SupportTests
         }
     }
 
-    // The fields of the count and delivery forms, with a new id unless one is given.
     private static (string, string)[] Form(string save, DateTime at, Guid? id = null, string lines = "", params (string, string)[] more) =>
         [("form", $"{id ?? Guid.NewGuid()}"), ("at", at.ToUk().ToString("yyyy-MM-dd'T'HH:mm")), ("lines", lines), ("q", ""), ("do", save), .. more];
 
@@ -155,7 +151,6 @@ public partial class SupportTests
         Assert.Null(await OnHandAsync("P3", "5000000000031"));
         Assert.Contains("Saved the count of 2 items.", await TextAsync(admin, "/support/stores/P3/stock?counted=2"));
 
-        // Sent twice.
         await new SaleStore(sql.Db).SaveSalesAsync([Sold("P3", 2, Shirt, DateTime.UtcNow)]);
         Assert.Equal("/support/stores/P3/stock?already=1", await SentAsync(admin, page, "count", count));
         Assert.Equal(10, await OnHandAsync("P3", Shirt));
@@ -188,7 +183,6 @@ public partial class SupportTests
         Assert.Contains("from 2020 on", await SentAsync(admin, page, "count", Form("save", new DateTime(2019, 6, 1, 12, 0, 0, DateTimeKind.Utc), lines: $"{Shirt}, 5")));
         Assert.Contains("At most 500 items", await SentAsync(admin, page, "count", Form("save", Ago(1), lines: string.Join("\n", Enumerable.Repeat($"{Shirt}, 1", 501)))));
 
-        // Finding keeps what was typed and saves nothing.
         answer = await SentAsync(admin, page, "count", [("form", $"{Guid.NewGuid()}"), ("at", "x"), ("lines", ""), ("q", "scarf"), ("do", "find"), ($"n_{Shirt}", "3")]);
         Assert.Contains("Wool scarf", answer);
         Assert.Contains("value=\"3\"", answer);
@@ -229,7 +223,6 @@ public partial class SupportTests
             Assert.Equal((HttpStatusCode.Redirect, "/support/login"), (answer.StatusCode, answer.Headers.Location!.AbsolutePath));
         }
 
-        // Outside /support it's the till's API, which answers as before.
         foreach (var address in new[] { "/nothing", "/supporting" })
         {
             Assert.Equal(HttpStatusCode.Unauthorized, (await support.GetAsync(address, Cancel)).StatusCode);
@@ -254,7 +247,6 @@ public partial class SupportTests
         Assert.Equal(HttpStatusCode.Forbidden, answer.StatusCode);
         var html = await answer.Content.ReadAsStringAsync(Cancel);
         Assert.Contains("Only an admin can do this.", html);
-        // Still signed in, with the menu.
         Assert.Contains("Sign out", html);
     }
 
@@ -275,7 +267,7 @@ public partial class SupportTests
         Assert.Contains("Only an admin can do this.", await answer.Content.ReadAsStringAsync(Cancel));
     }
 
-    // The clocks went back at 2am on 25 October 2026, so 01:30 came round at 00:30 and again at 01:30 UTC.
+    // 01:30 happened twice on 25 October 2026.
     [Theory]
     [InlineData("2026-10-25T00:45:00", "2026-10-25T00:30:00")]
     [InlineData("2026-10-25T03:00:00", "2026-10-25T01:30:00")]
@@ -377,7 +369,6 @@ public partial class SupportTests
 
         var low = await new StockReport(sql.Db, Stock).LowAsync("P7", today, TestContext.Current.CancellationToken);
 
-        // Jeans first with nothing left. Shirts sell 2 a day. Scarves have enough, socks only came back, towels aren't counted.
         Assert.Equal([(Jeans, -2L, 0m, 1L), (Shirt, 7L, 3.5m, 21L)], low.Select(i => (i.Barcode, i.OnHand, i.DaysLeft, i.Order)));
         var page = await TextAsync(support, "/support/stores/P7/stock/low");
         Assert.Contains("simple average", page);

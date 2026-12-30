@@ -11,20 +11,13 @@ using StoreTill.Core;
 
 namespace StoreTill.Load;
 
-/// <summary>
-/// Plays many tills coming back online together. It uses the till's own code and its own SQLite files.
-/// 1 reply in 20 is lost on the way back. 1 till in 10 also loses its first reply and is restarted before it can try again.
-/// Every shop counts its stock before the sales. Afterwards it compares every sale on the tills with what SQL Server has,
-/// and the stock and daily totals with what the tills sold.
-/// </summary>
+// 1 reply in 20 is lost, and 1 till in 10 is restarted.
 public class Outage(string connectionString, Uri api)
 {
-    // The day after the history ends. Each run uses its own store codes, so runs don't mix.
     private static readonly DateOnly Day = new(2026, 12, 25);
     private const int Counted = 10_000;
     private readonly string _run = Random.Shared.Next(1000, 9999).ToString();
     private readonly ConcurrentBag<double> _times = [];
-    // What the tills sold of each item. Damaged refunds come off the takings but don't go back on the shelf.
     private readonly ConcurrentDictionary<(string Store, string Barcode), (long Sold, decimal Amount, long OffShelf)> _sold = new();
     private int _busy, _timeouts, _errors, _lost, _restarts;
 
@@ -92,7 +85,6 @@ public class Outage(string connectionString, Uri api)
             await Task.Delay(sync.Wait);
         }
 
-        // Opening the file again is what a restart looks like.
         Sync Start()
         {
             var sales = new LocalSales(file);
@@ -102,7 +94,6 @@ public class Outage(string connectionString, Uri api)
         }
     }
 
-    /// <summary>The key is made in our database, so an API that uses another one doesn't know it.</summary>
     private async Task CheckDatabaseAsync()
     {
         using var http = HeadOffice.Connect(api, new SocketsHttpHandler());
@@ -123,7 +114,6 @@ public class Outage(string connectionString, Uri api)
         }
     }
 
-    /// <summary>Every product in every shop, counted just before the day's sales.</summary>
     private async Task CountStockAsync(IEnumerable<string> stores)
     {
         var stock = new StockStore(new DatabaseSettings(connectionString));
@@ -156,7 +146,6 @@ public class Outage(string connectionString, Uri api)
         return wrong == 0 && stock.Count == stores.Count * Shop.Products.Count && wrongTotals == 0;
     }
 
-    /// <summary>Gives each till a key without going through 2,500 codes.</summary>
     private async Task<List<TillKey>> MakeKeysAsync(IEnumerable<(string Store, int Till)> tills)
     {
         await using var db = new SqlConnection(connectionString);
@@ -174,8 +163,7 @@ public class Outage(string connectionString, Uri api)
         return keys;
     }
 
-    // Everything about a sale in one line, written the same way by CheckAsync, so any change shows up.
-    // SQL Server rounds the time to a millisecond, and the 5,000 ticks do the same here.
+    // SQL Server rounds to a millisecond; the 5,000 ticks match it.
     private static string Describe(Sale s) =>
         $"{s.Store} {s.Till} {s.Receipt} {s.TradingDay:yyyy-MM-dd} {s.SoldAt.UtcDateTime.AddTicks(5_000):HH:mm:ss.fff} {s.Payment} {s.Total:0.00} {s.RefundOf} {(s.Restock is { } back ? back ? "1" : "0" : "")} "
         + string.Join(",", s.Lines.Select(l => $"{l.Barcode} {l.Name} {l.Quantity} {l.UnitPrice:0.00}"));

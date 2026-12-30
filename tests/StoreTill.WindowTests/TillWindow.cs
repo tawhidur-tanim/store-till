@@ -8,7 +8,6 @@ using FlaUI.UIA3;
 
 namespace StoreTill.WindowTests;
 
-/// <summary>The running till, worked through UI Automation.</summary>
 internal sealed class TillWindow : IDisposable
 {
     private readonly UIA3Automation _automation = new();
@@ -19,7 +18,7 @@ internal sealed class TillWindow : IDisposable
 
     public static TillWindow Start(string program, string folder, string api)
     {
-        // Or the pictures would be cut off on a screen that is scaled up.
+        // Or pictures are cut off on a scaled screen.
         SetProcessDPIAware();
         var start = new ProcessStartInfo(program);
         start.Environment["STORE_TILL_FOLDER"] = folder;
@@ -27,10 +26,9 @@ internal sealed class TillWindow : IDisposable
         return new TillWindow(Process.Start(start)!);
     }
 
-    /// <summary>Waits for the till's window with this title, and works in it from then on.</summary>
     public void Open(string title)
     {
-        // The last window may have closed, so a picture of a failed wait must not use it.
+        // So a failure picture doesn't use a closed window.
         _window = null!;
         _window = Find(() => _automation.GetDesktop().FindFirstChild(c => c.ByProcessId(_process.Id).And(c.ByName(title))), $"the window {title}");
     }
@@ -65,13 +63,12 @@ internal sealed class TillWindow : IDisposable
         Find(() => _window.FindFirstDescendant(c => c.ByName(name).And(c.ByControlType(ControlType.TabItem).Or(c.ByControlType(ControlType.RadioButton)))), name)
             .Patterns.SelectionItem.Pattern.Select();
 
-    // The heading over a list has the same name as the list.
+    // The heading has the same name as the list.
     public void PickFirst(string list) =>
         Find(() => _window.FindFirstDescendant(c => c.ByName(list).And(c.ByClassName("ListView")))
                 ?.FindFirstDescendant(c => c.ByControlType(ControlType.DataItem)), $"a row in {list}")
             .Patterns.SelectionItem.Pattern.Select();
 
-    /// <summary>Saves the till's window, and nothing else on the screen, if STORE_TILL_PICTURES names a folder.</summary>
     public void Picture(string name)
     {
         if (Environment.GetEnvironmentVariable("STORE_TILL_PICTURES") is not { Length: > 0 } folder || _window is null)
@@ -82,11 +79,10 @@ internal sealed class TillWindow : IDisposable
         using (var graphics = Graphics.FromImage(picture))
         {
             var target = graphics.GetHdc();
-            // Asks the window to draw itself, so anything in front of it is left out. 2 includes what WPF draws.
             PrintWindow(_window.Properties.NativeWindowHandle.Value, target, 2);
             graphics.ReleaseHdc(target);
         }
-        // Leaves off the see-through edge Windows puts round a window, which would come out black.
+        // Trims the invisible window edge, which comes out black.
         _ = DwmGetWindowAttribute(_window.Properties.NativeWindowHandle.Value, 9, out var seen, Marshal.SizeOf<Edges>());
         var shown = Rectangle.FromLTRB(seen.Left, seen.Top, seen.Right, seen.Bottom);
         shown.Offset(-area.X, -area.Y);
@@ -103,7 +99,6 @@ internal sealed class TillWindow : IDisposable
 
     public void Dispose()
     {
-        // Only still running if the test failed part way.
         if (!_process.HasExited)
         {
             _process.Kill();

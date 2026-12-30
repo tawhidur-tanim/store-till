@@ -9,22 +9,18 @@ namespace StoreTill.Client;
 
 public record ClueRow(string Time, string Amount, string Items, string Explanation);
 
-/// <summary>Colours the result. The message says the same in words.</summary>
 public enum CashResult { None, Matches, Short, Over }
 
-/// <summary>Compares the cash counted with the sales. If they differ, lists what would explain it.</summary>
 public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice headOffice, SignInViewModel signIn, Sync sync, TimeProvider clock, ITillLog log) : ObservableObject
 {
     private const string Start = "Count the cash, without the float.";
     [ObservableProperty] private string _countedCash = "";
-    // Cash is sometimes counted after midnight, so the day can be changed.
     [ObservableProperty] private DateTime? _day = clock.GetLocalNow().Date;
     [ObservableProperty] private string _message = Start;
     [ObservableProperty] private CashResult _result;
 
     public ObservableCollection<ClueRow> Clues { get; } = [];
 
-    /// <summary>A till can stay on overnight, so the day is set again each time the cash check is opened.</summary>
     [RelayCommand]
     private void Open()
     {
@@ -35,7 +31,6 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
         CountedCash = "";
     }
 
-    // What is on screen was about the other day.
     partial void OnDayChanged(DateTime? value)
     {
         Message = Start;
@@ -58,12 +53,12 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
             Message = "Enter the cash counted.";
             return;
         }
-        // Taken now, because they could sign out while this waits for the network.
+        // Read now, as they could sign out during the await.
         var countedBy = signIn.User!.Name;
         try
         {
             await sync.RunAsync();
-            // The first run may have started before the last sale was made.
+            // The first run may have started before the last sale.
             if (!sync.AllSent)
                 await sync.RunAsync();
             if (!sync.AllSent)
@@ -112,7 +107,6 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
         }
         finally
         {
-            // The day was changed while this was waiting, so none of it is about the day on screen.
             if (Day != chosen)
                 OnDayChanged(Day);
         }

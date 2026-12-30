@@ -4,14 +4,12 @@ using StoreTill.Core;
 
 namespace StoreTill.Client;
 
-/// <summary>Writes receipts as ESC/POS, the commands most receipt printers understand. Each one goes to its own file in the folder.</summary>
 public class ReceiptPrinter(string folder) : IReceiptPrinter
 {
     private const int Width = 42;
     private static readonly byte[] Start = [0x1B, (byte)'@'];
     private static readonly byte[] FeedAndCut = [0x1D, (byte)'V', 66, 0];
 
-    // The character set printers start with. It has a pound sign.
     private static readonly Encoding Letters = CodePagesEncodingProvider.Instance.GetEncoding(437)!;
 
     public bool Print(Sale sale, string? servedBy, TimeZoneInfo zone)
@@ -28,8 +26,7 @@ public class ReceiptPrinter(string folder) : IReceiptPrinter
         }
     }
 
-    // A name must not be able to send the printer a command, such as opening the cash drawer.
-    // Checked after encoding, because an arrow in the text turns into the byte that starts a command.
+    // A name must not send the printer a command. Checked after encoding.
     private static IEnumerable<byte> Clean(byte[] text) => text.Select(b => b < 32 && b != '\n' ? (byte)'?' : b);
 
     private static string Text(Sale sale, string? servedBy, TimeZoneInfo zone)

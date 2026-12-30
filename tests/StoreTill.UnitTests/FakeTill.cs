@@ -4,8 +4,6 @@ using StoreTill.Core;
 
 namespace StoreTill.UnitTests;
 
-// The till's disk, head office and printer, held in memory.
-
 public class FakeSales : ILocalSales
 {
     public static readonly Product Shirt = new("5000000000017", "White T-shirt", 8m);
@@ -60,10 +58,8 @@ public class FakeSales : ILocalSales
 
 public class FakeHeadOffice(FakeSales sales) : IHeadOffice
 {
-    /// <summary>Thrown by everything while it is set.</summary>
     public Exception? Problem { get; set; }
 
-    /// <summary>Sales with this many items or more are refused.</summary>
     public int RefuseFrom { get; set; } = int.MaxValue;
 
     public int Calls { get; private set; }
@@ -124,7 +120,6 @@ public class Clock : TimeProvider
     }
 }
 
-/// <summary>A till built from the fakes, with someone signed in.</summary>
 public class FakeTill
 {
     public FakeTill()

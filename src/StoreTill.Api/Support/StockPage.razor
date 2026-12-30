@@ -95,7 +95,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // Store codes are 10 characters at most, and a longer one would be cut to fit.
         _exists = Store.Length <= 10 && await Tills.HasStoreAsync(Store);
         if (!_exists)
             return;
