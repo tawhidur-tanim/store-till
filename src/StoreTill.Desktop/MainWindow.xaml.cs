@@ -106,7 +106,9 @@ public partial class MainWindow : Window
 
     private async void EnterCode(object sender, RoutedEventArgs e)
     {
-        if (((App)Application.Current).Enrol())
+        var enrolled = ((App)Application.Current).Enrol();
+        BackToWork(sender, e);
+        if (enrolled)
             await Till.Sync.RunAsync();
     }
 
