@@ -48,6 +48,19 @@ public class TillViewModelTests
     }
 
     [Fact]
+    public async Task Signing_out_clears_the_refund_message()
+    {
+        await _fake.SellAsync();
+        _fake.Till.Refunds.Message = "Refunded White T-shirt.";
+        _fake.Till.Cash.CountedCash = "8";
+
+        _fake.Till.SignOutCommand.Execute(null);
+
+        Assert.Equal("Choose the sale, then the item.", _fake.Till.Refunds.Message);
+        Assert.Equal("", _fake.Till.Cash.CountedCash);
+    }
+
+    [Fact]
     public void Rows_are_read_out_in_plain_words()
     {
         var sale = new Sale(Guid.NewGuid(), "0116", 1, new DateOnly(2026, 12, 29), default, PaymentMethod.Cash, 8m, []);

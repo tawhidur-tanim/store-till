@@ -772,7 +772,8 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var check = till.Cash.CheckCommand.ExecuteAsync(null);
         till.SignOutCommand.Execute(null);
         await check;
-        Assert.Equal("The cash matches the sales.", till.Cash.Message);
+        // Nothing is left on screen for whoever signs in next.
+        Assert.Equal(("Count the cash, without the float.", "", CashResult.None), (till.Cash.Message, till.Cash.CountedCash, till.Cash.Result));
         Assert.Equal("Alex", (await HeadOfficeTotalsAsync("T21")).CountedBy);
     }
 

@@ -15,7 +15,8 @@ public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewM
 {
     private const int DaysToReturn = 28;
 
-    [ObservableProperty] private string _message = "Choose the sale, then the item.";
+    private const string Start = "Choose the sale, then the item.";
+    [ObservableProperty] private string _message = Start;
     [ObservableProperty] private RefundableSale? _selectedSale;
     [ObservableProperty] private string _managerNumber = "";
     [ObservableProperty] private string _managerPin = "";
@@ -27,6 +28,8 @@ public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewM
     private SaleLine? _selectedItem;
 
     public ObservableCollection<RefundableSale> Sales { get; } = [];
+
+    public void Clear() => Message = Start;
 
     [RelayCommand]
     private void Load()

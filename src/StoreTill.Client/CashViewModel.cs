@@ -31,7 +31,13 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
         if (Day == today)
             return;
         Day = today;
+        Clear();
+    }
+
+    public void Clear()
+    {
         CountedCash = "";
+        OnDayChanged(Day);
     }
 
     partial void OnDayChanged(DateTime? value)
@@ -57,7 +63,7 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
             return;
         }
         // Read now, as they could sign out during the await.
-        var countedBy = signIn.User!.Name;
+        var user = signIn.User!;
         try
         {
             await sync.RunAsync();
@@ -70,7 +76,7 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
                 return;
             }
             var day = DateOnly.FromDateTime(chosen);
-            var totals = await headOffice.CountCashAsync(day, me.Number, new CashCount(counted, countedBy));
+            var totals = await headOffice.CountCashAsync(day, me.Number, new CashCount(counted, user.Name));
             var difference = totals.Difference!.Value;
             var clues = difference == 0 ? [] : await headOffice.CluesAsync(day);
             var refused = sales.AnyRefused(day) ? " Head office refused some sales, so this may be wrong." : "";
@@ -110,7 +116,8 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
         }
         finally
         {
-            if (Day != chosen)
+            // The day or the person changed while this was waiting.
+            if (Day != chosen || signIn.User != user)
                 OnDayChanged(Day);
         }
     }

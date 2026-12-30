@@ -176,7 +176,12 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
     }
 
     [RelayCommand(CanExecute = nameof(CanSignOut))]
-    private void SignOut() => SignIn.User = null;
+    private void SignOut()
+    {
+        SignIn.User = null;
+        Refunds.Clear();
+        Cash.Clear();
+    }
 
     private bool CanSignOut() => _basket.Lines.Count == 0;
 
