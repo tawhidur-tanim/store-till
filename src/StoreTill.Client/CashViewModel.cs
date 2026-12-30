@@ -66,36 +66,12 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
         var user = signIn.User!;
         try
         {
-            await sync.RunAsync();
-            // The first run may have started before the last sale.
-            if (!sync.AllSent)
-                await sync.RunAsync();
-            if (!sync.AllSent)
+            if (!await SendSalesAsync())
             {
                 Message = "Some sales have not reached head office yet, so the cash can't be checked.";
                 return;
             }
-            var day = DateOnly.FromDateTime(chosen);
-            var totals = await headOffice.CountCashAsync(day, me.Number, new CashCount(counted, user.Name));
-            var difference = totals.Difference!.Value;
-            var clues = difference == 0 ? [] : await headOffice.CluesAsync(day);
-            var refused = sales.AnyRefused(day) ? " Head office refused some sales, so this may be wrong." : "";
-            if (totals.SoldSinceCount)
-            {
-                Message = TillTotals.CountAgain + refused;
-                return;
-            }
-            if (difference == 0)
-            {
-                Result = CashResult.Matches;
-                Message = "The cash matches the sales." + refused;
-                return;
-            }
-            foreach (var clue in clues)
-                Clues.Add(Row(clue));
-            Result = difference > 0 ? CashResult.Over : CashResult.Short;
-            Message = $"The till is {TillTotals.OverOrShort(difference)}. "
-                + (Clues.Count > 0 ? "Any one of these would explain it." : "No single sale or refund explains it. Count again.") + refused;
+            await CompareAsync(DateOnly.FromDateTime(chosen), new CashCount(counted, user.Name));
         }
         catch (HttpRequestException e) when (e.StatusCode is >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError)
         {
@@ -120,6 +96,39 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
             if (Day != chosen || signIn.User != user)
                 OnDayChanged(Day);
         }
+    }
+
+    private async Task<bool> SendSalesAsync()
+    {
+        await sync.RunAsync();
+        // The first run may have started before the last sale.
+        if (!sync.AllSent)
+            await sync.RunAsync();
+        return sync.AllSent;
+    }
+
+    private async Task CompareAsync(DateOnly day, CashCount count)
+    {
+        var totals = await headOffice.CountCashAsync(day, me.Number, count);
+        var difference = totals.Difference!.Value;
+        var clues = difference == 0 ? [] : await headOffice.CluesAsync(day);
+        var refused = sales.AnyRefused(day) ? " Head office refused some sales, so this may be wrong." : "";
+        if (totals.SoldSinceCount)
+        {
+            Message = TillTotals.CountAgain + refused;
+            return;
+        }
+        if (difference == 0)
+        {
+            Result = CashResult.Matches;
+            Message = "The cash matches the sales." + refused;
+            return;
+        }
+        foreach (var clue in clues)
+            Clues.Add(Row(clue));
+        Result = difference > 0 ? CashResult.Over : CashResult.Short;
+        Message = $"The till is {TillTotals.OverOrShort(difference)}. "
+            + (Clues.Count > 0 ? "Any one of these would explain it." : "No single sale or refund explains it. Count again.") + refused;
     }
 
     private ClueRow Row(CashClue clue) => new(

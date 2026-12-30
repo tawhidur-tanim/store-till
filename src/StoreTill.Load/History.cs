@@ -94,6 +94,13 @@ public class History(string connectionString)
 
     private async Task<int> LoadDayAsync(DateOnly day, int salesPerTill)
     {
+        var (sales, lines, counts) = MakeDay(day, salesPerTill);
+        await SaveDayAsync(day.ToDateTime(default), sales, lines, counts);
+        return sales.Rows.Count;
+    }
+
+    private static (DataTable Sales, DataTable Lines, DataTable Counts) MakeDay(DateOnly day, int salesPerTill)
+    {
         var date = day.ToDateTime(default);
         var shop = new Shop(day.DayNumber);
         var sales = Table(SaleColumns, typeof(Guid), typeof(string), typeof(int), typeof(DateTime), typeof(DateTime), typeof(string), typeof(decimal), typeof(Guid), typeof(int));
@@ -118,6 +125,11 @@ public class History(string connectionString)
                 }
             }
 
+        return (sales, lines, counts);
+    }
+
+    private async Task SaveDayAsync(DateTime date, DataTable sales, DataTable lines, DataTable counts)
+    {
         await _writer.WaitAsync();
         try
         {
@@ -142,7 +154,6 @@ public class History(string connectionString)
         {
             _writer.Release();
         }
-        return sales.Rows.Count;
 
         static async Task CopyAsync(SqlTransaction transaction, string name, DataTable table)
         {

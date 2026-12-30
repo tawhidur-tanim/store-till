@@ -14,7 +14,6 @@ public static class StoreRegistration
             .AddSingleton<IStockStore, StockStore>()
             .AddSingleton<Tills>()
             .AddSingleton<ShopStaff>()
-            .AddSingleton<DailyTotals>()
-            .AddSingleton<IDailyTotals>(s => s.GetRequiredService<DailyTotals>());
+            .AddSingleton<IDailyTotals, DailyTotals>();
     }
 }

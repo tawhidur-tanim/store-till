@@ -60,24 +60,7 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
         var random = TimeSpan.FromSeconds(Random.Shared.NextDouble() * 5);
         try
         {
-            var checkInDue = Passed(CheckInEvery, _checkedInAt);
-            // First, so support sees what is waiting even if uploads fail.
-            if (!AllSent && checkInDue && Passed(CheckInEvery, _warnedAt))
-            {
-                _warnedAt = clock.GetTimestamp();
-                await TrySendStatusAsync();
-            }
-            // How the till notices the network has gone.
-            if (AllSent && !checkInDue)
-                await headOffice.PingAsync();
-            await headOffice.UploadAsync();
-            if (checkInDue)
-            {
-                await headOffice.RefreshProductsAsync();
-                await headOffice.RefreshStaffAsync();
-                await headOffice.SendStatusAsync(clock.GetUtcNow());
-                _checkedInAt = clock.GetTimestamp();
-            }
+            await TalkToHeadOfficeAsync();
             Wait = TimeSpan.FromSeconds(10);
             KeyRefused = false;
             _fault = null;
@@ -107,6 +90,28 @@ public partial class Sync(ILocalSales sales, IHeadOffice headOffice, TimeProvide
                 log.Write($"Could not sync: {e}");
             _fault = e.Message;
             Show("Till problem, call support", Health.Bad);
+        }
+    }
+
+    private async Task TalkToHeadOfficeAsync()
+    {
+        var checkInDue = Passed(CheckInEvery, _checkedInAt);
+        // First, so support sees what is waiting even if uploads fail.
+        if (!AllSent && checkInDue && Passed(CheckInEvery, _warnedAt))
+        {
+            _warnedAt = clock.GetTimestamp();
+            await TrySendStatusAsync();
+        }
+        // How the till notices the network has gone.
+        if (AllSent && !checkInDue)
+            await headOffice.PingAsync();
+        await headOffice.UploadAsync();
+        if (checkInDue)
+        {
+            await headOffice.RefreshProductsAsync();
+            await headOffice.RefreshStaffAsync();
+            await headOffice.SendStatusAsync(clock.GetUtcNow());
+            _checkedInAt = clock.GetTimestamp();
         }
     }
 

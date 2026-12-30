@@ -25,13 +25,7 @@ public static class Commands
                 break;
 
             case ["check-totals"]:
-                var wrong = 0;
-                await app.Services.GetRequiredService<DailyTotals>().CheckAsync(fix =>
-                {
-                    wrong += fix.Rows;
-                    Console.WriteLine(fix);
-                });
-                Console.WriteLine(wrong == 0 ? "The daily totals are right." : $"Put right {wrong} daily totals.");
+                await CheckTotalsAsync(app.Services.GetRequiredService<IDailyTotals>());
                 break;
 
             // code 0116 1: a set-up code for store 0116, till 1
@@ -44,14 +38,7 @@ public static class Commands
 
             // person 0116 Sam Cashier: prints their number and PIN
             case ["person", { Length: > 0 and <= 10 } store, { Length: > 0 and <= 100 } name, "Cashier" or "Manager"]:
-                if (!await tills.HasStoreAsync(store))
-                {
-                    Answer(false, $"There are no tills in store {store}. Make a set-up code for one first.");
-                    break;
-                }
-                var staff = app.Services.GetRequiredService<ShopStaff>();
-                var added = await staff.AddAsync(store, name, args[3] == "Manager", "Command line");
-                Answer(true, $"{name}, {args[3].ToLowerInvariant()}: number {added.Number}, PIN {added.Pin}");
+                await AddPersonAsync(app.Services, store, name, args[3]);
                 break;
 
             case ["account", var name, var role]:
@@ -73,6 +60,28 @@ public static class Commands
                 return false;
         }
         return true;
+    }
+
+    private static async Task CheckTotalsAsync(IDailyTotals totals)
+    {
+        var wrong = 0;
+        await totals.CheckAsync(fix =>
+        {
+            wrong += fix.Rows;
+            Console.WriteLine(fix);
+        });
+        Console.WriteLine(wrong == 0 ? "The daily totals are right." : $"Put right {wrong} daily totals.");
+    }
+
+    private static async Task AddPersonAsync(IServiceProvider services, string store, string name, string role)
+    {
+        if (!await services.GetRequiredService<Tills>().HasStoreAsync(store))
+        {
+            Answer(false, $"There are no tills in store {store}. Make a set-up code for one first.");
+            return;
+        }
+        var added = await services.GetRequiredService<ShopStaff>().AddAsync(store, name, role == "Manager", "Command line");
+        Answer(true, $"{name}, {role.ToLowerInvariant()}: number {added.Number}, PIN {added.Pin}");
     }
 
     private static bool IsStoreCode(string text) =>

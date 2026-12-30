@@ -38,74 +38,80 @@ public partial class App : Application
         var theme = new ThemeViewModel(Path.Combine(folder, "theme.txt"));
         Theme.Apply(this, theme.Dark);
         theme.PropertyChanged += (_, _) => Theme.Apply(this, theme.Dark);
-        var log = _log = new TillLog(Path.Combine(folder, "till.log"));
-        DispatcherUnhandledException += (_, problem) => log.Write($"Crashed: {problem.Exception}");
+        _log = new TillLog(Path.Combine(folder, "till.log"));
+        DispatcherUnhandledException += (_, problem) => _log.Write($"Crashed: {problem.Exception}");
         _keyFile = new KeyFile(Path.Combine(folder, "till.key"));
         var api = new Uri(Environment.GetEnvironmentVariable("STORE_TILL_API") ?? "http://localhost:5230/");
         if (!HeadOffice.IsSafe(api))
         {
-            log.Write($"Head office address {api.Host} needs https.");
+            _log.Write($"Head office address {api.Host} needs https.");
             MessageBox.Show("This till needs an https address for head office. Call support.", "Store till");
             Shutdown();
             return;
         }
         _http = HeadOffice.Connect(api, new SocketsHttpHandler { AllowAutoRedirect = false });
 
-        try
+        if (!LoadKey() || OpenSales(folder) is not { } sales)
         {
-            _key = _keyFile.Read();
-        }
-        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or JsonException)
-        {
-            log.Write($"Could not read the key file: {problem.Message}");
-            MessageBox.Show("This till can't read its key file. Call support.", "Store till");
-            Shutdown();
-            return;
-        }
-        if (_key is null or { Key: "" } && !Enrol())
-        {
-            Shutdown();
-            return;
-        }
-
-        LocalSales sales;
-        try
-        {
-            sales = new LocalSales(Path.Combine(folder, $"{_key!.Store}-{_key.Till}.db"));
-        }
-        catch (SqliteException problem)
-        {
-            log.Write($"Could not open the sales file: {problem.Message}");
-            MessageBox.Show("This till can't open its sales file. Call support.", $"Store {_key!.Store}, till {_key.Till}");
             Shutdown();
             return;
         }
         _headOffice = new HeadOffice(_http, sales);
-        _headOffice.Use(_key);
+        _headOffice.Use(_key!);
 
         var services = new ServiceCollection()
-            .AddSingleton(new ThisTill(_key.Store, _key.Till))
+            .AddSingleton(new ThisTill(_key!.Store, _key.Till))
             .AddSingleton<ILocalSales>(sales)
             .AddSingleton<IHeadOffice>(_headOffice)
             .AddSingleton<IReceiptPrinter>(new ReceiptPrinter(Path.Combine(folder, "receipts")))
             .AddSingleton(TimeProvider.System)
-            .AddSingleton<ITillLog>(log)
+            .AddSingleton<ITillLog>(_log)
             .AddTill()
             .AddSingleton(theme)
             .AddSingleton<MainWindow>()
             .BuildServiceProvider();
         var till = services.GetRequiredService<TillViewModel>();
-        log.Write($"Started, version {HeadOffice.Version}, {till.Title}");
+        _log.Write($"Started, version {HeadOffice.Version}, {till.Title}");
         till.Sync.PropertyChanged += (_, change) =>
         {
             if (change.PropertyName == nameof(Sync.Status))
-                log.Write(till.Sync.Status);
+                _log.Write(till.Sync.Status);
         };
         MainWindow = services.GetRequiredService<MainWindow>();
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         MainWindow.Show();
 
         await till.Sync.KeepRunningAsync();
+    }
+
+    // Reads the till's key, or sets the till up if it has none.
+    private bool LoadKey()
+    {
+        try
+        {
+            _key = _keyFile.Read();
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _log.Write($"Could not read the key file: {problem.Message}");
+            MessageBox.Show("This till can't read its key file. Call support.", "Store till");
+            return false;
+        }
+        return _key is not (null or { Key: "" }) || Enrol();
+    }
+
+    private LocalSales? OpenSales(string folder)
+    {
+        try
+        {
+            return new LocalSales(Path.Combine(folder, $"{_key!.Store}-{_key.Till}.db"));
+        }
+        catch (SqliteException problem)
+        {
+            _log.Write($"Could not open the sales file: {problem.Message}");
+            MessageBox.Show("This till can't open its sales file. Call support.", $"Store {_key!.Store}, till {_key.Till}");
+            return null;
+        }
     }
 
     public bool Enrol()
