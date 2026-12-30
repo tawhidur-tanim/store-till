@@ -8,6 +8,8 @@ namespace StoreTill.Api.Data;
 
 public class TillRepository(DatabaseSettings settings)
 {
+    public const string NoTills = "There are no tills in store";
+
     // No 0, O, 1 or I, as people type it.
     private const string CodeLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 

@@ -46,7 +46,7 @@ public partial class RefundViewModel(ThisTill me, ILocalSales sales, SignInViewM
         }
         catch (SqliteException)
         {
-            Message = "This till can't read its sales. Call support.";
+            Message = LocalSales.CannotRead;
             return;
         }
         var refunds = recent.Where(s => s.RefundOf is not null).ToLookup(s => s.RefundOf!.Value);

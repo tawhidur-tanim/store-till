@@ -7,7 +7,7 @@
 <h1>Count stock, store @Store</h1>
 @if (!Exists)
 {
-    <p>There are no tills in store @Store.</p>
+    <NoTills Store="@Store" />
     return;
 }
 <StockNav Store="@Store" Page="Count" />

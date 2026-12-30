@@ -6,7 +6,7 @@
 <h1>Store @Store stock</h1>
 @if (!_exists)
 {
-    <p>There are no tills in store @Store.</p>
+    <NoTills Store="@Store" />
     return;
 }
 <StockNav Store="@Store" Page="Stock" />

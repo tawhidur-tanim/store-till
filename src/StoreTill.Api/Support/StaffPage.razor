@@ -7,7 +7,7 @@
 <h1>Store @Store staff</h1>
 @if (!_exists)
 {
-    <p>There are no tills in store @Store.</p>
+    <NoTills Store="@Store" />
     return;
 }
 @if (_new is { } added)

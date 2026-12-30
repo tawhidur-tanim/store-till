@@ -77,7 +77,7 @@ public static class Commands
     {
         if (!await services.GetRequiredService<TillRepository>().HasStoreAsync(store))
         {
-            Answer(false, $"There are no tills in store {store}. Make a set-up code for one first.");
+            Answer(false, $"{TillRepository.NoTills} {store}. Make a set-up code for one first.");
             return;
         }
         var added = await services.GetRequiredService<ShopStaffRepository>().AddAsync(store, name, role == "Manager", "Command line");

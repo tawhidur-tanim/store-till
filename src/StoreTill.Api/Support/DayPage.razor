@@ -6,7 +6,7 @@
 <h1>Store @Store, end of day</h1>
 @if (_shopDay.Tills.Count == 0)
 {
-    <p>There are no tills in store @Store.</p>
+    <NoTills Store="@Store" />
     return;
 }
 <form method="get" class="day">

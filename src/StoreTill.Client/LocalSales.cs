@@ -7,6 +7,8 @@ namespace StoreTill.Client;
 
 public class LocalSales : ILocalSales
 {
+    public const string CannotRead = "This till can't read its sales. Call support.";
+
     private readonly string _connection;
 
     public LocalSales(string path)

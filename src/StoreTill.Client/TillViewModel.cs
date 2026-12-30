@@ -171,7 +171,7 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
         }
         catch (SqliteException)
         {
-            Message = "This till can't read its sales. Call support.";
+            Message = LocalSales.CannotRead;
         }
     }
 

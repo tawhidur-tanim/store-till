@@ -83,7 +83,7 @@ public partial class CashViewModel(ThisTill me, ILocalSales sales, IHeadOffice h
         }
         catch (SqliteException)
         {
-            Message = "This till can't read its sales. Call support.";
+            Message = LocalSales.CannotRead;
         }
         catch (Exception e)
         {
