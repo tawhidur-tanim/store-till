@@ -48,7 +48,7 @@ public partial class DailyTotalsTests(SqlServer sql)
         await refunds.SaveRefundAsync(refund with { Id = Guid.NewGuid() });
         var tooMany = await refunds.SaveRefundAsync(refund with { Id = Guid.NewGuid() });
 
-        Assert.Equal(SaleResult.KeptAsException, tooMany.Result);
+        Assert.Equal(SaleResult.NotAccepted, tooMany.Result);
         Assert.Equal([("1", 0L, 0m)], await TotalsAsync("D2"));
     }
 
@@ -73,7 +73,7 @@ public partial class DailyTotalsTests(SqlServer sql)
         var replies = await new RefundStore(sql.Db).SaveRefundsAsync(
             [refund, refund with { Id = Guid.NewGuid() }, refund with { Id = Guid.NewGuid() }]);
 
-        Assert.Equal([SaleResult.Stored, SaleResult.Stored, SaleResult.KeptAsException], replies.Select(r => r.Result));
+        Assert.Equal([SaleResult.Stored, SaleResult.Stored, SaleResult.NotAccepted], replies.Select(r => r.Result));
         Assert.Equal([("1", 0L, 0m)], await TotalsAsync("D6"));
     }
 

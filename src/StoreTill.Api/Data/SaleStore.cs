@@ -53,7 +53,7 @@ public class SaleStore(DatabaseSettings settings) : ISaleStore
                 }, transaction)).Select(r => new SaleReply(r.Id, Enum.Parse<SaleResult>(r.Result))).ToList());
     }
 
-    public async Task KeepRefusedAsync(string store, int till, IEnumerable<(Sale Sale, string Reason)> refused)
+    public async Task NoteRefusedAsync(string store, int till, IEnumerable<(Sale Sale, string Reason)> refused)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         await db.ExecuteAsync("""

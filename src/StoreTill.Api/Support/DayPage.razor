@@ -36,7 +36,7 @@
                     <td>@total.Card.ToString("C")</td>
                     <td>@refunds.Number</td>
                     <td>@refunds.Value.ToString("C")</td>
-                    <td>@Kept(refunds.Kept, refunds.KeptValue)</td>
+                    <td>@CountAndValue(refunds.NotAccepted, refunds.NotAcceptedValue)</td>
                     <td>@total.Counted?.ToString("C")@(_again.Contains(till) ? ", counted again" : "")</td>
                     <td>@(Behind(till) ? "Not all sales are in" : Difference(total))</td>
                 }
@@ -51,7 +51,7 @@
             <td>@_totals.Sum(x => x.Card).ToString("C")</td>
             <td>@_refunds.Sum(x => x.Number)</td>
             <td>@_refunds.Sum(x => x.Value).ToString("C")</td>
-            <td>@Kept(_refunds.Sum(x => x.Kept), _refunds.Sum(x => x.KeptValue))</td>
+            <td>@CountAndValue(_refunds.Sum(x => x.NotAccepted), _refunds.Sum(x => x.NotAcceptedValue))</td>
             @if (Behind())
             {
                 <td></td>
@@ -117,7 +117,7 @@
         Status(till) is not { } status ? ""
         : string.Join(", ", new[] { status.Problem, status.Waiting > 0 ? $"{status.Waiting} waiting" : null }.Where(x => x is not null));
 
-    private static string Kept(int number, decimal value) => number == 0 ? "0" : $"{number}, {value:C}";
+    private static string CountAndValue(int number, decimal value) => number == 0 ? "0" : $"{number}, {value:C}";
 
     private static string Difference(TillTotals total) =>
         total.SoldSinceCount ? TillTotals.CountAgain

@@ -21,9 +21,9 @@ public class SaleService(ISaleStore sales, IRefundStore refunds)
         // Sales first, as a refund can be in the same batch.
         replies.AddRange(await sales.SaveSalesAsync(good.Where(s => s.RefundOf is null).ToList()));
         replies.AddRange(await refunds.SaveRefundsAsync(good.Where(s => s.RefundOf is not null).ToList()));
-        var refused = replies.Where(r => !r.IsKept).ToList();
+        var refused = replies.Where(r => r.IsRefused).ToList();
         if (refused.Count > 0)
-            await sales.KeepRefusedAsync(store, till, refused.Select(r => (batch.Single(s => s.Id == r.Id), r.Problem ?? SaleRules.UsedId)));
+            await sales.NoteRefusedAsync(store, till, refused.Select(r => (batch.Single(s => s.Id == r.Id), r.Problem ?? SaleRules.UsedId)));
         return replies;
     }
 }

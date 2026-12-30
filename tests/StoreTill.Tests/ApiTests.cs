@@ -171,7 +171,7 @@ public class ApiTests(SqlServer sql)
 
         var replies = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => SendAllAsync(sales[(i * 10)..(i * 10 + 200)])));
 
-        Assert.All(replies.SelectMany(r => r), r => Assert.True(r.IsKept));
+        Assert.All(replies.SelectMany(r => r), r => Assert.False(r.IsRefused));
         Assert.Equal(290, replies.SelectMany(r => r).Count(r => r.Result == SaleResult.Stored));
         Assert.Equal(290 * 8m, (await TotalsAsync("A12")).Cash);
     }
@@ -236,7 +236,7 @@ public class ApiTests(SqlServer sql)
             SendAsync(sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { TradingDay = Day })));
 
         Assert.Single(replies, SaleResult.Stored);
-        Assert.Equal(9, replies.Count(r => r == SaleResult.KeptAsException));
+        Assert.Equal(9, replies.Count(r => r == SaleResult.NotAccepted));
         Assert.Equal(-72m, (await TotalsAsync("A8")).Cash);
     }
 
@@ -259,8 +259,8 @@ public class ApiTests(SqlServer sql)
         var sale = NewSale("A9");
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { TradingDay = Day };
 
-        Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
-        Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
+        Assert.Equal(SaleResult.NotAccepted, await SendAsync(refund));
+        Assert.Equal(SaleResult.NotAccepted, await SendAsync(refund));
         Assert.Equal(SaleResult.DifferentSale, await SendAsync(refund with { Till = 2 }));
 
         await SendAsync(sale);
@@ -297,7 +297,7 @@ public class ApiTests(SqlServer sql)
         var sale = NewSale("A15");
         await SendAsync(sale);
         var refund = sale.Refund(sale.Lines[0], 1, PaymentMethod.Cash, sale.SoldAt) with { Store = "B15", TradingDay = Day };
-        Assert.Equal(SaleResult.KeptAsException, await SendAsync(refund));
+        Assert.Equal(SaleResult.NotAccepted, await SendAsync(refund));
 
         await CountAsync("B15", 1, 0m);
         var clue = Assert.Single((await (await sql.TillClientAsync("B15")).GetFromJsonAsync<List<CashClue>>("banking/2026-12-24/clues", SqlServer.Json, Cancel))!);

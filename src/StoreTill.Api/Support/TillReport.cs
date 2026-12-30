@@ -8,7 +8,7 @@ public record TillRow(string Store, int Till, string? Problem, DateTime? LastSee
 public record RefundRow(DateTime SoldAt, string Payment, decimal Total, string? SoldBy, string? ApprovedBy, string? Problem);
 public record ReceiptRow(Guid Id, DateTime SoldAt, string Payment, decimal Total, string? SoldBy, bool IsRefund, string? Problem, int Found);
 public record ReceiptLine(string Name, int Quantity, decimal UnitPrice, int Returned);
-public record RefundTotal(int Till, int Number, decimal Value, int Kept, decimal KeptValue);
+public record RefundTotal(int Till, int Number, decimal Value, int NotAccepted, decimal NotAcceptedValue);
 public record EarlierCount(decimal Counted, string CountedBy, DateTime CountedAt);
 public record RefusedRow(int? Receipt, DateTime TradingDay, decimal? Total, string Reason);
 public record TillEvent(DateTime At, string What, string Who);
@@ -139,8 +139,8 @@ public class TillReport(DatabaseSettings settings)
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<RefundTotal>("""
             select till as Till, count(*) as Number, -sum(total) as Value,
-                   sum(kept) as Kept, -sum(case when kept = 1 then total else 0 end) as KeptValue
-            from (select till, total, 0 as kept
+                   sum(not_accepted) as NotAccepted, -sum(case when not_accepted = 1 then total else 0 end) as NotAcceptedValue
+            from (select till, total, 0 as not_accepted
                   from dbo.sales
                   where store = @store and trading_day = cast(@day as date) and refund_of is not null
                   union all

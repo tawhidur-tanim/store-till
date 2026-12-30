@@ -192,7 +192,7 @@ public class StockTests(SqlServer sql)
         var refund = Refund(sale, true);
         var second = Refund(later, true, Ago(-60));
 
-        Assert.Equal(SaleResult.KeptAsException, (await refunds.SaveRefundAsync(refund)).Result);
+        Assert.Equal(SaleResult.NotAccepted, (await refunds.SaveRefundAsync(refund)).Result);
         await refunds.SaveRefundAsync(second);
         Assert.Equal(10, await OnHandAsync("K12"));
         Assert.Equal(["1", "2"], (await Stock.ToRecountAsync("K12", Cancel)).Select(r => r.Barcode));

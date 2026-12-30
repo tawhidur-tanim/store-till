@@ -16,7 +16,7 @@ public class SaleServiceTests
     private static Sale Refund(Sale of) => of.Refund(of.Lines[0], of.Till, PaymentMethod.Cash, DateTimeOffset.UtcNow);
 
     [Fact]
-    public async Task Another_tills_sale_is_refused_and_kept()
+    public async Task Another_tills_sale_is_refused_and_noted()
     {
         var mine = Sale();
         var theirs = Sale(till: 2);
@@ -40,12 +40,12 @@ public class SaleServiceTests
     }
 
     [Fact]
-    public async Task Only_unkept_sales_are_noted_as_refused()
+    public async Task Only_refused_sales_are_noted()
     {
         var sale = Sale();
         var refund = Refund(sale);
         var clash = Sale();
-        _store.Result = s => s.Id == clash.Id ? SaleResult.DifferentSale : s.RefundOf is null ? SaleResult.Stored : SaleResult.KeptAsException;
+        _store.Result = s => s.Id == clash.Id ? SaleResult.DifferentSale : s.RefundOf is null ? SaleResult.Stored : SaleResult.NotAccepted;
 
         await Service.UploadAsync("0116", 1, [sale, refund, clash]);
 

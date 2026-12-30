@@ -15,7 +15,7 @@ public class FakeSaleStore : ISaleStore, IRefundStore
     public Task<List<SaleReply>> SaveRefundsAsync(IReadOnlyCollection<Sale> refunds) =>
         Busy && refunds.Count > 0 ? throw new StoreBusyException() : Task.FromResult(refunds.Select(Save).ToList());
 
-    public Task KeepRefusedAsync(string store, int till, IEnumerable<(Sale Sale, string Reason)> refused)
+    public Task NoteRefusedAsync(string store, int till, IEnumerable<(Sale Sale, string Reason)> refused)
     {
         Refused.AddRange(refused);
         return Task.CompletedTask;

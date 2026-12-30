@@ -19,7 +19,7 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
         {
             var replies = new List<SaleReply>();
             foreach (var refund in refunds)
-                replies.Add(await SaveOrKeepRefundAsync(db, refund, transaction));
+                replies.Add(await SaveOrNoteRefundAsync(db, refund, transaction));
             var stored = refunds.Where((_, i) => replies[i].Result == SaleResult.Stored).ToList();
             if (stored.Count > 0)
                 await AddToTotalsAsync(db, stored, transaction);
@@ -44,12 +44,12 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
             lines = Sql.LineRows(refunds).AsTableValuedParameter("dbo.sale_line_rows")
         }, transaction);
 
-    private static async Task<SaleReply> SaveOrKeepRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
+    private static async Task<SaleReply> SaveOrNoteRefundAsync(SqlConnection db, Sale refund, SqlTransaction transaction)
     {
         // The lock is held, so its sale and refunds can't change.
-        var kept = await IsSameRefundAsync(db, "dbo.refund_exceptions", refund, transaction);
+        var noted = await IsSameRefundAsync(db, "dbo.refund_exceptions", refund, transaction);
         var stored = await IsSameRefundAsync(db, "dbo.sales", refund, transaction);
-        if (kept == false || stored == false)
+        if (noted == false || stored == false)
             return new SaleReply(refund.Id, SaleResult.DifferentSale, SaleRules.UsedId);
         if (stored == true)
             return new SaleReply(refund.Id, SaleResult.AlreadyStored);
@@ -62,9 +62,9 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
             await InsertAsync(db, refund, transaction);
             return new SaleReply(refund.Id, SaleResult.Stored);
         }
-        if (kept is null)
-            await KeepAsync(db, refund, problem, transaction);
-        return new SaleReply(refund.Id, SaleResult.KeptAsException, problem);
+        if (noted is null)
+            await NoteExceptionAsync(db, refund, problem, transaction);
+        return new SaleReply(refund.Id, SaleResult.NotAccepted, problem);
     }
 
     private static async Task<bool> HasItsSaleAsync(SqlConnection db, Sale refund, DbTransaction transaction) =>
@@ -101,11 +101,11 @@ public class RefundStore(DatabaseSettings settings) : IRefundStore
             insert into dbo.sale_lines (trading_day, sale_id, line_number, barcode, name, quantity, unit_price)
             select @day, sale_id, line_number, barcode, name, quantity, unit_price from @lines
             """, new { day = Sql.Date(refund.TradingDay), lines = Lines(refund) }, transaction);
-        // It is stored now, so the kept copy goes or it would count twice.
+        // It is stored now, so the exception goes or it would count twice.
         await db.ExecuteAsync("delete from dbo.refund_exceptions where id = @Id", Sql.Row(refund), transaction);
     }
 
-    private static async Task KeepAsync(SqlConnection db, Sale refund, string problem, SqlTransaction transaction)
+    private static async Task NoteExceptionAsync(SqlConnection db, Sale refund, string problem, SqlTransaction transaction)
     {
         await db.ExecuteAsync("""
             insert into dbo.refund_exceptions (id, store, till, trading_day, sold_at, payment, total, refund_of, sold_by, approved_by, receipt, restock, reason)
