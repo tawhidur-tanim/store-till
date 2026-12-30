@@ -14,6 +14,7 @@ public class FakeSales : ILocalSales
     public List<Sale> Saved { get; } = [];
     public Dictionary<Guid, SaleResult> Replies { get; } = [];
     public bool CannotSave { get; set; }
+    public decimal ShirtPrice { get; set; } = Shirt.Price;
 
     public Sale Save(Sale sale)
     {
@@ -38,7 +39,7 @@ public class FakeSales : ILocalSales
         : Replies.Values.Count(r => r is SaleResult.Invalid or SaleResult.DifferentSale);
 
     public bool AnyRefused(DateOnly day) => Count(SaleState.Refused) > 0;
-    public Product? Find(string barcode) => barcode == Shirt.Barcode ? Shirt : null;
+    public Product? Find(string barcode) => barcode == Shirt.Barcode ? Shirt with { Price = ShirtPrice } : null;
     public List<Product> BestSellers(DateOnly since, int most) => [Shirt];
     public List<Product> Search(string part, int most) => [];
     public void ReplaceProducts(IEnumerable<Product> products) { }

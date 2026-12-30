@@ -145,7 +145,7 @@
                                     </DockPanel>
                                 </StackPanel>
                                 <Grid>
-                                    <ListView ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" PreviewMouseLeftButtonUp="BackToBarcode" AutomationProperties.Name="Items in this sale"
+                                    <ListView x:Name="BasketList" ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" PreviewMouseLeftButtonUp="BackToBarcode" AutomationProperties.Name="Items in this sale"
                                               ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource ReceiptRow}">
                                         <ListView.View>
                                             <GridView>

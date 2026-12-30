@@ -15,6 +15,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = till;
         ThemeButton.DataContext = theme;
+        // The list is filled again first, so this waits for it to be laid out.
+        till.Added += line => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => BasketList.ScrollIntoView(line));
     }
 
     // A scanner types into whatever has the focus.

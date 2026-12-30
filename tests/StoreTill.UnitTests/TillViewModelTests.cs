@@ -55,4 +55,33 @@ public class TillViewModelTests
         Assert.Equal("29 Dec 10:00, Cash, £8.00", new RefundableSale(sale, "29 Dec 10:00", "Cash", 8m, []).ToString());
         Assert.Equal("£8.00, Why", new ClueRow("", "£8.00", "", "Why").ToString());
     }
+
+    [Fact]
+    public void The_added_item_is_the_one_shown()
+    {
+        SaleLine? added = null;
+        _fake.Till.Added += line => added = line;
+
+        _fake.Till.Barcode = FakeSales.Shirt.Barcode;
+        _fake.Till.ScanCommand.Execute(null);
+
+        Assert.Equal(Assert.Single(_fake.Till.Lines), added);
+        Assert.Equal("1 x White T-shirt, £8.00 each", added?.ToString());
+    }
+
+    [Fact]
+    public void After_a_price_change_the_right_line_is_shown()
+    {
+        SaleLine? added = null;
+        _fake.Till.Added += line => added = line;
+
+        foreach (var price in new[] { 8m, 9m, 8m })
+        {
+            _fake.Sales.ShirtPrice = price;
+            _fake.Till.Barcode = FakeSales.Shirt.Barcode;
+            _fake.Till.ScanCommand.Execute(null);
+        }
+
+        Assert.Equal((2, 8m), (added?.Quantity, added?.UnitPrice));
+    }
 }

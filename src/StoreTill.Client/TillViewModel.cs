@@ -22,6 +22,8 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
     [NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
     private SaleLine? _selected;
 
+    public event Action<SaleLine>? Added;
+
     public string Title => $"Store {me.Store}, till {me.Number}";
     public ObservableCollection<SaleLine> Lines { get; } = [];
 
@@ -70,7 +72,10 @@ public partial class TillViewModel(ThisTill me, ILocalSales sales, IReceiptPrint
         else if (!_basket.Add(product))
             Message = "This sale is full. Take payment, then start a new one.";
         else
+        {
             ShowBasket($"{product.Name} {product.Price.Pounds()}");
+            Added?.Invoke(_basket.Lines.Last(l => l.Barcode == product.Barcode && l.UnitPrice == product.Price));
+        }
         return true;
     }
 
