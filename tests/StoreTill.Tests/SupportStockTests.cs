@@ -146,7 +146,7 @@ public partial class SupportTests
         var id = Guid.NewGuid();
         var count = Form("save", Ago(10), id, $"{Jeans}, 7\n\n", ($"n_{Shirt}", "12"), ("n_5000000000031", ""));
 
-        Assert.Equal("/support/stores/P3/stock?counted=2", await SentAsync(admin, page, "count", count));
+        Assert.Equal("/support/stores/P3/stock?counted=2&after=0", await SentAsync(admin, page, "count", count));
         Assert.Equal((12, 7), (await OnHandAsync("P3", Shirt), await OnHandAsync("P3", Jeans)));
         Assert.Null(await OnHandAsync("P3", "5000000000031"));
         Assert.Contains("Saved the count of 2 items.", await TextAsync(admin, "/support/stores/P3/stock?counted=2"));
@@ -317,6 +317,24 @@ public partial class SupportTests
 
         var support = await StaffAsync("Support");
         Assert.Equal(HttpStatusCode.Redirect, (await support.GetAsync(page, Cancel)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_count_older_than_the_last_one_says_so()
+    {
+        await sql.KeyAsync("P10", 1);
+        var admin = await StaffAsync("Admin");
+        const string page = "/support/stores/P10/stock/count";
+        await Stock.CountAsync(Guid.NewGuid(), "P10", [new(Shirt, 10, Ago(1))], "Sam");
+
+        var next = await SentAsync(admin, page, "count", Form("save", Ago(60), lines: $"{Shirt}, 5\n{Jeans}, 5"));
+
+        Assert.Equal("/support/stores/P10/stock?counted=2&after=1", next);
+        var text = await TextAsync(admin, next);
+        Assert.Contains("Saved the count of 2 items.", text);
+        Assert.Contains("1 item has a newer count, so its number stays the same.", text);
+        var none = await TextAsync(admin, "/support/stores/P10/stock?counted=1&after=1");
+        Assert.DoesNotContain("Saved the count", none);
     }
 
     [Fact]

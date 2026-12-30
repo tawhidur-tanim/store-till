@@ -58,6 +58,12 @@
             Problems.Add("The shop is busy. Press Save again.");
             return;
         }
-        Done(saved ? $"counted={items.Count}" : "already=1");
+        if (!saved)
+        {
+            Done("already=1");
+            return;
+        }
+        var newer = (await Report.ItemsAsync(Store, items.Keys)).Count(i => i.CountedAt > at);
+        Done($"counted={items.Count}&after={newer}");
     }
 }
