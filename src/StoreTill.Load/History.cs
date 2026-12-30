@@ -127,7 +127,15 @@ public class History(string connectionString)
             await CopyAsync(transaction, "dbo.sales", sales);
             await CopyAsync(transaction, "dbo.sale_lines", lines);
             await CopyAsync(transaction, "dbo.cash_counts", counts);
-            await DailyTotals.FillDayAsync(db, transaction, date);
+            // The day had no sales, so it has no totals yet.
+            await db.ExecuteAsync("""
+                insert into dbo.daily_items (store, trading_day, barcode, quantity, amount)
+                select s.store, s.trading_day, l.barcode, sum(cast(l.quantity as bigint)), sum(l.quantity * l.unit_price)
+                from dbo.sales as s
+                join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
+                where s.trading_day = cast(@date as date)
+                group by s.store, s.trading_day, l.barcode
+                """, new { date }, transaction, commandTimeout: 600);
             await transaction.CommitAsync();
         }
         finally

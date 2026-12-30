@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Dapper;
 using Microsoft.Data.SqlClient;
 
@@ -6,8 +5,6 @@ namespace StoreTill.Api.Data;
 
 public class DailyTotals(DatabaseSettings settings) : IDailyTotals
 {
-    public const string Added = Sql.AddToDailyItems;
-
     public async Task CheckAsync(Action<TotalFix> fixedOne, CancellationToken stop = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
@@ -54,22 +51,4 @@ public class DailyTotals(DatabaseSettings settings) : IDailyTotals
                 fixedOne(new TotalFix(store, day, rows));
         }
     }
-
-    // Locks the whole table, so new sales wait and are added on top.
-    public static Task FillDayAsync(SqlConnection db, DbTransaction transaction, DateTime day) => db.ExecuteAsync("""
-        -- On its own, so the lock is taken before the shops are read.
-        select top (1) store from dbo.daily_items with (tablockx, holdlock);
-
-        delete d
-        from dbo.daily_items as d
-        where d.trading_day = cast(@day as date)
-          and d.store in (select store from dbo.sales where trading_day = cast(@day as date));
-
-        insert into dbo.daily_items (store, trading_day, barcode, quantity, amount)
-        select s.store, s.trading_day, l.barcode, sum(cast(l.quantity as bigint)), sum(l.quantity * l.unit_price)
-        from dbo.sales as s
-        join dbo.sale_lines as l on l.trading_day = s.trading_day and l.sale_id = s.id
-        where s.trading_day = cast(@day as date)
-        group by s.store, s.trading_day, l.barcode;
-        """, new { day }, transaction, commandTimeout: 600);
 }

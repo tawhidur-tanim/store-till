@@ -12,14 +12,12 @@ public record HourSales(int Hour, decimal Amount);
 
 public class SalesReport(DatabaseSettings settings)
 {
-    public string Totals { get; init; } = "dbo.daily_items";
-
     private static string Where(string? store) =>
         (store is null ? "" : "store = @store and ") + "trading_day between cast(@from as date) and cast(@to as date)";
 
     public Task<List<DaySales>> DaysAsync(string? store, DateOnly from, DateOnly to, CancellationToken cancel = default) => QueryAsync<DaySales>($"""
         select cast(trading_day as datetime2) as Day, sum(quantity) as Quantity, sum(amount) as Amount
-        from {Totals} as totals
+        from dbo.daily_items
         where {Where(store)}
         group by trading_day
         order by trading_day
@@ -35,7 +33,7 @@ public class SalesReport(DatabaseSettings settings)
         with sold as
         (
             select barcode, sum(quantity) as quantity, sum(amount) as amount
-            from {Totals} as totals
+            from dbo.daily_items
             where {Where(store)}
             group by barcode
         ),
@@ -53,7 +51,7 @@ public class SalesReport(DatabaseSettings settings)
 
     public Task<List<ShopSales>> ShopsAsync(DateOnly from, DateOnly to, CancellationToken cancel = default) => QueryAsync<ShopSales>($"""
         select store as Store, sum(quantity) as Quantity, sum(amount) as Amount
-        from {Totals} as totals
+        from dbo.daily_items
         where {Where(null)}
         group by store
         order by sum(amount) desc, store
