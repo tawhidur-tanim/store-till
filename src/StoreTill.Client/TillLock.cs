@@ -1,6 +1,6 @@
 namespace StoreTill.Client;
 
-public static class OneTill
+public static class TillLock
 {
     public static FileStream? Claim(string folder)
     {

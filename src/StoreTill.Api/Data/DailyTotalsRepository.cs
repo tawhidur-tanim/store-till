@@ -5,7 +5,7 @@ namespace StoreTill.Api.Data;
 
 public class DailyTotalsRepository(DatabaseSettings settings) : IDailyTotalsRepository
 {
-    public async Task CheckAsync(Action<TotalFix> fixedOne, CancellationToken stop = default)
+    public async Task CheckAsync(Action<TotalFix> onFix, CancellationToken stop = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
         await db.OpenAsync(stop);
@@ -48,7 +48,7 @@ public class DailyTotalsRepository(DatabaseSettings settings) : IDailyTotalsRepo
                 """, shopDay, transaction, cancellationToken: stop));
             await transaction.CommitAsync(stop);
             if (rows > 0)
-                fixedOne(new TotalFix(store, day, rows));
+                onFix(new TotalFix(store, day, rows));
         }
     }
 }

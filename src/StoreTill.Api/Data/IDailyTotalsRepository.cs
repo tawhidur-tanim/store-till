@@ -7,5 +7,5 @@ public record TotalFix(string Store, DateTime Day, int Rows)
 
 public interface IDailyTotalsRepository
 {
-    Task CheckAsync(Action<TotalFix> fixedOne, CancellationToken stop = default);
+    Task CheckAsync(Action<TotalFix> onFix, CancellationToken stop = default);
 }

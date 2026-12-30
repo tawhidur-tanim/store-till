@@ -28,7 +28,7 @@ public class TillReport(DatabaseSettings settings)
                last_seen_at as LastSeen, version as Version, waiting as Waiting, refused as Refused
         from dbo.tills
         """;
-    private const string Listed = $"""
+    private const string FromTills = $"""
         from ({Rows} where @store is not null or key_hash is not null or code_hash is not null) as t
         where (@store is null and Problem is not null) or Store = @store
         """;
@@ -38,7 +38,7 @@ public class TillReport(DatabaseSettings settings)
         await using var db = new SqlConnection(settings.ConnectionString);
         return await db.ReadAsync<TillRow>($"""
             select top 100 *
-            {Listed}
+            {FromTills}
             order by case Problem when 'Not heard from' then 1 when 'Sales waiting' then 2 when 'Clock wrong' then 3 when 'Sales refused' then 4 when 'Blocked' then 5 else 6 end, Store, Till
             """, new { store = Sql.Ansi(store) }, cancel);
     }
@@ -46,7 +46,7 @@ public class TillReport(DatabaseSettings settings)
     public async Task<int> CountAsync(string? store, CancellationToken cancel = default)
     {
         await using var db = new SqlConnection(settings.ConnectionString);
-        return (await db.ReadAsync<int>($"select count(*) {Listed}", new { store = Sql.Ansi(store) }, cancel)).Single();
+        return (await db.ReadAsync<int>($"select count(*) {FromTills}", new { store = Sql.Ansi(store) }, cancel)).Single();
     }
 
     public async Task<TillRow?> TillAsync(string store, int till, CancellationToken cancel = default)

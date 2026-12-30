@@ -7,7 +7,7 @@ public class NightlyCheck(IDailyTotalsRepository totals, TimeProvider clock, ILo
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var wait = UntilNight();
+        var wait = UntilTwoAm();
         while (true)
         {
             await Task.Delay(wait, clock, stoppingToken);
@@ -20,7 +20,7 @@ public class NightlyCheck(IDailyTotalsRepository totals, TimeProvider clock, ILo
         try
         {
             await totals.CheckAsync(fix => log.LogWarning("Daily totals were wrong: {Fix}", fix), stoppingToken);
-            return UntilNight();
+            return UntilTwoAm();
         }
         catch (Exception e)
         {
@@ -31,7 +31,7 @@ public class NightlyCheck(IDailyTotalsRepository totals, TimeProvider clock, ILo
         }
     }
 
-    private TimeSpan UntilNight()
+    private TimeSpan UntilTwoAm()
     {
         var now = clock.GetUtcNow().UtcDateTime.ToUk();
         var night = now.Date.AddHours(2);

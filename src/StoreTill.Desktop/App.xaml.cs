@@ -16,7 +16,7 @@ public partial class App : Application
     private KeyFile _keyFile = null!;
     private TillKey? _key;
     private HeadOffice _headOffice = null!;
-    private FileStream? _onlyTill;
+    private FileStream? _lock;
     private TillLog _log = null!;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -28,8 +28,8 @@ public partial class App : Application
         var folder = Environment.GetEnvironmentVariable("STORE_TILL_FOLDER")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StoreTill");
         Directory.CreateDirectory(folder);
-        _onlyTill = OneTill.Claim(folder);
-        if (_onlyTill is null)
+        _lock = TillLock.Claim(folder);
+        if (_lock is null)
         {
             MessageBox.Show("The till is already open.", "Store till");
             Shutdown();

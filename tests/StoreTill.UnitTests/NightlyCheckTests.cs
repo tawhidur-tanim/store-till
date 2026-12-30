@@ -10,9 +10,9 @@ public class NightlyCheckTests
     {
         public Exception? Problem { get; set; }
 
-        public Task CheckAsync(Action<TotalFix> fixedOne, CancellationToken stop = default)
+        public Task CheckAsync(Action<TotalFix> onFix, CancellationToken stop = default)
         {
-            fixedOne(new TotalFix("0116", new DateTime(2026, 6, 14), 3));
+            onFix(new TotalFix("0116", new DateTime(2026, 6, 14), 3));
             return Problem is null ? Task.CompletedTask : Task.FromException(Problem);
         }
     }

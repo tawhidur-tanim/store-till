@@ -403,15 +403,15 @@ public sealed class TillTests(SqlServer sql) : IDisposable
         var folder = Directory.CreateTempSubdirectory().FullName;
         var other = Directory.CreateTempSubdirectory().FullName;
 
-        using (var open = OneTill.Claim(folder))
+        using (var open = TillLock.Claim(folder))
         {
             Assert.NotNull(open);
-            Assert.Null(OneTill.Claim(folder));
-            using var another = OneTill.Claim(other);
+            Assert.Null(TillLock.Claim(folder));
+            using var another = TillLock.Claim(other);
             Assert.NotNull(another);
         }
 
-        using (var again = OneTill.Claim(folder))
+        using (var again = TillLock.Claim(folder))
             Assert.NotNull(again);
         Directory.Delete(folder, true);
         Directory.Delete(other, true);
