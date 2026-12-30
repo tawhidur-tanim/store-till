@@ -134,9 +134,9 @@
                                         <TextBlock Text="{Binding Total, StringFormat=C}" FontSize="44" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                     </DockPanel>
                                     <UniformGrid Columns="2" Margin="-4,0">
-                                        <Button Content="Pay by c_ard" Style="{StaticResource Pay}"
+                                        <Button Content="Pay by card" Style="{StaticResource Pay}"
                                                 Click="BackToBarcode" Command="{Binding PayCommand}" CommandParameter="{x:Static core:PaymentMethod.Card}" />
-                                        <Button Content="Pay by _cash" Style="{StaticResource Pay}"
+                                        <Button Content="Pay by cash" Style="{StaticResource Pay}"
                                                 Click="BackToBarcode" Command="{Binding PayCommand}" CommandParameter="{x:Static core:PaymentMethod.Cash}" />
                                     </UniformGrid>
                                     <DockPanel Margin="0,8,0,0" TextBlock.FontSize="14">
