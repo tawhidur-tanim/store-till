@@ -30,8 +30,11 @@ public static class Commands
                 break;
 
             // code 0116 1: a set-up code for store 0116, till 1
-            case ["code", { Length: > 0 and <= 10 } store, var till] when int.TryParse(till, out var number) && number > 0:
-                Console.WriteLine(await tills.NewCodeAsync(store, number, "Command line"));
+            case ["code", var store, var till] when int.TryParse(till, out var number) && number > 0:
+                if (IsStoreCode(store))
+                    Console.WriteLine(await tills.NewCodeAsync(store, number, "Command line"));
+                else
+                    Answer(false, "A store code is 1 to 10 letters, digits or hyphens.");
                 break;
 
             // person 0116 Sam Cashier: prints their number and PIN
@@ -65,6 +68,9 @@ public static class Commands
         }
         return true;
     }
+
+    private static bool IsStoreCode(string text) =>
+        text.Length is > 0 and <= 10 && text.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
 
     private static void Answer(bool worked, string text)
     {
